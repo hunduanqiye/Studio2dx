@@ -33,6 +33,7 @@ private:
     void openDocument();
     void saveDocument();
     void saveDocumentAs();
+    void closeDocument();
     void exportDocument();
     void createProject();
     void openProject();
@@ -97,6 +98,7 @@ private:
     QAction *open_ui_action_ = nullptr;
     QAction *save_action_ = nullptr;
     QAction *save_as_action_ = nullptr;
+    QAction *close_ui_action_ = nullptr;
     QAction *export_action_ = nullptr;
     QAction *undo_action_ = nullptr;
     QAction *redo_action_ = nullptr;

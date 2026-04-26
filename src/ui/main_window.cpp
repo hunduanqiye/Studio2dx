@@ -292,6 +292,66 @@ void MainWindow::saveDocumentAs()
     handleDocumentResult(context_.documentModule().saveDocument(targetFilePath), tr("Save UI Failed"));
 }
 
+void MainWindow::closeDocument()
+{
+    DocumentModule &documentModule = context_.documentModule();
+    if (!documentModule.hasOpenDocument()) {
+        return;
+    }
+
+    if (documentModule.isDirty()) {
+        const QMessageBox::StandardButton choice = QMessageBox::warning(
+            this,
+            tr("Close UI"),
+            tr("The current UI document has unsaved changes."),
+            QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel,
+            QMessageBox::Save);
+
+        if (choice == QMessageBox::Cancel) {
+            return;
+        }
+
+        if (choice == QMessageBox::Save) {
+            QString targetFilePath = documentModule.currentFilePath();
+            if (targetFilePath.isEmpty()) {
+                targetFilePath = QFileDialog::getSaveFileName(
+                    this,
+                    tr("Save UI"),
+                    QDir(context_.projectModule().uiRootPath()).filePath("untitled.ui.json"),
+                    tr("UI Files (*.ui.json);;JSON Files (*.json)"));
+                if (targetFilePath.isEmpty()) {
+                    return;
+                }
+
+                if (!targetFilePath.endsWith(".ui.json", Qt::CaseInsensitive) &&
+                    !targetFilePath.endsWith(".json", Qt::CaseInsensitive)) {
+                    targetFilePath += ".ui.json";
+                }
+
+                if (!isPathInsideDirectory(targetFilePath, context_.projectModule().uiRootPath())) {
+                    QMessageBox::warning(
+                        this,
+                        tr("Save UI Failed"),
+                        tr("UI files must be saved inside the current project's uiRoot."));
+                    return;
+                }
+            }
+
+            const DocumentOperationResult saveResult = documentModule.saveDocument(targetFilePath);
+            if (!saveResult.success) {
+                QMessageBox::warning(this, tr("Save UI Failed"), saveResult.message);
+                refreshUiState();
+                return;
+            }
+        }
+    }
+
+    documentModule.clear();
+    context_.commandModule().clear();
+    statusBar()->showMessage(tr("UI document closed."), 3000);
+    refreshUiState();
+}
+
 void MainWindow::exportDocument()
 {
     if (!context_.documentModule().hasOpenDocument()) {
@@ -446,6 +506,7 @@ void MainWindow::setupMenus()
     save_action_->setShortcut(QKeySequence::Save);
     save_as_action_ = file_menu_->addAction(tr("Save As"), this, &MainWindow::saveDocumentAs);
     save_as_action_->setShortcut(QKeySequence::SaveAs);
+    close_ui_action_ = file_menu_->addAction(tr("Close UI"), this, &MainWindow::closeDocument);
     export_action_ = file_menu_->addAction(tr("Export UI JSON"));
     file_menu_->addSeparator();
     file_menu_->addAction(tr("Exit"), this, &QWidget::close);
@@ -779,6 +840,7 @@ void MainWindow::refreshUiState()
     open_ui_action_->setEnabled(hasProject);
     save_action_->setEnabled(hasProject && hasDocument && documentDirty);
     save_as_action_->setEnabled(hasProject && hasDocument);
+    close_ui_action_->setEnabled(hasDocument);
     export_action_->setEnabled(hasProject && hasDocument);
     undo_action_->setEnabled(hasDocument && context_.commandModule().canUndo());
     redo_action_->setEnabled(hasDocument && context_.commandModule().canRedo());
