@@ -131,6 +131,7 @@ private:
     QAction *fit_height_action_ = nullptr;
     QAction *switch_orientation_action_ = nullptr;
     QAction *static_preview_action_ = nullptr;
+    QAction *safe_area_preview_action_ = nullptr;
     QAction *align_left_action_ = nullptr;
     QAction *align_right_action_ = nullptr;
     QAction *align_top_action_ = nullptr;

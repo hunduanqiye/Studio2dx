@@ -118,6 +118,17 @@ CanvasView::FitMode CanvasView::fitMode() const
     return fit_mode_;
 }
 
+void CanvasView::setSafeAreaPreviewEnabled(bool enabled)
+{
+    safe_area_preview_enabled_ = enabled;
+    update();
+}
+
+bool CanvasView::safeAreaPreviewEnabled() const
+{
+    return safe_area_preview_enabled_;
+}
+
 void CanvasView::setSelectionHandlers(
     std::function<void(const QString &nodeId, bool toggleSelection)> selectNodeHandler,
     std::function<void(const QStringList &nodeIds, const QString &primaryNodeId)> selectNodesHandler,
@@ -550,7 +561,51 @@ void CanvasView::drawDesignBackground(QPainter *painter) const
     }
 
     painter->setPen(QPen(QColor(85, 96, 112), 2.0));
+    drawSafeAreaPreview(painter, designRect);
     painter->drawRect(designRect);
+}
+
+void CanvasView::drawSafeAreaPreview(QPainter *painter, const QRectF &designRect) const
+{
+    if (!safe_area_preview_enabled_ || document_module_ == nullptr || !document_module_->hasOpenDocument()) {
+        return;
+    }
+
+    const double designWidth = document_module_->designWidth();
+    const double designHeight = document_module_->designHeight();
+    if (designWidth <= 0.0 || designHeight <= 0.0) {
+        return;
+    }
+
+    const bool landscape = designWidth > designHeight;
+    const double topInset = landscape ? std::clamp(designHeight * 0.03, 8.0, 32.0)
+                                      : std::clamp(designHeight * 0.054, 12.0, 64.0);
+    const double bottomInset = std::clamp(designHeight * (landscape ? 0.056 : 0.042), 8.0, 48.0);
+    const double sideInset = landscape ? std::clamp(designWidth * 0.054, 12.0, 64.0)
+                                       : std::clamp(designWidth * 0.018, 0.0, 24.0);
+    const QRectF safeWorldRect(
+        sideInset,
+        bottomInset,
+        std::max(1.0, designWidth - sideInset * 2.0),
+        std::max(1.0, designHeight - topInset - bottomInset));
+    const QRectF safeRect = worldToScreenTransform().mapRect(safeWorldRect).normalized();
+
+    QPainterPath outsidePath;
+    outsidePath.addRect(designRect);
+    QPainterPath safePath;
+    safePath.addRect(safeRect);
+
+    painter->save();
+    painter->fillPath(outsidePath.subtracted(safePath), QColor(210, 80, 80, 38));
+    painter->setBrush(Qt::NoBrush);
+    painter->setPen(QPen(QColor(224, 92, 92), 1.5, Qt::DashLine));
+    painter->drawRect(safeRect);
+
+    if (safeRect.width() >= 96.0 && safeRect.height() >= 36.0) {
+        painter->setPen(QColor(160, 54, 54));
+        painter->drawText(safeRect.adjusted(8, 6, -8, -6), Qt::AlignTop | Qt::AlignLeft, tr("Safe Area"));
+    }
+    painter->restore();
 }
 
 void CanvasView::drawNode(

@@ -731,6 +731,7 @@ void MainWindow::showStaticPreview()
     preview->setDocumentModule(&context_.documentModule());
     preview->setResourceRootPath(context_.projectModule().resourceRootPath());
     preview->setFitMode(CanvasView::FitMode::FitWindow);
+    preview->setSafeAreaPreviewEnabled(safe_area_preview_action_->isChecked());
     layout->addWidget(preview);
 
     dialog.exec();
@@ -840,6 +841,10 @@ void MainWindow::setupMenus()
     view_menu_->addAction(tr("Design Resolution"), this, &MainWindow::setDesignResolution);
     switch_orientation_action_ = view_menu_->addAction(tr("Switch Orientation"), this, &MainWindow::switchOrientation);
     static_preview_action_ = view_menu_->addAction(tr("Static Preview"), this, &MainWindow::showStaticPreview);
+    safe_area_preview_action_ = view_menu_->addAction(tr("Safe Area Preview"), [this](bool checked) {
+        canvas_view_->setSafeAreaPreviewEnabled(checked);
+    });
+    safe_area_preview_action_->setCheckable(true);
     view_menu_->addSeparator();
 
     auto *fitModeGroup = new QActionGroup(this);
@@ -1160,6 +1165,7 @@ void MainWindow::refreshUiState()
     select_all_action_->setEnabled(hasDocument);
     switch_orientation_action_->setEnabled(hasDocument);
     static_preview_action_->setEnabled(hasDocument);
+    safe_area_preview_action_->setEnabled(hasDocument);
     fit_free_action_->setEnabled(hasDocument);
     fit_window_action_->setEnabled(hasDocument);
     fit_width_action_->setEnabled(hasDocument);

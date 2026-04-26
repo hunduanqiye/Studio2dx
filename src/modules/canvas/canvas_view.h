@@ -38,6 +38,8 @@ public:
     void setResourceRootPath(const QString &resourceRootPath);
     void setFitMode(FitMode fitMode);
     FitMode fitMode() const;
+    void setSafeAreaPreviewEnabled(bool enabled);
+    bool safeAreaPreviewEnabled() const;
     void setSelectionHandlers(
         std::function<void(const QString &nodeId, bool toggleSelection)> selectNodeHandler,
         std::function<void(const QStringList &nodeIds, const QString &primaryNodeId)> selectNodesHandler,
@@ -110,6 +112,7 @@ private:
         int *order) const;
     void drawDocument(QPainter *painter);
     void drawDesignBackground(QPainter *painter) const;
+    void drawSafeAreaPreview(QPainter *painter, const QRectF &designRect) const;
     void drawNode(
         QPainter *painter,
         const NodeModel &node,
@@ -155,6 +158,7 @@ private:
     QString resource_root_path_;
     double zoom_ = 0.75;
     FitMode fit_mode_ = FitMode::Free;
+    bool safe_area_preview_enabled_ = false;
     QPointF pan_;
     bool panning_ = false;
     QPointF last_mouse_position_;
