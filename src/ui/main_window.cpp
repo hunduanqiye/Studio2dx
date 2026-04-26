@@ -6,6 +6,7 @@
 #include <QDialog>
 #include <QComboBox>
 #include <QDir>
+#include <QDirIterator>
 #include <QDockWidget>
 #include <QDropEvent>
 #include <QFileDialog>
@@ -15,6 +16,7 @@
 #include <QFrame>
 #include <QCheckBox>
 #include <QHBoxLayout>
+#include <QHash>
 #include <QInputDialog>
 #include <QJsonDocument>
 #include <QJsonParseError>
@@ -197,6 +199,58 @@ const NodeModel *findParentNodeById(const NodeModel &node, const QString &nodeId
     }
 
     return nullptr;
+}
+
+struct ResourceField
+{
+    QString fieldName;
+    QString resourcePath;
+};
+
+struct MissingResourceRef
+{
+    QString nodeId;
+    QString fieldName;
+    QString resourcePath;
+};
+
+QVector<ResourceField> resourceFieldsForNode(const NodeModel &node)
+{
+    QVector<ResourceField> fields;
+    if (node.type == "Sprite" || node.type == "ImageView") {
+        fields.push_back({"resource", node.rawObject.value("resource").toString()});
+    } else if (node.type == "Button") {
+        fields.push_back({"normalResource", node.rawObject.value("normalResource").toString()});
+        fields.push_back({"pressedResource", node.rawObject.value("pressedResource").toString()});
+        fields.push_back({"disabledResource", node.rawObject.value("disabledResource").toString()});
+    } else if (node.type == "Layout") {
+        fields.push_back({"backgroundResource", node.rawObject.value("backgroundResource").toString()});
+    }
+    return fields;
+}
+
+void collectMissingResourceRefs(
+    const NodeModel &node,
+    const QDir &resourceRoot,
+    QVector<MissingResourceRef> *missingResources)
+{
+    if (missingResources == nullptr) {
+        return;
+    }
+
+    for (const ResourceField &field : resourceFieldsForNode(node)) {
+        if (field.resourcePath.trimmed().isEmpty()) {
+            continue;
+        }
+
+        if (!QFileInfo(resourceRoot.filePath(field.resourcePath)).exists()) {
+            missingResources->push_back({node.nodeId, field.fieldName, field.resourcePath});
+        }
+    }
+
+    for (const NodeModel &child : node.children) {
+        collectMissingResourceRefs(child, resourceRoot, missingResources);
+    }
 }
 
 void collectSelectableNodeIds(const NodeModel &node, QStringList *nodeIds)
@@ -967,6 +1021,9 @@ void MainWindow::setupResourceDock()
     apply_resource_button_ = new QPushButton(tr("Apply to Selected"), container);
     connect(apply_resource_button_, &QPushButton::clicked, this, &MainWindow::applySelectedResourceToSelectedNode);
 
+    repair_resources_button_ = new QPushButton(tr("Repair Missing"), container);
+    connect(repair_resources_button_, &QPushButton::clicked, this, &MainWindow::repairMissingResources);
+
     resource_search_edit_ = new QLineEdit(container);
     resource_search_edit_->setPlaceholderText(tr("Search resources"));
 
@@ -992,6 +1049,7 @@ void MainWindow::setupResourceDock()
 
     layout->addWidget(refreshButton);
     layout->addWidget(apply_resource_button_);
+    layout->addWidget(repair_resources_button_);
     layout->addWidget(resource_search_edit_);
     layout->addWidget(resource_tree_);
     resource_dock_->setWidget(container);
@@ -1071,6 +1129,10 @@ void MainWindow::refreshUiState()
         hasProject &&
         context_.projectModule().resourceRootAvailable() &&
         context_.documentModule().selectedNode() != nullptr);
+    repair_resources_button_->setEnabled(
+        hasDocument &&
+        hasProject &&
+        context_.projectModule().resourceRootAvailable());
     add_node_button_->setEnabled(hasDocument);
     rename_node_button_->setEnabled(hasDocument && context_.documentModule().selectedNode() != nullptr);
     delete_node_button_->setEnabled(
@@ -1927,6 +1989,62 @@ void MainWindow::applySelectedResourceToSelectedNode()
         tr("Apply Resource Failed"));
 }
 
+void MainWindow::repairMissingResources()
+{
+    const auto &project = context_.projectModule();
+    const NodeModel *rootNode = context_.documentModule().rootNodeModel();
+    if (rootNode == nullptr || !project.hasOpenProject() || !project.resourceRootAvailable()) {
+        return;
+    }
+
+    const QDir resourceRoot(project.resourceRootPath());
+    QVector<MissingResourceRef> missingResources;
+    collectMissingResourceRefs(*rootNode, resourceRoot, &missingResources);
+    if (missingResources.isEmpty()) {
+        statusBar()->showMessage(tr("No missing resources to repair."), 3000);
+        updateModuleSummary();
+        return;
+    }
+
+    QHash<QString, QStringList> resourcesByFileName;
+    QDirIterator iterator(
+        project.resourceRootPath(),
+        QStringList{"*.png", "*.jpg", "*.jpeg", "*.bmp", "*.webp"},
+        QDir::Files,
+        QDirIterator::Subdirectories);
+    while (iterator.hasNext()) {
+        const QString absolutePath = QFileInfo(iterator.next()).absoluteFilePath();
+        QString relativePath = resourceRoot.relativeFilePath(absolutePath);
+        relativePath = QDir::cleanPath(relativePath);
+        relativePath.replace('\\', '/');
+        resourcesByFileName[QFileInfo(relativePath).fileName()].push_back(relativePath);
+    }
+
+    int repairedCount = 0;
+    int skippedCount = 0;
+    for (const MissingResourceRef &missing : missingResources) {
+        const QString fileName = QFileInfo(missing.resourcePath).fileName();
+        const QStringList candidates = resourcesByFileName.value(fileName);
+        if (candidates.size() != 1) {
+            ++skippedCount;
+            continue;
+        }
+
+        const DocumentOperationResult result =
+            context_.commandModule().setNodeStringField(missing.nodeId, missing.fieldName, candidates.first());
+        if (result.success) {
+            ++repairedCount;
+        } else {
+            ++skippedCount;
+        }
+    }
+
+    statusBar()->showMessage(
+        tr("Resource repair complete. Repaired: %1, skipped: %2.").arg(repairedCount).arg(skippedCount),
+        5000);
+    refreshUiState();
+}
+
 void MainWindow::autoSaveDocument()
 {
     DocumentModule &documentModule = context_.documentModule();
@@ -2175,6 +2293,21 @@ void MainWindow::updateModuleSummary()
         if (document.selectedNode() != nullptr) {
             lines << QString("selectedNode: %1 [%2]")
                          .arg(document.selectedNode()->name, document.selectedNode()->type);
+        }
+
+        if (project.hasOpenProject() && project.resourceRootAvailable() && document.rootNodeModel() != nullptr) {
+            QVector<MissingResourceRef> missingResources;
+            collectMissingResourceRefs(
+                *document.rootNodeModel(),
+                QDir(project.resourceRootPath()),
+                &missingResources);
+            lines << QString("missingResources: %1").arg(missingResources.size());
+            const int previewCount = std::min(static_cast<int>(missingResources.size()), 5);
+            for (int i = 0; i < previewCount; ++i) {
+                const MissingResourceRef &missing = missingResources.at(i);
+                lines << QString("  missing: %1.%2 -> %3")
+                             .arg(missing.nodeId, missing.fieldName, missing.resourcePath);
+            }
         }
     }
     lines << QString("Document dirty state: %1")

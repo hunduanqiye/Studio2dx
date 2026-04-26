@@ -66,6 +66,7 @@ private:
     void updateModuleSummary();
     void updateResourcePanel();
     void applySelectedResourceToSelectedNode();
+    void repairMissingResources();
     void autoSaveDocument();
     void moveHierarchyNode(const QString &sourceNodeId, const QString &targetParentNodeId, int targetIndex);
     void alignSelectedNodes(const QString &mode);
@@ -92,6 +93,7 @@ private:
     QLineEdit *resource_search_edit_ = nullptr;
     QTimer *auto_save_timer_ = nullptr;
     QPushButton *apply_resource_button_ = nullptr;
+    QPushButton *repair_resources_button_ = nullptr;
     QWidget *inspector_content_ = nullptr;
     QFormLayout *inspector_form_layout_ = nullptr;
     QPushButton *add_node_button_ = nullptr;
