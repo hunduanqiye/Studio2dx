@@ -65,6 +65,7 @@ private:
     void updateInspectorPanel();
     void updateModuleSummary();
     void updateResourcePanel();
+    void updateResourcePreview();
     void applySelectedResourceToSelectedNode();
     void repairMissingResources();
     void autoSaveDocument();
@@ -88,6 +89,7 @@ private:
     QTreeWidget *hierarchy_tree_ = nullptr;
     QLineEdit *hierarchy_search_edit_ = nullptr;
     QTreeView *resource_tree_ = nullptr;
+    QLabel *resource_preview_label_ = nullptr;
     QFileSystemModel *resource_model_ = nullptr;
     QSortFilterProxyModel *resource_filter_model_ = nullptr;
     QLineEdit *resource_search_edit_ = nullptr;

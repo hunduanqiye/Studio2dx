@@ -26,6 +26,7 @@
 #include <QMessageBox>
 #include <QMenu>
 #include <QMenuBar>
+#include <QPixmap>
 #include <QPushButton>
 #include <QDoubleSpinBox>
 #include <QSettings>
@@ -1046,12 +1047,22 @@ void MainWindow::setupResourceDock()
     resource_tree_->setSelectionMode(QAbstractItemView::SingleSelection);
     resource_tree_->setEditTriggers(QAbstractItemView::NoEditTriggers);
     resource_tree_->setDragEnabled(true);
+    connect(resource_tree_->selectionModel(), &QItemSelectionModel::selectionChanged, this, [this]() {
+        updateResourcePreview();
+    });
+
+    resource_preview_label_ = new QLabel(tr("No resource selected."), container);
+    resource_preview_label_->setFrameShape(QFrame::StyledPanel);
+    resource_preview_label_->setMinimumHeight(140);
+    resource_preview_label_->setAlignment(Qt::AlignCenter);
+    resource_preview_label_->setWordWrap(true);
 
     layout->addWidget(refreshButton);
     layout->addWidget(apply_resource_button_);
     layout->addWidget(repair_resources_button_);
     layout->addWidget(resource_search_edit_);
     layout->addWidget(resource_tree_);
+    layout->addWidget(resource_preview_label_);
     resource_dock_->setWidget(container);
     addDockWidget(Qt::LeftDockWidgetArea, resource_dock_);
     view_menu_->addAction(resource_dock_->toggleViewAction());
@@ -1949,6 +1960,48 @@ void MainWindow::updateResourcePanel()
     for (int column = 1; column < resource_model_->columnCount(); ++column) {
         resource_tree_->hideColumn(column);
     }
+    updateResourcePreview();
+}
+
+void MainWindow::updateResourcePreview()
+{
+    if (resource_preview_label_ == nullptr || resource_tree_ == nullptr || resource_filter_model_ == nullptr || resource_model_ == nullptr) {
+        return;
+    }
+
+    const QModelIndex proxyIndex = resource_tree_->currentIndex();
+    if (!proxyIndex.isValid()) {
+        resource_preview_label_->setPixmap(QPixmap());
+        resource_preview_label_->setText(tr("No resource selected."));
+        return;
+    }
+
+    const QModelIndex sourceIndex = resource_filter_model_->mapToSource(proxyIndex);
+    const QString absolutePath = resource_model_->filePath(sourceIndex);
+    if (QFileInfo(absolutePath).isDir()) {
+        resource_preview_label_->setPixmap(QPixmap());
+        resource_preview_label_->setText(tr("Folder: %1").arg(QFileInfo(absolutePath).fileName()));
+        return;
+    }
+
+    const QPixmap pixmap(absolutePath);
+    if (pixmap.isNull()) {
+        resource_preview_label_->setPixmap(QPixmap());
+        resource_preview_label_->setText(tr("No preview available\n%1").arg(QFileInfo(absolutePath).fileName()));
+        return;
+    }
+
+    const QDir resourceRoot(context_.projectModule().resourceRootPath());
+    QString relativePath = resourceRoot.relativeFilePath(QFileInfo(absolutePath).absoluteFilePath());
+    relativePath = QDir::cleanPath(relativePath);
+    relativePath.replace('\\', '/');
+
+    resource_preview_label_->setText(relativePath);
+    resource_preview_label_->setPixmap(pixmap.scaled(
+        resource_preview_label_->size().boundedTo(QSize(260, 180)),
+        Qt::KeepAspectRatio,
+        Qt::SmoothTransformation));
+    resource_preview_label_->setToolTip(relativePath);
 }
 
 void MainWindow::applySelectedResourceToSelectedNode()
