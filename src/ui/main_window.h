@@ -13,6 +13,7 @@ class QPushButton;
 class QLabel;
 class QMenu;
 class QSortFilterProxyModel;
+class QTimer;
 class QTreeView;
 class QTreeWidget;
 class QTreeWidgetItem;
@@ -45,6 +46,7 @@ private:
     void setupHierarchyDock();
     void setupInspectorDock();
     void setupResourceDock();
+    void setupAutoSave();
     void initializeFutureWorkspaceHooks();
     void refreshUiState();
     bool isPathInsideDirectory(const QString &filePath, const QString &directoryPath) const;
@@ -55,6 +57,7 @@ private:
     void updateModuleSummary();
     void updateResourcePanel();
     void applySelectedResourceToSelectedNode();
+    void autoSaveDocument();
     void moveHierarchyNode(const QString &sourceNodeId, const QString &targetParentNodeId, int targetIndex);
     void updateWindowTitle();
     void onHierarchySelectionChanged();
@@ -73,6 +76,7 @@ private:
     QFileSystemModel *resource_model_ = nullptr;
     QSortFilterProxyModel *resource_filter_model_ = nullptr;
     QLineEdit *resource_search_edit_ = nullptr;
+    QTimer *auto_save_timer_ = nullptr;
     QPushButton *apply_resource_button_ = nullptr;
     QWidget *inspector_content_ = nullptr;
     QFormLayout *inspector_form_layout_ = nullptr;

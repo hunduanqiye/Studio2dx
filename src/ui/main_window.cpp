@@ -29,6 +29,7 @@
 #include <QStatusBar>
 #include <QStringList>
 #include <QTextEdit>
+#include <QTimer>
 #include <QTreeWidget>
 #include <QTreeWidgetItem>
 #include <QTreeView>
@@ -54,6 +55,7 @@ MainWindow::MainWindow(ApplicationContext &context, QWidget *parent)
     setupHierarchyDock();
     setupInspectorDock();
     setupResourceDock();
+    setupAutoSave();
     initializeFutureWorkspaceHooks();
     refreshUiState();
     updateModuleSummary();
@@ -590,6 +592,14 @@ void MainWindow::setupResourceDock()
     addDockWidget(Qt::LeftDockWidgetArea, resource_dock_);
 }
 
+void MainWindow::setupAutoSave()
+{
+    auto_save_timer_ = new QTimer(this);
+    auto_save_timer_->setInterval(30000);
+    connect(auto_save_timer_, &QTimer::timeout, this, &MainWindow::autoSaveDocument);
+    auto_save_timer_->start();
+}
+
 void MainWindow::initializeFutureWorkspaceHooks()
 {
     setDockNestingEnabled(true);
@@ -1031,6 +1041,23 @@ void MainWindow::applySelectedResourceToSelectedNode()
     handleDocumentResult(
         context_.commandModule().replaceResource(selectedNode->nodeId, relativePath),
         tr("Apply Resource Failed"));
+}
+
+void MainWindow::autoSaveDocument()
+{
+    DocumentModule &documentModule = context_.documentModule();
+    if (!documentModule.hasOpenDocument() || !documentModule.isDirty() || documentModule.currentFilePath().isEmpty()) {
+        return;
+    }
+
+    const DocumentOperationResult result = documentModule.saveDocument();
+    if (result.success) {
+        statusBar()->showMessage(tr("Auto-saved %1.").arg(documentModule.displayName()), 3000);
+    } else {
+        statusBar()->showMessage(tr("Auto-save failed: %1").arg(result.message), 8000);
+    }
+
+    refreshUiState();
 }
 
 void MainWindow::moveHierarchyNode(const QString &sourceNodeId, const QString &targetParentNodeId, int targetIndex)
