@@ -150,12 +150,12 @@
 
 ### 3. 第三阶段
 
-- Node
-- Sprite
-- ImageView
-- Button
-- Label
-- Layout
+- [x] Node
+- [x] Sprite
+- [x] ImageView
+- [x] Button
+- [x] Label
+- [x] Layout
 
 ### 4. 第四阶段
 
@@ -241,12 +241,12 @@
 
 ### 6. 控件支持
 
-- Node
-- Sprite
-- ImageView
-- Button
-- Label
-- Layout
+- [x] Node
+- [x] Sprite
+- [x] ImageView
+- [x] Button
+- [x] Label
+- [x] Layout
 
 ### 7. 属性编辑
 
