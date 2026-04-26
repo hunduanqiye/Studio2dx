@@ -471,7 +471,7 @@ void MainWindow::updateInspectorPanel()
     auto *idEdit = new QLineEdit(selectedNode->id, inspector_content_);
     connect(idEdit, &QLineEdit::editingFinished, this, [this, idEdit, nodeId = selectedNode->nodeId]() {
         handleDocumentResult(
-            context_.documentModule().setNodeBusinessId(nodeId, idEdit->text()),
+            context_.commandModule().setNodeBusinessId(nodeId, idEdit->text()),
             tr("Update Business ID Failed"));
     });
 
@@ -481,7 +481,7 @@ void MainWindow::updateInspectorPanel()
     tagSpin->setValue(selectedNode->tag);
     connect(tagSpin, &QSpinBox::valueChanged, this, [this, nodeId = selectedNode->nodeId](int value) {
         handleDocumentResult(
-            context_.documentModule().setNodeTag(nodeId, value),
+            context_.commandModule().setNodeTag(nodeId, value),
             tr("Update Tag Failed"));
     });
 
