@@ -7,7 +7,6 @@
 #include <QFileInfo>
 #include <QFormLayout>
 #include <QFrame>
-#include <QFont>
 #include <QCheckBox>
 #include <QHBoxLayout>
 #include <QInputDialog>
@@ -27,6 +26,7 @@
 #include <QWidget>
 
 #include "app/application_context.h"
+#include "modules/canvas/canvas_view.h"
 #include "modules/document/document_node_factory.h"
 #include "modules/document/node_model.h"
 #include "modules/document/document_operation_result.h"
@@ -38,7 +38,7 @@ MainWindow::MainWindow(ApplicationContext &context, QWidget *parent)
     setupWindow();
     setupMenus();
     setupStatusBar();
-    setupCentralPlaceholder();
+    setupCentralCanvas();
     setupHierarchyDock();
     setupInspectorDock();
     initializeFutureWorkspaceHooks();
@@ -185,42 +185,33 @@ void MainWindow::setupStatusBar()
     statusBar()->showMessage("Ready. ProjectModule and DocumentModule are attached.", 3000);
 }
 
-void MainWindow::setupCentralPlaceholder()
+void MainWindow::setupCentralCanvas()
 {
     auto *central = new QWidget(this);
     auto *layout = new QVBoxLayout(central);
-    layout->setContentsMargins(24, 24, 24, 24);
-    layout->setSpacing(16);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(0);
 
-    auto *frame = new QFrame(central);
-    frame->setFrameShape(QFrame::StyledPanel);
-    frame->setObjectName("canvasPlaceholderFrame");
+    canvas_view_ = new CanvasView(central);
+    canvas_view_->setDocumentModule(&context_.documentModule());
+    canvas_view_->setSelectionHandlers(
+        [this](const QString &nodeId) {
+            if (context_.documentModule().selectSingleNode(nodeId)) {
+                refreshUiState();
+            }
+        },
+        [this]() {
+            context_.documentModule().clearSelection();
+            refreshUiState();
+        });
 
-    auto *frame_layout = new QVBoxLayout(frame);
-    frame_layout->setContentsMargins(32, 32, 32, 32);
-    frame_layout->setSpacing(12);
-
-    auto *title_label = new QLabel("Qt6/CMake editor shell is running.", frame);
-    QFont title_font = title_label->font();
-    title_font.setPointSize(18);
-    title_font.setBold(true);
-    title_label->setFont(title_font);
-
-    canvas_placeholder_label_ = new QLabel(
-        "CanvasModule placeholder.\n"
-        "This central area is reserved for future document rendering and interaction.",
-        frame);
-    canvas_placeholder_label_->setWordWrap(true);
-
-    module_summary_label_ = new QLabel(frame);
+    module_summary_label_ = new QLabel(central);
+    module_summary_label_->setContentsMargins(10, 6, 10, 6);
     module_summary_label_->setWordWrap(true);
+    module_summary_label_->setFrameShape(QFrame::StyledPanel);
 
-    frame_layout->addWidget(title_label);
-    frame_layout->addWidget(canvas_placeholder_label_);
-    frame_layout->addWidget(module_summary_label_);
-    frame_layout->addStretch();
-
-    layout->addWidget(frame);
+    layout->addWidget(canvas_view_, 1);
+    layout->addWidget(module_summary_label_);
     setCentralWidget(central);
 }
 
@@ -352,6 +343,10 @@ void MainWindow::refreshUiState()
     updateInspectorPanel();
     updateWindowTitle();
     updateModuleSummary();
+    if (canvas_view_ != nullptr) {
+        canvas_view_->setResourceRootPath(context_.projectModule().resourceRootPath());
+        canvas_view_->refresh();
+    }
 }
 
 bool MainWindow::isPathInsideDirectory(const QString &filePath, const QString &directoryPath) const

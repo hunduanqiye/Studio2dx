@@ -1,0 +1,84 @@
+#pragma once
+
+#include <QPoint>
+#include <QPointF>
+#include <QPolygonF>
+#include <QString>
+#include <QTransform>
+#include <QVector>
+#include <QWidget>
+
+#include <functional>
+
+class DocumentModule;
+class QMouseEvent;
+class QPainter;
+class QPaintEvent;
+class QWheelEvent;
+struct NodeModel;
+
+class CanvasView : public QWidget
+{
+public:
+    explicit CanvasView(QWidget *parent = nullptr);
+
+    void setDocumentModule(DocumentModule *documentModule);
+    void setResourceRootPath(const QString &resourceRootPath);
+    void setSelectionHandlers(
+        std::function<void(const QString &nodeId)> selectNodeHandler,
+        std::function<void()> clearSelectionHandler);
+    void refresh();
+
+protected:
+    void mouseMoveEvent(QMouseEvent *event) override;
+    void mousePressEvent(QMouseEvent *event) override;
+    void mouseReleaseEvent(QMouseEvent *event) override;
+    void paintEvent(QPaintEvent *event) override;
+    void wheelEvent(QWheelEvent *event) override;
+
+private:
+    struct HitRegion
+    {
+        QString nodeId;
+        QPolygonF polygon;
+        int order = 0;
+    };
+
+    QTransform worldToScreenTransform() const;
+    QRectF designScreenRect() const;
+    QVector<HitRegion> buildHitRegions() const;
+    void collectHitRegions(
+        QVector<HitRegion> *regions,
+        const NodeModel &node,
+        const QTransform &parentContentToWorld,
+        int *order) const;
+    void drawDocument(QPainter *painter);
+    void drawDesignBackground(QPainter *painter) const;
+    void drawNode(
+        QPainter *painter,
+        const NodeModel &node,
+        const QTransform &parentContentToWorld,
+        int depth);
+    void drawNodeBody(QPainter *painter, const NodeModel &node, const QPolygonF &polygon, const QRectF &bounds) const;
+    void drawNodeLabel(QPainter *painter, const NodeModel &node, const QRectF &bounds) const;
+    void drawSelection(
+        QPainter *painter,
+        const NodeModel &node,
+        const QPolygonF &polygon,
+        const QTransform &contentToWorld) const;
+    QTransform nodeContentToWorld(const NodeModel &node, const QTransform &parentContentToWorld) const;
+    QPolygonF nodeScreenPolygon(const NodeModel &node, const QTransform &contentToWorld) const;
+    QRectF nodeScreenBounds(const NodeModel &node, const QPolygonF &polygon, const QTransform &contentToWorld) const;
+    QString resourcePathForNode(const NodeModel &node) const;
+    QString textForNode(const NodeModel &node) const;
+    QString hitTest(const QPoint &screenPosition) const;
+
+    DocumentModule *document_module_ = nullptr;
+    QString resource_root_path_;
+    double zoom_ = 0.75;
+    QPointF pan_;
+    bool panning_ = false;
+    QPointF last_mouse_position_;
+    std::function<void(const QString &nodeId)> select_node_handler_;
+    std::function<void()> clear_selection_handler_;
+};

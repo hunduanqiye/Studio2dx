@@ -38,6 +38,8 @@ qt_add_executable(CocosEditor
     src/modules/document/document_storage.cpp
     src/modules/document/document_module.h
     src/modules/document/document_module.cpp
+    src/modules/canvas/canvas_view.h
+    src/modules/canvas/canvas_view.cpp
     src/ui/main_window.h
     src/ui/main_window.cpp
 )

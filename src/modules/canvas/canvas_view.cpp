@@ -1,0 +1,458 @@
+#include "modules/canvas/canvas_view.h"
+
+#include <QDir>
+#include <QFileInfo>
+#include <QFont>
+#include <QJsonObject>
+#include <QMouseEvent>
+#include <QPainter>
+#include <QPainterPath>
+#include <QPixmap>
+#include <QWheelEvent>
+
+#include <algorithm>
+#include <utility>
+
+#include "modules/document/document_module.h"
+#include "modules/document/node_model.h"
+#include "modules/document/selection_state.h"
+
+namespace
+{
+constexpr double kMinimumZoom = 0.1;
+constexpr double kMaximumZoom = 4.0;
+constexpr double kFallbackNodeSize = 24.0;
+
+QColor colorFromObject(const QJsonObject &object, const QString &fieldName, const QColor &fallback)
+{
+    const QJsonObject color = object.value(fieldName).toObject();
+    if (color.isEmpty()) {
+        return fallback;
+    }
+
+    return QColor(
+        color.value("r").toInt(fallback.red()),
+        color.value("g").toInt(fallback.green()),
+        color.value("b").toInt(fallback.blue()));
+}
+
+QString fileNameOrPlaceholder(const QString &path, const QString &placeholder)
+{
+    if (path.trimmed().isEmpty()) {
+        return placeholder;
+    }
+
+    return QFileInfo(path).fileName();
+}
+
+QVector<NodeModel> sortedChildren(const NodeModel &node)
+{
+    QVector<NodeModel> children = node.children;
+    std::stable_sort(children.begin(), children.end(), [](const NodeModel &left, const NodeModel &right) {
+        return left.zOrder < right.zOrder;
+    });
+    return children;
+}
+}
+
+CanvasView::CanvasView(QWidget *parent)
+    : QWidget(parent)
+{
+    setMinimumSize(480, 320);
+    setMouseTracking(true);
+    setFocusPolicy(Qt::StrongFocus);
+}
+
+void CanvasView::setDocumentModule(DocumentModule *documentModule)
+{
+    document_module_ = documentModule;
+    update();
+}
+
+void CanvasView::setResourceRootPath(const QString &resourceRootPath)
+{
+    resource_root_path_ = resourceRootPath;
+    update();
+}
+
+void CanvasView::setSelectionHandlers(
+    std::function<void(const QString &nodeId)> selectNodeHandler,
+    std::function<void()> clearSelectionHandler)
+{
+    select_node_handler_ = std::move(selectNodeHandler);
+    clear_selection_handler_ = std::move(clearSelectionHandler);
+}
+
+void CanvasView::refresh()
+{
+    update();
+}
+
+void CanvasView::mouseMoveEvent(QMouseEvent *event)
+{
+    if (panning_) {
+        pan_ += event->position() - last_mouse_position_;
+        last_mouse_position_ = event->position().toPoint();
+        update();
+    }
+
+    QWidget::mouseMoveEvent(event);
+}
+
+void CanvasView::mousePressEvent(QMouseEvent *event)
+{
+    if (event->button() == Qt::MiddleButton) {
+        panning_ = true;
+        last_mouse_position_ = event->position();
+        setCursor(Qt::ClosedHandCursor);
+        event->accept();
+        return;
+    }
+
+    if (event->button() == Qt::LeftButton) {
+        const QString nodeId = hitTest(event->position().toPoint());
+        if (!nodeId.isEmpty() && select_node_handler_) {
+            select_node_handler_(nodeId);
+        } else if (nodeId.isEmpty() && clear_selection_handler_) {
+            clear_selection_handler_();
+        }
+        event->accept();
+        return;
+    }
+
+    QWidget::mousePressEvent(event);
+}
+
+void CanvasView::mouseReleaseEvent(QMouseEvent *event)
+{
+    if (event->button() == Qt::MiddleButton && panning_) {
+        panning_ = false;
+        unsetCursor();
+        event->accept();
+        return;
+    }
+
+    QWidget::mouseReleaseEvent(event);
+}
+
+void CanvasView::paintEvent(QPaintEvent *event)
+{
+    Q_UNUSED(event);
+
+    QPainter painter(this);
+    painter.setRenderHint(QPainter::Antialiasing, true);
+    painter.fillRect(rect(), QColor(34, 37, 42));
+
+    drawDocument(&painter);
+}
+
+void CanvasView::wheelEvent(QWheelEvent *event)
+{
+    const double zoomFactor = event->angleDelta().y() > 0 ? 1.1 : 0.9;
+    zoom_ = std::clamp(zoom_ * zoomFactor, kMinimumZoom, kMaximumZoom);
+    update();
+    event->accept();
+}
+
+QTransform CanvasView::worldToScreenTransform() const
+{
+    const int designWidth = document_module_ != nullptr ? document_module_->designWidth() : 1280;
+    const int designHeight = document_module_ != nullptr ? document_module_->designHeight() : 720;
+
+    QTransform transform;
+    transform.translate(width() * 0.5 + pan_.x(), height() * 0.5 + pan_.y());
+    transform.scale(zoom_, -zoom_);
+    transform.translate(-designWidth * 0.5, -designHeight * 0.5);
+    return transform;
+}
+
+QRectF CanvasView::designScreenRect() const
+{
+    const int designWidth = document_module_ != nullptr ? document_module_->designWidth() : 1280;
+    const int designHeight = document_module_ != nullptr ? document_module_->designHeight() : 720;
+    return worldToScreenTransform().mapRect(QRectF(0.0, 0.0, designWidth, designHeight)).normalized();
+}
+
+QVector<CanvasView::HitRegion> CanvasView::buildHitRegions() const
+{
+    QVector<HitRegion> regions;
+    if (document_module_ == nullptr || !document_module_->hasOpenDocument()) {
+        return regions;
+    }
+
+    const NodeModel *rootNode = document_module_->rootNodeModel();
+    if (rootNode == nullptr) {
+        return regions;
+    }
+
+    int order = 0;
+    collectHitRegions(&regions, *rootNode, QTransform(), &order);
+    return regions;
+}
+
+void CanvasView::collectHitRegions(
+    QVector<HitRegion> *regions,
+    const NodeModel &node,
+    const QTransform &parentContentToWorld,
+    int *order) const
+{
+    if (regions == nullptr || order == nullptr || !node.visible) {
+        return;
+    }
+
+    const QTransform contentToWorld = nodeContentToWorld(node, parentContentToWorld);
+    if (node.nodeId != "root") {
+        HitRegion region;
+        region.nodeId = node.nodeId;
+        region.polygon = nodeScreenPolygon(node, contentToWorld);
+        region.order = (*order)++;
+        regions->push_back(region);
+    }
+
+    for (const NodeModel &child : sortedChildren(node)) {
+        collectHitRegions(regions, child, contentToWorld, order);
+    }
+}
+
+void CanvasView::drawDocument(QPainter *painter)
+{
+    if (document_module_ == nullptr || !document_module_->hasOpenDocument()) {
+        painter->setPen(QColor(190, 198, 208));
+        painter->drawText(rect(), Qt::AlignCenter, tr("Open or create a UI document to show the canvas."));
+        return;
+    }
+
+    drawDesignBackground(painter);
+
+    const NodeModel *rootNode = document_module_->rootNodeModel();
+    if (rootNode == nullptr) {
+        return;
+    }
+
+    drawNode(painter, *rootNode, QTransform(), 0);
+}
+
+void CanvasView::drawDesignBackground(QPainter *painter) const
+{
+    const QRectF designRect = designScreenRect();
+    painter->fillRect(designRect, QColor(246, 248, 250));
+
+    painter->setPen(QPen(QColor(216, 222, 230), 1.0));
+    const double gridStep = 64.0 * zoom_;
+    if (gridStep >= 8.0) {
+        for (double x = designRect.left(); x <= designRect.right(); x += gridStep) {
+            painter->drawLine(QPointF(x, designRect.top()), QPointF(x, designRect.bottom()));
+        }
+        for (double y = designRect.top(); y <= designRect.bottom(); y += gridStep) {
+            painter->drawLine(QPointF(designRect.left(), y), QPointF(designRect.right(), y));
+        }
+    }
+
+    painter->setPen(QPen(QColor(85, 96, 112), 2.0));
+    painter->drawRect(designRect);
+}
+
+void CanvasView::drawNode(
+    QPainter *painter,
+    const NodeModel &node,
+    const QTransform &parentContentToWorld,
+    int depth)
+{
+    if (!node.visible) {
+        return;
+    }
+
+    const QTransform contentToWorld = nodeContentToWorld(node, parentContentToWorld);
+    const QPolygonF polygon = nodeScreenPolygon(node, contentToWorld);
+    const QRectF bounds = nodeScreenBounds(node, polygon, contentToWorld);
+
+    drawNodeBody(painter, node, polygon, bounds);
+    drawNodeLabel(painter, node, bounds);
+    drawSelection(painter, node, polygon, contentToWorld);
+
+    for (const NodeModel &child : sortedChildren(node)) {
+        drawNode(painter, child, contentToWorld, depth + 1);
+    }
+}
+
+void CanvasView::drawNodeBody(QPainter *painter, const NodeModel &node, const QPolygonF &polygon, const QRectF &bounds) const
+{
+    if (node.nodeId == "root") {
+        painter->setPen(QPen(QColor(60, 130, 205), 1.5, Qt::DashLine));
+        painter->setBrush(Qt::NoBrush);
+        painter->drawPolygon(polygon);
+        return;
+    }
+
+    const int alpha = std::clamp(node.opacity, 0, 255);
+    QColor outline(73, 91, 118, alpha);
+    QColor fill(229, 235, 242, std::max(44, alpha / 3));
+
+    if (node.type == "Layout") {
+        fill = QColor(203, 232, 219, std::max(48, alpha / 3));
+        outline = QColor(55, 123, 92, alpha);
+    } else if (node.type == "Button") {
+        fill = QColor(229, 219, 190, std::max(70, alpha / 2));
+        outline = QColor(139, 104, 44, alpha);
+    } else if (node.type == "Label") {
+        fill = QColor(255, 255, 255, std::max(20, alpha / 5));
+        outline = QColor(84, 96, 118, alpha);
+    } else if (node.type == "Sprite" || node.type == "ImageView") {
+        fill = QColor(209, 224, 244, std::max(55, alpha / 3));
+        outline = QColor(62, 105, 155, alpha);
+    }
+
+    const QString resourcePath = resourcePathForNode(node);
+    const QString absoluteResourcePath =
+        resourcePath.isEmpty() || resource_root_path_.isEmpty()
+            ? QString()
+            : QDir(resource_root_path_).filePath(resourcePath);
+    const QPixmap pixmap(absoluteResourcePath);
+
+    if (!pixmap.isNull() && bounds.width() > 2.0 && bounds.height() > 2.0) {
+        painter->setOpacity(alpha / 255.0);
+        painter->drawPixmap(bounds, pixmap, pixmap.rect());
+        painter->setOpacity(1.0);
+    } else {
+        painter->setBrush(fill);
+        painter->setPen(QPen(outline, 1.2));
+        painter->drawPolygon(polygon);
+    }
+
+    if ((node.type == "Sprite" || node.type == "ImageView" || node.type == "Layout") &&
+        pixmap.isNull() && !resourcePath.isEmpty() && bounds.width() >= 80.0 && bounds.height() >= 28.0) {
+        painter->setPen(QColor(146, 82, 56));
+        painter->drawText(bounds.adjusted(6, 4, -6, -4), Qt::AlignCenter | Qt::TextWordWrap, tr("Missing\n%1").arg(QFileInfo(resourcePath).fileName()));
+    }
+}
+
+void CanvasView::drawNodeLabel(QPainter *painter, const NodeModel &node, const QRectF &bounds) const
+{
+    if (node.nodeId == "root") {
+        return;
+    }
+
+    const QString nodeText = textForNode(node);
+    if (!nodeText.isEmpty() && bounds.width() >= 24.0 && bounds.height() >= 14.0) {
+        QColor textColor = colorFromObject(node.rawObject, node.type == "Button" ? "titleColor" : "color", QColor(32, 42, 56));
+        textColor.setAlpha(std::clamp(node.opacity, 0, 255));
+        QFont font = painter->font();
+        const int modelFontSize = node.rawObject.value(node.type == "Button" ? "titleFontSize" : "fontSize").toInt(14);
+        font.setPointSizeF(std::clamp(modelFontSize * zoom_, 7.0, 24.0));
+        painter->setFont(font);
+        painter->setPen(textColor);
+        painter->drawText(bounds.adjusted(4, 2, -4, -2), Qt::AlignCenter | Qt::TextWordWrap, nodeText);
+        return;
+    }
+
+    if (bounds.width() >= 56.0 && bounds.height() >= 22.0) {
+        painter->setPen(QColor(48, 58, 74));
+        painter->drawText(bounds.adjusted(4, 3, -4, -3), Qt::AlignTop | Qt::AlignLeft, fileNameOrPlaceholder(resourcePathForNode(node), node.name));
+    }
+}
+
+void CanvasView::drawSelection(
+    QPainter *painter,
+    const NodeModel &node,
+    const QPolygonF &polygon,
+    const QTransform &contentToWorld) const
+{
+    if (document_module_ == nullptr || node.nodeId.isEmpty()) {
+        return;
+    }
+
+    const SelectionState &selection = document_module_->selection();
+    if (!selection.selectedNodeIds.contains(node.nodeId)) {
+        return;
+    }
+
+    const bool isPrimary = selection.primaryNodeId == node.nodeId;
+    painter->setBrush(Qt::NoBrush);
+    painter->setPen(QPen(isPrimary ? QColor(255, 179, 64) : QColor(92, 149, 255), isPrimary ? 2.4 : 1.8));
+    painter->drawPolygon(polygon);
+
+    if (isPrimary) {
+        const QPointF anchorWorld = contentToWorld.map(QPointF(node.anchorX * node.width, node.anchorY * node.height));
+        const QPointF anchorPoint = worldToScreenTransform().map(anchorWorld);
+        painter->setBrush(QColor(255, 179, 64));
+        painter->setPen(Qt::NoPen);
+        painter->drawEllipse(anchorPoint, 4.0, 4.0);
+    }
+}
+
+QTransform CanvasView::nodeContentToWorld(const NodeModel &node, const QTransform &parentContentToWorld) const
+{
+    QTransform local;
+    local.translate(node.x, node.y);
+    local.rotate(node.rotation);
+    local.scale(node.scaleX, node.scaleY);
+    local.translate(-node.anchorX * node.width, -node.anchorY * node.height);
+    return parentContentToWorld * local;
+}
+
+QPolygonF CanvasView::nodeScreenPolygon(const NodeModel &node, const QTransform &contentToWorld) const
+{
+    const double width = node.width > 0.0 ? node.width : kFallbackNodeSize;
+    const double height = node.height > 0.0 ? node.height : kFallbackNodeSize;
+    const QPolygonF localPolygon(QRectF(0.0, 0.0, width, height));
+    return worldToScreenTransform().map(contentToWorld.map(localPolygon));
+}
+
+QRectF CanvasView::nodeScreenBounds(const NodeModel &node, const QPolygonF &polygon, const QTransform &contentToWorld) const
+{
+    if (node.width > 0.0 && node.height > 0.0) {
+        return polygon.boundingRect();
+    }
+
+    const QPointF anchorWorld = contentToWorld.map(QPointF(node.anchorX * node.width, node.anchorY * node.height));
+    const QPointF anchorScreen = worldToScreenTransform().map(anchorWorld);
+    return QRectF(
+        anchorScreen.x() - kFallbackNodeSize * 0.5,
+        anchorScreen.y() - kFallbackNodeSize * 0.5,
+        kFallbackNodeSize,
+        kFallbackNodeSize);
+}
+
+QString CanvasView::resourcePathForNode(const NodeModel &node) const
+{
+    if (node.type == "Sprite" || node.type == "ImageView") {
+        return node.rawObject.value("resource").toString();
+    }
+
+    if (node.type == "Button") {
+        return node.rawObject.value("normalResource").toString();
+    }
+
+    if (node.type == "Layout") {
+        return node.rawObject.value("backgroundResource").toString();
+    }
+
+    return QString();
+}
+
+QString CanvasView::textForNode(const NodeModel &node) const
+{
+    if (node.type == "Label") {
+        return node.rawObject.value("text").toString();
+    }
+
+    if (node.type == "Button") {
+        return node.rawObject.value("titleText").toString();
+    }
+
+    return QString();
+}
+
+QString CanvasView::hitTest(const QPoint &screenPosition) const
+{
+    const QVector<HitRegion> regions = buildHitRegions();
+    for (auto it = regions.crbegin(); it != regions.crend(); ++it) {
+        QPainterPath path;
+        path.addPolygon(it->polygon);
+        if (path.contains(screenPosition)) {
+            return it->nodeId;
+        }
+    }
+
+    return QString();
+}

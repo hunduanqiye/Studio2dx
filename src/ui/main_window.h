@@ -15,6 +15,7 @@ struct DocumentOperationResult;
 struct ProjectOperationResult;
 
 class ApplicationContext;
+class CanvasView;
 
 class MainWindow : public QMainWindow
 {
@@ -30,7 +31,7 @@ private:
     void setupWindow();
     void setupMenus();
     void setupStatusBar();
-    void setupCentralPlaceholder();
+    void setupCentralCanvas();
     void setupHierarchyDock();
     void setupInspectorDock();
     void initializeFutureWorkspaceHooks();
@@ -48,7 +49,7 @@ private:
     void showPlaceholderMessage(const QString &message);
 
     ApplicationContext &context_;
-    QLabel *canvas_placeholder_label_ = nullptr;
+    CanvasView *canvas_view_ = nullptr;
     QLabel *module_summary_label_ = nullptr;
     QDockWidget *hierarchy_dock_ = nullptr;
     QDockWidget *inspector_dock_ = nullptr;
