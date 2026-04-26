@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QMainWindow>
+#include <QJsonObject>
 #include <QString>
 
 class QAction;
@@ -34,6 +35,8 @@ private:
     void createProject();
     void openProject();
     void deleteSelectedNode();
+    void copySelectedNode();
+    void pasteNode();
     void setupWindow();
     void setupMenus();
     void setupStatusBar();
@@ -86,5 +89,9 @@ private:
     QAction *export_action_ = nullptr;
     QAction *undo_action_ = nullptr;
     QAction *redo_action_ = nullptr;
+    QAction *copy_action_ = nullptr;
+    QAction *paste_action_ = nullptr;
     QAction *delete_action_ = nullptr;
+    QJsonObject copied_node_;
+    bool has_copied_node_ = false;
 };

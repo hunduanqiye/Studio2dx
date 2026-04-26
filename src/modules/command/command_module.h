@@ -20,6 +20,7 @@ public:
         const QString &resource,
         double x,
         double y);
+    DocumentOperationResult insertChildNode(const QString &parentNodeId, const QJsonObject &nodeObject);
     DocumentOperationResult deleteNode(const QString &nodeId);
     DocumentOperationResult moveNode(const QString &nodeId, double x, double y);
     DocumentOperationResult moveNodeX(const QString &nodeId, double x);

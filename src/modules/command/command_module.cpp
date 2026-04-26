@@ -86,6 +86,28 @@ DocumentOperationResult CommandModule::addSpriteNode(
     return makeSuccessResult("Sprite node added.");
 }
 
+DocumentOperationResult CommandModule::insertChildNode(const QString &parentNodeId, const QJsonObject &nodeObject)
+{
+    DocumentOperationResult result = document_module_.insertChildNode(parentNodeId, 999999999, nodeObject);
+    if (!result.success) {
+        return result;
+    }
+
+    EditorCommand command;
+    command.type = EditorCommand::Type::AddNode;
+    command.parentNodeId = parentNodeId;
+    command.nodeType = nodeObject.value("type").toString("Node");
+    command.nodeId = document_module_.selection().primaryNodeId;
+    command.childIndex = childIndex(command.nodeId);
+    if (const NodeModel *node = findNodeById(command.nodeId)) {
+        command.nodeObject = node->rawObject;
+    }
+
+    undo_stack_.push_back(command);
+    redo_stack_.clear();
+    return makeSuccessResult("Node pasted.");
+}
+
 DocumentOperationResult CommandModule::deleteNode(const QString &nodeId)
 {
     if (nodeId == "root") {

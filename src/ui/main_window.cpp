@@ -204,6 +204,31 @@ void MainWindow::deleteSelectedNode()
     handleDocumentResult(result, tr("Delete Node Failed"));
 }
 
+void MainWindow::copySelectedNode()
+{
+    const NodeModel *selectedNode = context_.documentModule().selectedNode();
+    if (selectedNode == nullptr || selectedNode->nodeId == "root") {
+        return;
+    }
+
+    copied_node_ = selectedNode->rawObject;
+    has_copied_node_ = true;
+    refreshUiState();
+    statusBar()->showMessage(tr("Node copied."), 3000);
+}
+
+void MainWindow::pasteNode()
+{
+    if (!has_copied_node_ || !context_.documentModule().hasOpenDocument()) {
+        return;
+    }
+
+    DocumentModule &documentModule = context_.documentModule();
+    handleDocumentResult(
+        context_.commandModule().insertChildNode(hierarchyParentNodeId(documentModule), copied_node_),
+        tr("Paste Node Failed"));
+}
+
 void MainWindow::setupWindow()
 {
     resize(1280, 800);
@@ -238,6 +263,10 @@ void MainWindow::setupMenus()
     });
     redo_action_->setShortcut(QKeySequence::Redo);
     edit_menu_->addSeparator();
+    copy_action_ = edit_menu_->addAction(tr("Copy"), this, &MainWindow::copySelectedNode);
+    copy_action_->setShortcut(QKeySequence::Copy);
+    paste_action_ = edit_menu_->addAction(tr("Paste"), this, &MainWindow::pasteNode);
+    paste_action_->setShortcut(QKeySequence::Paste);
     delete_action_ = edit_menu_->addAction(tr("Delete"), this, &MainWindow::deleteSelectedNode);
     delete_action_->setShortcut(QKeySequence::Delete);
 
@@ -454,6 +483,11 @@ void MainWindow::refreshUiState()
     export_action_->setEnabled(hasProject && hasDocument);
     undo_action_->setEnabled(hasDocument && context_.commandModule().canUndo());
     redo_action_->setEnabled(hasDocument && context_.commandModule().canRedo());
+    copy_action_->setEnabled(
+        hasDocument &&
+        context_.documentModule().selectedNode() != nullptr &&
+        context_.documentModule().selectedNode()->nodeId != "root");
+    paste_action_->setEnabled(hasDocument && has_copied_node_);
     delete_action_->setEnabled(
         hasDocument &&
         context_.documentModule().selectedNode() != nullptr &&
