@@ -558,6 +558,10 @@ void MainWindow::setupMenus()
     select_all_action_ = edit_menu_->addAction(tr("Select All"), this, &MainWindow::selectAllNodes);
     select_all_action_->setShortcut(QKeySequence::SelectAll);
     edit_menu_->addSeparator();
+    center_node_action_ = edit_menu_->addAction(tr("Center In Parent"), [this]() {
+        alignSelectedNodes("parentCenter");
+    });
+    edit_menu_->addSeparator();
     align_menu_ = edit_menu_->addMenu(tr("Align"));
     align_left_action_ = align_menu_->addAction(tr("Left"), [this]() {
         alignSelectedNodes("left");
@@ -911,6 +915,7 @@ void MainWindow::refreshUiState()
     parent_align_bottom_action_->setEnabled(canParentAlign);
     parent_align_horizontal_center_action_->setEnabled(canParentAlign);
     parent_align_vertical_center_action_->setEnabled(canParentAlign);
+    center_node_action_->setEnabled(canParentAlign);
     hierarchy_dock_->setEnabled(hasDocument);
     inspector_dock_->setEnabled(hasDocument);
     resource_dock_->setEnabled(hasProject && context_.projectModule().resourceRootAvailable());
@@ -1621,6 +1626,9 @@ void MainWindow::alignSelectedNodes(const QString &mode)
                 change.x = node.parentWidth - (1.0 - node.anchorX) * node.width;
             } else if (mode == "parentHorizontalCenter") {
                 change.x = node.parentWidth * 0.5 - (0.5 - node.anchorX) * node.width;
+            } else if (mode == "parentCenter") {
+                change.x = node.parentWidth * 0.5 - (0.5 - node.anchorX) * node.width;
+                change.y = node.parentHeight * 0.5 - (0.5 - node.anchorY) * node.height;
             } else if (mode == "parentTop") {
                 change.y = node.parentHeight - (1.0 - node.anchorY) * node.height;
             } else if (mode == "parentBottom") {

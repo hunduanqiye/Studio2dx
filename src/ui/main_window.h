@@ -107,6 +107,7 @@ private:
     QAction *paste_action_ = nullptr;
     QAction *delete_action_ = nullptr;
     QAction *select_all_action_ = nullptr;
+    QAction *center_node_action_ = nullptr;
     QAction *fit_free_action_ = nullptr;
     QAction *fit_window_action_ = nullptr;
     QAction *fit_width_action_ = nullptr;
