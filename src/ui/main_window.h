@@ -68,4 +68,6 @@ private:
     QAction *new_ui_action_ = nullptr;
     QAction *open_ui_action_ = nullptr;
     QAction *save_action_ = nullptr;
+    QAction *undo_action_ = nullptr;
+    QAction *redo_action_ = nullptr;
 };

@@ -10,6 +10,7 @@
 #include <QCheckBox>
 #include <QHBoxLayout>
 #include <QInputDialog>
+#include <QKeySequence>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
@@ -59,7 +60,11 @@ void MainWindow::createProject()
 
 void MainWindow::createDocument()
 {
-    handleDocumentResult(context_.documentModule().newDocument(), tr("New UI Failed"));
+    const DocumentOperationResult result = context_.documentModule().newDocument();
+    if (result.success) {
+        context_.commandModule().clear();
+    }
+    handleDocumentResult(result, tr("New UI Failed"));
 }
 
 namespace
@@ -93,7 +98,11 @@ void MainWindow::openDocument()
         return;
     }
 
-    handleDocumentResult(context_.documentModule().openDocument(filePath), tr("Open UI Failed"));
+    const DocumentOperationResult result = context_.documentModule().openDocument(filePath);
+    if (result.success) {
+        context_.commandModule().clear();
+    }
+    handleDocumentResult(result, tr("Open UI Failed"));
 }
 
 void MainWindow::openProject()
@@ -158,12 +167,14 @@ void MainWindow::setupMenus()
     file_menu_->addSeparator();
     file_menu_->addAction(tr("Exit"), this, &QWidget::close);
 
-    edit_menu_->addAction(tr("Undo"), [this]() {
-        showPlaceholderMessage("Undo is not wired to CommandModule yet.");
+    undo_action_ = edit_menu_->addAction(tr("Undo"), [this]() {
+        handleDocumentResult(context_.commandModule().undo(), tr("Undo Failed"));
     });
-    edit_menu_->addAction(tr("Redo"), [this]() {
-        showPlaceholderMessage("Redo is not wired to CommandModule yet.");
+    undo_action_->setShortcut(QKeySequence::Undo);
+    redo_action_ = edit_menu_->addAction(tr("Redo"), [this]() {
+        handleDocumentResult(context_.commandModule().redo(), tr("Redo Failed"));
     });
+    redo_action_->setShortcut(QKeySequence::Redo);
 
     view_menu_->addAction(tr("Reset Workspace"), [this]() {
         showPlaceholderMessage("Workspace docking hooks are reserved for a later step.");
@@ -333,6 +344,8 @@ void MainWindow::refreshUiState()
     new_ui_action_->setEnabled(hasProject);
     open_ui_action_->setEnabled(hasProject);
     save_action_->setEnabled(hasProject && hasDocument && documentDirty);
+    undo_action_->setEnabled(hasDocument && context_.commandModule().canUndo());
+    redo_action_->setEnabled(hasDocument && context_.commandModule().canRedo());
     hierarchy_dock_->setEnabled(hasDocument);
     inspector_dock_->setEnabled(hasDocument);
     add_node_button_->setEnabled(hasDocument);
@@ -681,6 +694,7 @@ void MainWindow::handleProjectResult(const ProjectOperationResult &result, const
     }
 
     context_.documentModule().clear();
+    context_.commandModule().clear();
     statusBar()->showMessage(result.message, result.warningOnly ? 8000 : 5000);
     if (result.warningOnly) {
         QMessageBox::warning(this, tr("Project Opened With Warnings"), result.message);
