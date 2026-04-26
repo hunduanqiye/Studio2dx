@@ -158,10 +158,7 @@ void MainWindow::deleteSelectedNode()
         return;
     }
 
-    const DocumentOperationResult result = context_.documentModule().deleteNode(selectedNode->nodeId);
-    if (result.success) {
-        context_.commandModule().clear();
-    }
+    const DocumentOperationResult result = context_.commandModule().deleteNode(selectedNode->nodeId);
     handleDocumentResult(result, tr("Delete Node Failed"));
 }
 

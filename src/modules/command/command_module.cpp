@@ -45,6 +45,33 @@ DocumentOperationResult CommandModule::addChildNode(const QString &parentNodeId,
     return result;
 }
 
+DocumentOperationResult CommandModule::deleteNode(const QString &nodeId)
+{
+    if (nodeId == "root") {
+        return makeFailureResult("Deleting the root node is not allowed.");
+    }
+
+    const NodeModel *node = findNodeById(nodeId);
+    if (node == nullptr) {
+        return makeFailureResult(QString("Node not found: %1").arg(nodeId));
+    }
+
+    EditorCommand command;
+    command.type = EditorCommand::Type::DeleteNode;
+    command.nodeId = nodeId;
+    command.parentNodeId = parentNodeId(nodeId);
+    command.childIndex = childIndex(nodeId);
+    command.nodeObject = node->rawObject;
+
+    const DocumentOperationResult result = document_module_.deleteNode(nodeId);
+    if (result.success) {
+        undo_stack_.push_back(command);
+        redo_stack_.clear();
+    }
+
+    return result;
+}
+
 DocumentOperationResult CommandModule::moveNode(const QString &nodeId, double x, double y)
 {
     const NodeModel *node = findNodeById(nodeId);
@@ -125,10 +152,15 @@ DocumentOperationResult CommandModule::undo()
         return makeFailureResult("There is no command to undo.");
     }
 
-    const EditorCommand command = undo_stack_.takeLast();
+    EditorCommand command = undo_stack_.takeLast();
     DocumentOperationResult result;
     if (command.type == EditorCommand::Type::AddNode) {
         result = document_module_.deleteNode(command.nodeId);
+    } else if (command.type == EditorCommand::Type::DeleteNode) {
+        result = document_module_.insertChildNode(command.parentNodeId, command.childIndex, command.nodeObject);
+        if (result.success) {
+            command.nodeId = document_module_.selection().primaryNodeId;
+        }
     } else if (command.type == EditorCommand::Type::MoveNode) {
         result = document_module_.setNodePosition(command.nodeId, command.oldX, command.oldY);
     } else {
@@ -156,6 +188,8 @@ DocumentOperationResult CommandModule::redo()
         if (result.success) {
             command.nodeId = document_module_.selection().primaryNodeId;
         }
+    } else if (command.type == EditorCommand::Type::DeleteNode) {
+        result = document_module_.deleteNode(command.nodeId);
     } else if (command.type == EditorCommand::Type::MoveNode) {
         result = document_module_.setNodePosition(command.nodeId, command.newX, command.newY);
     } else {
@@ -184,6 +218,26 @@ void CommandModule::clear()
 {
     undo_stack_.clear();
     redo_stack_.clear();
+}
+
+QString CommandModule::parentNodeId(const QString &nodeId) const
+{
+    const int separatorIndex = nodeId.lastIndexOf('/');
+    if (separatorIndex <= 0) {
+        return QString();
+    }
+
+    return nodeId.left(separatorIndex);
+}
+
+int CommandModule::childIndex(const QString &nodeId) const
+{
+    const int separatorIndex = nodeId.lastIndexOf('/');
+    if (separatorIndex < 0 || separatorIndex + 1 >= nodeId.size()) {
+        return -1;
+    }
+
+    return nodeId.mid(separatorIndex + 1).toInt();
 }
 
 const NodeModel *CommandModule::findNodeById(const QString &nodeId) const

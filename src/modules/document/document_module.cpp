@@ -186,6 +186,41 @@ DocumentOperationResult DocumentModule::addChildNode(const QString &parentNodeId
     return makeSuccessResult(QString("%1 node added.").arg(type));
 }
 
+DocumentOperationResult DocumentModule::insertChildNode(
+    const QString &parentNodeId,
+    int index,
+    const QJsonObject &childObject)
+{
+    if (!state_.isOpen) {
+        return makeFailureResult("There is no open document.");
+    }
+
+    QString targetParentId = parentNodeId;
+    if (targetParentId.isEmpty() || !nodeExists(targetParentId)) {
+        targetParentId = state_.rootNodeModel.nodeId;
+    }
+
+    const int childCount = childCountAtNode(state_.rootNode, splitNodePath(targetParentId), 0);
+    if (childCount < 0) {
+        return makeFailureResult(QString("Parent node not found: %1").arg(targetParentId));
+    }
+
+    int insertIndex = index;
+    if (insertIndex < 0) {
+        insertIndex = 0;
+    } else if (insertIndex > childCount) {
+        insertIndex = childCount;
+    }
+
+    if (!insertChildNodeInObject(&state_.rootNode, splitNodePath(targetParentId), 0, insertIndex, childObject)) {
+        return makeFailureResult(QString("Failed to insert child node under: %1").arg(targetParentId));
+    }
+
+    state_.isDirty = true;
+    rebuildDocumentTree(QString("%1/%2").arg(targetParentId).arg(insertIndex));
+    return makeSuccessResult("Node inserted.");
+}
+
 DocumentOperationResult DocumentModule::renameNode(const QString &nodeId, const QString &newName)
 {
     if (!state_.isOpen) {
@@ -619,6 +654,40 @@ bool DocumentModule::addChildNodeInObject(
 
     QJsonObject childNode = children.at(childIndex).toObject();
     if (!addChildNodeInObject(&childNode, pathParts, depth + 1, childObject)) {
+        return false;
+    }
+
+    children[childIndex] = childNode;
+    nodeObject->insert("children", children);
+    return true;
+}
+
+bool DocumentModule::insertChildNodeInObject(
+    QJsonObject *nodeObject,
+    const QStringList &pathParts,
+    int depth,
+    int index,
+    const QJsonObject &childObject)
+{
+    if (nodeObject == nullptr || depth >= pathParts.size()) {
+        return false;
+    }
+
+    if (depth == pathParts.size() - 1) {
+        QJsonArray children = nodeObject->value("children").toArray();
+        children.insert(index, childObject);
+        nodeObject->insert("children", children);
+        return true;
+    }
+
+    const int childIndex = pathParts.at(depth + 1).toInt();
+    QJsonArray children = nodeObject->value("children").toArray();
+    if (childIndex < 0 || childIndex >= children.size() || !children.at(childIndex).isObject()) {
+        return false;
+    }
+
+    QJsonObject childNode = children.at(childIndex).toObject();
+    if (!insertChildNodeInObject(&childNode, pathParts, depth + 1, index, childObject)) {
         return false;
     }
 

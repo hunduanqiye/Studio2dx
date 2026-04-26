@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QJsonObject>
 #include <QString>
 
 #include "modules/document/document_operation_result.h"
@@ -29,6 +30,7 @@ public:
     const SelectionState &selection() const;
 
     DocumentOperationResult addChildNode(const QString &parentNodeId, const QString &type);
+    DocumentOperationResult insertChildNode(const QString &parentNodeId, int index, const QJsonObject &childObject);
     DocumentOperationResult renameNode(const QString &nodeId, const QString &newName);
     DocumentOperationResult deleteNode(const QString &nodeId);
     DocumentOperationResult setNodeBusinessId(const QString &nodeId, const QString &businessId);
@@ -54,6 +56,12 @@ public:
 private:
     bool renameNodeInObject(QJsonObject *nodeObject, const QStringList &pathParts, int depth, const QString &newName);
     bool addChildNodeInObject(QJsonObject *nodeObject, const QStringList &pathParts, int depth, const QJsonObject &childObject);
+    bool insertChildNodeInObject(
+        QJsonObject *nodeObject,
+        const QStringList &pathParts,
+        int depth,
+        int index,
+        const QJsonObject &childObject);
     bool deleteNodeInObject(QJsonObject *nodeObject, const QStringList &pathParts, int depth);
     bool setStringFieldInObject(QJsonObject *nodeObject, const QStringList &pathParts, int depth, const QString &fieldName, const QString &value);
     bool setBoolFieldInObject(QJsonObject *nodeObject, const QStringList &pathParts, int depth, const QString &fieldName, bool value);
