@@ -4,6 +4,7 @@
 #include <QPointF>
 #include <QPolygonF>
 #include <QString>
+#include <QStringList>
 #include <QTransform>
 #include <QVector>
 #include <QWidget>
@@ -28,6 +29,7 @@ public:
     void setResourceRootPath(const QString &resourceRootPath);
     void setSelectionHandlers(
         std::function<void(const QString &nodeId, bool toggleSelection)> selectNodeHandler,
+        std::function<void(const QStringList &nodeIds, const QString &primaryNodeId)> selectNodesHandler,
         std::function<void()> clearSelectionHandler);
     void setMoveNodeHandler(std::function<void(const QString &nodeId, double x, double y)> moveNodeHandler);
     void setCreateSpriteFromResourceHandler(
@@ -65,6 +67,15 @@ private:
         bool dragging = false;
     };
 
+    struct BoxSelectionState
+    {
+        QPointF pressScreenPosition;
+        QPointF currentScreenPosition;
+        bool hasCandidate = false;
+        bool selecting = false;
+        bool additive = false;
+    };
+
     QTransform worldToScreenTransform() const;
     QTransform screenToWorldTransform() const;
     QRectF designScreenRect() const;
@@ -88,6 +99,7 @@ private:
         const NodeModel &node,
         const QPolygonF &polygon,
         const QTransform &contentToWorld) const;
+    void drawBoxSelection(QPainter *painter) const;
     QTransform nodeContentToWorld(const NodeModel &node, const QTransform &parentContentToWorld) const;
     QTransform nodeContentToWorld(
         const NodeModel &node,
@@ -104,6 +116,8 @@ private:
     QString resourcePathForNode(const NodeModel &node) const;
     QString textForNode(const NodeModel &node) const;
     QString hitTest(const QPoint &screenPosition) const;
+    QRectF boxSelectionRect() const;
+    QStringList nodeIdsInScreenRect(const QRectF &selectionRect) const;
     QPointF dragPreviewPosition(const QPointF &screenPosition) const;
     QPointF screenToDesignPosition(const QPointF &screenPosition) const;
     QString resourcePathFromDrop(const QDropEvent &event) const;
@@ -116,7 +130,9 @@ private:
     bool panning_ = false;
     QPointF last_mouse_position_;
     DragState drag_;
+    BoxSelectionState box_selection_;
     std::function<void(const QString &nodeId, bool toggleSelection)> select_node_handler_;
+    std::function<void(const QStringList &nodeIds, const QString &primaryNodeId)> select_nodes_handler_;
     std::function<void()> clear_selection_handler_;
     std::function<void(const QString &nodeId, double x, double y)> move_node_handler_;
     std::function<void(const QString &resourcePath, double x, double y)> create_sprite_from_resource_handler_;

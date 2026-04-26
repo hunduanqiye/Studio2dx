@@ -80,9 +80,11 @@ void CanvasView::setResourceRootPath(const QString &resourceRootPath)
 
 void CanvasView::setSelectionHandlers(
     std::function<void(const QString &nodeId, bool toggleSelection)> selectNodeHandler,
+    std::function<void(const QStringList &nodeIds, const QString &primaryNodeId)> selectNodesHandler,
     std::function<void()> clearSelectionHandler)
 {
     select_node_handler_ = std::move(selectNodeHandler);
+    select_nodes_handler_ = std::move(selectNodesHandler);
     clear_selection_handler_ = std::move(clearSelectionHandler);
 }
 
@@ -162,6 +164,21 @@ void CanvasView::mouseMoveEvent(QMouseEvent *event)
         return;
     }
 
+    if (box_selection_.hasCandidate) {
+        box_selection_.currentScreenPosition = event->position();
+        if (!box_selection_.selecting) {
+            const QPointF delta = box_selection_.currentScreenPosition - box_selection_.pressScreenPosition;
+            box_selection_.selecting = delta.manhattanLength() >= kDragThreshold;
+        }
+
+        if (box_selection_.selecting) {
+            update();
+        }
+
+        event->accept();
+        return;
+    }
+
     QWidget::mouseMoveEvent(event);
 }
 
@@ -176,14 +193,24 @@ void CanvasView::mousePressEvent(QMouseEvent *event)
     }
 
     if (event->button() == Qt::LeftButton) {
+        drag_ = DragState{};
+        box_selection_ = BoxSelectionState{};
+
         const QString nodeId = hitTest(event->position().toPoint());
         if (!nodeId.isEmpty() && select_node_handler_) {
             select_node_handler_(nodeId, event->modifiers().testFlag(Qt::ControlModifier));
         } else if (nodeId.isEmpty() && clear_selection_handler_) {
-            clear_selection_handler_();
+            const bool additiveSelection = event->modifiers().testFlag(Qt::ControlModifier);
+            if (!additiveSelection) {
+                clear_selection_handler_();
+            }
+
+            box_selection_.pressScreenPosition = event->position();
+            box_selection_.currentScreenPosition = event->position();
+            box_selection_.additive = additiveSelection;
+            box_selection_.hasCandidate = true;
         }
 
-        drag_ = DragState{};
         if (!nodeId.isEmpty() && nodeId != "root" && document_module_ != nullptr && document_module_->hasOpenDocument()) {
             const NodeModel *rootNode = document_module_->rootNodeModel();
             const NodeModel *pressedNode = rootNode != nullptr ? findNodeById(*rootNode, nodeId) : nullptr;
@@ -227,6 +254,37 @@ void CanvasView::mouseReleaseEvent(QMouseEvent *event)
         return;
     }
 
+    if (event->button() == Qt::LeftButton && box_selection_.hasCandidate) {
+        if (box_selection_.selecting && select_nodes_handler_) {
+            QStringList selectedNodeIds = nodeIdsInScreenRect(boxSelectionRect());
+            QString primaryNodeId = selectedNodeIds.isEmpty() ? QString() : selectedNodeIds.back();
+
+            if (!selectedNodeIds.isEmpty() && box_selection_.additive && document_module_ != nullptr) {
+                QStringList mergedNodeIds = document_module_->selection().selectedNodeIds;
+                for (const QString &nodeId : selectedNodeIds) {
+                    if (!mergedNodeIds.contains(nodeId)) {
+                        mergedNodeIds.push_back(nodeId);
+                    }
+                }
+                selectedNodeIds = mergedNodeIds;
+            } else if (selectedNodeIds.isEmpty() && box_selection_.additive && document_module_ != nullptr) {
+                const QStringList existingNodeIds = document_module_->selection().selectedNodeIds;
+                if (!existingNodeIds.isEmpty()) {
+                    primaryNodeId = document_module_->selection().primaryNodeId;
+                }
+            }
+
+            if (!selectedNodeIds.isEmpty()) {
+                select_nodes_handler_(selectedNodeIds, primaryNodeId);
+            }
+        }
+
+        box_selection_ = BoxSelectionState{};
+        update();
+        event->accept();
+        return;
+    }
+
     QWidget::mouseReleaseEvent(event);
 }
 
@@ -239,6 +297,7 @@ void CanvasView::paintEvent(QPaintEvent *event)
     painter.fillRect(rect(), QColor(34, 37, 42));
 
     drawDocument(&painter);
+    drawBoxSelection(&painter);
 }
 
 void CanvasView::wheelEvent(QWheelEvent *event)
@@ -483,6 +542,18 @@ void CanvasView::drawSelection(
     }
 }
 
+void CanvasView::drawBoxSelection(QPainter *painter) const
+{
+    if (!box_selection_.selecting) {
+        return;
+    }
+
+    const QRectF selectionRect = boxSelectionRect();
+    painter->setBrush(QColor(92, 149, 255, 42));
+    painter->setPen(QPen(QColor(92, 149, 255), 1.2, Qt::DashLine));
+    painter->drawRect(selectionRect);
+}
+
 QTransform CanvasView::nodeContentToWorld(const NodeModel &node, const QTransform &parentContentToWorld) const
 {
     return nodeContentToWorld(node, parentContentToWorld, QPointF(node.x, node.y));
@@ -607,6 +678,33 @@ QString CanvasView::hitTest(const QPoint &screenPosition) const
     }
 
     return QString();
+}
+
+QRectF CanvasView::boxSelectionRect() const
+{
+    return QRectF(box_selection_.pressScreenPosition, box_selection_.currentScreenPosition).normalized();
+}
+
+QStringList CanvasView::nodeIdsInScreenRect(const QRectF &selectionRect) const
+{
+    QStringList nodeIds;
+    if (!selectionRect.isValid() || selectionRect.isEmpty()) {
+        return nodeIds;
+    }
+
+    QPainterPath selectionPath;
+    selectionPath.addRect(selectionRect);
+
+    const QVector<HitRegion> regions = buildHitRegions();
+    for (const HitRegion &region : regions) {
+        QPainterPath nodePath;
+        nodePath.addPolygon(region.polygon);
+        if (selectionPath.intersects(nodePath) || selectionPath.contains(nodePath)) {
+            nodeIds.push_back(region.nodeId);
+        }
+    }
+
+    return nodeIds;
 }
 
 QPointF CanvasView::dragPreviewPosition(const QPointF &screenPosition) const

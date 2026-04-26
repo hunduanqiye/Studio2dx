@@ -352,6 +352,11 @@ void MainWindow::setupCentralCanvas()
                 refreshUiState();
             }
         },
+        [this](const QStringList &nodeIds, const QString &primaryNodeId) {
+            if (context_.documentModule().selectNodes(nodeIds, primaryNodeId)) {
+                refreshUiState();
+            }
+        },
         [this]() {
             context_.documentModule().clearSelection();
             refreshUiState();
