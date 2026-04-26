@@ -4,6 +4,7 @@
 #include <QAbstractItemView>
 #include <QActionGroup>
 #include <QDialog>
+#include <QComboBox>
 #include <QDir>
 #include <QDockWidget>
 #include <QDropEvent>
@@ -1531,6 +1532,113 @@ void MainWindow::updateInspectorPanel()
     inspector_form_layout_->addRow(tr("Visible"), visibleCheck);
     inspector_form_layout_->addRow(tr("Opacity"), opacitySpin);
 
+    auto makeColorEditor = [this, nodeId = selectedNode->nodeId](const QJsonObject &source, const QString &fieldName) {
+        QJsonObject color = source.value(fieldName).toObject();
+        auto *container = new QWidget(inspector_content_);
+        auto *layout = new QHBoxLayout(container);
+        layout->setContentsMargins(0, 0, 0, 0);
+        layout->setSpacing(6);
+
+        auto makeChannelSpin = [container](int value) {
+            auto *spin = new QSpinBox(container);
+            spin->setRange(0, 255);
+            spin->setKeyboardTracking(false);
+            spin->setValue(value);
+            return spin;
+        };
+
+        auto *redSpin = makeChannelSpin(color.value("r").toInt(255));
+        auto *greenSpin = makeChannelSpin(color.value("g").toInt(255));
+        auto *blueSpin = makeChannelSpin(color.value("b").toInt(255));
+
+        layout->addWidget(new QLabel(tr("R"), container));
+        layout->addWidget(redSpin);
+        layout->addWidget(new QLabel(tr("G"), container));
+        layout->addWidget(greenSpin);
+        layout->addWidget(new QLabel(tr("B"), container));
+        layout->addWidget(blueSpin);
+
+        auto updateColor = [this, nodeId, fieldName, redSpin, greenSpin, blueSpin]() {
+            QJsonObject nextColor;
+            nextColor.insert("r", redSpin->value());
+            nextColor.insert("g", greenSpin->value());
+            nextColor.insert("b", blueSpin->value());
+            handleDocumentResult(
+                context_.commandModule().setNodeObjectField(nodeId, fieldName, nextColor),
+                tr("Update Color Failed"));
+        };
+        connect(redSpin, &QSpinBox::valueChanged, this, updateColor);
+        connect(greenSpin, &QSpinBox::valueChanged, this, updateColor);
+        connect(blueSpin, &QSpinBox::valueChanged, this, updateColor);
+        return container;
+    };
+
+    auto makeInsetsEditor = [this, nodeId = selectedNode->nodeId](
+                                const QJsonObject &source,
+                                const QString &fieldName,
+                                const QString &failureTitle) {
+        QJsonObject insets = source.value(fieldName).toObject();
+        auto *container = new QWidget(inspector_content_);
+        auto *layout = new QHBoxLayout(container);
+        layout->setContentsMargins(0, 0, 0, 0);
+        layout->setSpacing(6);
+
+        auto makeInsetSpin = [container](int value) {
+            auto *spin = new QSpinBox(container);
+            spin->setRange(-999999, 999999);
+            spin->setKeyboardTracking(false);
+            spin->setValue(value);
+            return spin;
+        };
+
+        auto *leftSpin = makeInsetSpin(insets.value("left").toInt(0));
+        auto *topSpin = makeInsetSpin(insets.value("top").toInt(0));
+        auto *rightSpin = makeInsetSpin(insets.value("right").toInt(0));
+        auto *bottomSpin = makeInsetSpin(insets.value("bottom").toInt(0));
+
+        layout->addWidget(new QLabel(tr("L"), container));
+        layout->addWidget(leftSpin);
+        layout->addWidget(new QLabel(tr("T"), container));
+        layout->addWidget(topSpin);
+        layout->addWidget(new QLabel(tr("R"), container));
+        layout->addWidget(rightSpin);
+        layout->addWidget(new QLabel(tr("B"), container));
+        layout->addWidget(bottomSpin);
+
+        auto updateInsets = [this, nodeId, fieldName, failureTitle, leftSpin, topSpin, rightSpin, bottomSpin]() {
+            QJsonObject nextInsets;
+            nextInsets.insert("left", leftSpin->value());
+            nextInsets.insert("top", topSpin->value());
+            nextInsets.insert("right", rightSpin->value());
+            nextInsets.insert("bottom", bottomSpin->value());
+            handleDocumentResult(
+                context_.commandModule().setNodeObjectField(nodeId, fieldName, nextInsets),
+                failureTitle);
+        };
+        connect(leftSpin, &QSpinBox::valueChanged, this, updateInsets);
+        connect(topSpin, &QSpinBox::valueChanged, this, updateInsets);
+        connect(rightSpin, &QSpinBox::valueChanged, this, updateInsets);
+        connect(bottomSpin, &QSpinBox::valueChanged, this, updateInsets);
+        return container;
+    };
+
+    auto makeStringCombo = [this, nodeId = selectedNode->nodeId](
+                               const QString &fieldName,
+                               const QStringList &values,
+                               const QString &currentValue,
+                               const QString &failureTitle) {
+        auto *combo = new QComboBox(inspector_content_);
+        combo->addItems(values);
+        const int currentIndex = values.indexOf(currentValue);
+        combo->setCurrentIndex(currentIndex >= 0 ? currentIndex : 0);
+        connect(combo, &QComboBox::currentTextChanged, this, [this, nodeId, fieldName, failureTitle](const QString &value) {
+            handleDocumentResult(
+                context_.commandModule().setNodeStringField(nodeId, fieldName, value),
+                failureTitle);
+        });
+        return combo;
+    };
+
     if (selectedNode->type == "Label") {
         auto *textEdit = new QLineEdit(selectedNode->rawObject.value("text").toString(), inspector_content_);
         connect(textEdit, &QLineEdit::editingFinished, this, [this, textEdit, nodeId = selectedNode->nodeId]() {
@@ -1539,6 +1647,39 @@ void MainWindow::updateInspectorPanel()
                 tr("Update Text Failed"));
         });
         inspector_form_layout_->addRow(tr("Text"), textEdit);
+
+        auto *fontNameEdit = new QLineEdit(selectedNode->rawObject.value("fontName").toString(), inspector_content_);
+        connect(fontNameEdit, &QLineEdit::editingFinished, this, [this, fontNameEdit, nodeId = selectedNode->nodeId]() {
+            handleDocumentResult(
+                context_.commandModule().setNodeStringField(nodeId, "fontName", fontNameEdit->text()),
+                tr("Update Font Name Failed"));
+        });
+        auto *fontSizeSpin = new QSpinBox(inspector_content_);
+        fontSizeSpin->setRange(1, 9999);
+        fontSizeSpin->setKeyboardTracking(false);
+        fontSizeSpin->setValue(selectedNode->rawObject.value("fontSize").toInt(24));
+        connect(fontSizeSpin, &QSpinBox::valueChanged, this, [this, nodeId = selectedNode->nodeId](int value) {
+            handleDocumentResult(
+                context_.commandModule().setNodeIntField(nodeId, "fontSize", value),
+                tr("Update Font Size Failed"));
+        });
+        inspector_form_layout_->addRow(tr("Font Name"), fontNameEdit);
+        inspector_form_layout_->addRow(tr("Font Size"), fontSizeSpin);
+        inspector_form_layout_->addRow(
+            tr("Horizontal Align"),
+            makeStringCombo(
+                "horizontalAlign",
+                {"left", "center", "right"},
+                selectedNode->rawObject.value("horizontalAlign").toString("center"),
+                tr("Update Horizontal Align Failed")));
+        inspector_form_layout_->addRow(
+            tr("Vertical Align"),
+            makeStringCombo(
+                "verticalAlign",
+                {"top", "center", "bottom"},
+                selectedNode->rawObject.value("verticalAlign").toString("center"),
+                tr("Update Vertical Align Failed")));
+        inspector_form_layout_->addRow(tr("Color"), makeColorEditor(selectedNode->rawObject, "color"));
     } else if (selectedNode->type == "Sprite" || selectedNode->type == "ImageView") {
         auto *resourceEdit = new QLineEdit(selectedNode->rawObject.value("resource").toString(), inspector_content_);
         connect(resourceEdit, &QLineEdit::editingFinished, this, [this, resourceEdit, nodeId = selectedNode->nodeId]() {
@@ -1547,6 +1688,21 @@ void MainWindow::updateInspectorPanel()
                 tr("Update Resource Failed"));
         });
         inspector_form_layout_->addRow(tr("Resource"), resourceEdit);
+        inspector_form_layout_->addRow(tr("Color"), makeColorEditor(selectedNode->rawObject, "color"));
+
+        if (selectedNode->type == "ImageView") {
+            auto *scale9Check = new QCheckBox(inspector_content_);
+            scale9Check->setChecked(selectedNode->rawObject.value("scale9Enabled").toBool(false));
+            connect(scale9Check, &QCheckBox::toggled, this, [this, nodeId = selectedNode->nodeId](bool checked) {
+                handleDocumentResult(
+                    context_.commandModule().setNodeBoolField(nodeId, "scale9Enabled", checked),
+                    tr("Update Scale9 Failed"));
+            });
+            inspector_form_layout_->addRow(tr("Scale9 Enabled"), scale9Check);
+            inspector_form_layout_->addRow(
+                tr("Cap Insets"),
+                makeInsetsEditor(selectedNode->rawObject, "capInsets", tr("Update Cap Insets Failed")));
+        }
     } else if (selectedNode->type == "Button") {
         auto *normalResourceEdit =
             new QLineEdit(selectedNode->rawObject.value("normalResource").toString(), inspector_content_);
@@ -1594,6 +1750,40 @@ void MainWindow::updateInspectorPanel()
                 tr("Update Title Text Failed"));
         });
         inspector_form_layout_->addRow(tr("Title Text"), titleTextEdit);
+
+        auto *scale9Check = new QCheckBox(inspector_content_);
+        scale9Check->setChecked(selectedNode->rawObject.value("scale9Enabled").toBool(false));
+        connect(scale9Check, &QCheckBox::toggled, this, [this, nodeId = selectedNode->nodeId](bool checked) {
+            handleDocumentResult(
+                context_.commandModule().setNodeBoolField(nodeId, "scale9Enabled", checked),
+                tr("Update Scale9 Failed"));
+        });
+        auto *titleFontNameEdit = new QLineEdit(selectedNode->rawObject.value("titleFontName").toString(), inspector_content_);
+        connect(
+            titleFontNameEdit,
+            &QLineEdit::editingFinished,
+            this,
+            [this, titleFontNameEdit, nodeId = selectedNode->nodeId]() {
+                handleDocumentResult(
+                    context_.commandModule().setNodeStringField(nodeId, "titleFontName", titleFontNameEdit->text()),
+                    tr("Update Title Font Name Failed"));
+            });
+        auto *titleFontSizeSpin = new QSpinBox(inspector_content_);
+        titleFontSizeSpin->setRange(1, 9999);
+        titleFontSizeSpin->setKeyboardTracking(false);
+        titleFontSizeSpin->setValue(selectedNode->rawObject.value("titleFontSize").toInt(24));
+        connect(titleFontSizeSpin, &QSpinBox::valueChanged, this, [this, nodeId = selectedNode->nodeId](int value) {
+            handleDocumentResult(
+                context_.commandModule().setNodeIntField(nodeId, "titleFontSize", value),
+                tr("Update Title Font Size Failed"));
+        });
+        inspector_form_layout_->addRow(tr("Scale9 Enabled"), scale9Check);
+        inspector_form_layout_->addRow(
+            tr("Cap Insets"),
+            makeInsetsEditor(selectedNode->rawObject, "capInsets", tr("Update Cap Insets Failed")));
+        inspector_form_layout_->addRow(tr("Title Font Name"), titleFontNameEdit);
+        inspector_form_layout_->addRow(tr("Title Font Size"), titleFontSizeSpin);
+        inspector_form_layout_->addRow(tr("Title Color"), makeColorEditor(selectedNode->rawObject, "titleColor"));
     } else if (selectedNode->type == "Layout") {
         auto *backgroundResourceEdit =
             new QLineEdit(selectedNode->rawObject.value("backgroundResource").toString(), inspector_content_);
@@ -1607,6 +1797,36 @@ void MainWindow::updateInspectorPanel()
                     tr("Update Background Resource Failed"));
             });
         inspector_form_layout_->addRow(tr("Background Resource"), backgroundResourceEdit);
+
+        auto *clippingCheck = new QCheckBox(inspector_content_);
+        clippingCheck->setChecked(selectedNode->rawObject.value("clippingEnabled").toBool(false));
+        connect(clippingCheck, &QCheckBox::toggled, this, [this, nodeId = selectedNode->nodeId](bool checked) {
+            handleDocumentResult(
+                context_.commandModule().setNodeBoolField(nodeId, "clippingEnabled", checked),
+                tr("Update Clipping Failed"));
+        });
+        auto *backgroundScale9Check = new QCheckBox(inspector_content_);
+        backgroundScale9Check->setChecked(selectedNode->rawObject.value("backgroundScale9Enabled").toBool(false));
+        connect(backgroundScale9Check, &QCheckBox::toggled, this, [this, nodeId = selectedNode->nodeId](bool checked) {
+            handleDocumentResult(
+                context_.commandModule().setNodeBoolField(nodeId, "backgroundScale9Enabled", checked),
+                tr("Update Background Scale9 Failed"));
+        });
+        inspector_form_layout_->addRow(tr("Clipping Enabled"), clippingCheck);
+        inspector_form_layout_->addRow(tr("Background Scale9"), backgroundScale9Check);
+        inspector_form_layout_->addRow(
+            tr("Background Cap Insets"),
+            makeInsetsEditor(selectedNode->rawObject, "backgroundCapInsets", tr("Update Background Cap Insets Failed")));
+        inspector_form_layout_->addRow(
+            tr("Layout Type"),
+            makeStringCombo(
+                "layoutType",
+                {"absolute", "horizontal", "vertical"},
+                selectedNode->rawObject.value("layoutType").toString("absolute"),
+                tr("Update Layout Type Failed")));
+        inspector_form_layout_->addRow(
+            tr("Padding"),
+            makeInsetsEditor(selectedNode->rawObject, "padding", tr("Update Padding Failed")));
     }
 
     auto *customDataEditor = new QTextEdit(inspector_content_);

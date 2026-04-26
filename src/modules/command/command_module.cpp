@@ -498,6 +498,124 @@ DocumentOperationResult CommandModule::setLayoutBackgroundResource(const QString
     return result;
 }
 
+DocumentOperationResult CommandModule::setNodeStringField(
+    const QString &nodeId,
+    const QString &fieldName,
+    const QString &value)
+{
+    const NodeModel *node = findNodeById(nodeId);
+    if (node == nullptr) {
+        return makeFailureResult(QString("Node not found: %1").arg(nodeId));
+    }
+
+    const QString oldValue = node->rawObject.value(fieldName).toString();
+    if (oldValue == value) {
+        return makeSuccessResult(QString("Node %1 unchanged.").arg(fieldName));
+    }
+
+    EditorCommand command;
+    command.type = EditorCommand::Type::SetStringField;
+    command.nodeId = nodeId;
+    command.fieldName = fieldName;
+    command.oldString = oldValue;
+    command.newString = value;
+
+    const DocumentOperationResult result = document_module_.setNodeStringField(nodeId, fieldName, value);
+    if (result.success) {
+        undo_stack_.push_back(command);
+        redo_stack_.clear();
+    }
+
+    return result;
+}
+
+DocumentOperationResult CommandModule::setNodeBoolField(const QString &nodeId, const QString &fieldName, bool value)
+{
+    const NodeModel *node = findNodeById(nodeId);
+    if (node == nullptr) {
+        return makeFailureResult(QString("Node not found: %1").arg(nodeId));
+    }
+
+    const bool oldValue = node->rawObject.value(fieldName).toBool();
+    if (oldValue == value) {
+        return makeSuccessResult(QString("Node %1 unchanged.").arg(fieldName));
+    }
+
+    EditorCommand command;
+    command.type = EditorCommand::Type::SetBoolField;
+    command.nodeId = nodeId;
+    command.fieldName = fieldName;
+    command.oldVisible = oldValue;
+    command.newVisible = value;
+
+    const DocumentOperationResult result = document_module_.setNodeBoolField(nodeId, fieldName, value);
+    if (result.success) {
+        undo_stack_.push_back(command);
+        redo_stack_.clear();
+    }
+
+    return result;
+}
+
+DocumentOperationResult CommandModule::setNodeIntField(const QString &nodeId, const QString &fieldName, int value)
+{
+    const NodeModel *node = findNodeById(nodeId);
+    if (node == nullptr) {
+        return makeFailureResult(QString("Node not found: %1").arg(nodeId));
+    }
+
+    const int oldValue = node->rawObject.value(fieldName).toInt();
+    if (oldValue == value) {
+        return makeSuccessResult(QString("Node %1 unchanged.").arg(fieldName));
+    }
+
+    EditorCommand command;
+    command.type = EditorCommand::Type::SetIntField;
+    command.nodeId = nodeId;
+    command.fieldName = fieldName;
+    command.oldInt = oldValue;
+    command.newInt = value;
+
+    const DocumentOperationResult result = document_module_.setNodeIntField(nodeId, fieldName, value);
+    if (result.success) {
+        undo_stack_.push_back(command);
+        redo_stack_.clear();
+    }
+
+    return result;
+}
+
+DocumentOperationResult CommandModule::setNodeObjectField(
+    const QString &nodeId,
+    const QString &fieldName,
+    const QJsonObject &value)
+{
+    const NodeModel *node = findNodeById(nodeId);
+    if (node == nullptr) {
+        return makeFailureResult(QString("Node not found: %1").arg(nodeId));
+    }
+
+    const QJsonObject oldValue = node->rawObject.value(fieldName).toObject();
+    if (oldValue == value) {
+        return makeSuccessResult(QString("Node %1 unchanged.").arg(fieldName));
+    }
+
+    EditorCommand command;
+    command.type = EditorCommand::Type::SetObjectField;
+    command.nodeId = nodeId;
+    command.fieldName = fieldName;
+    command.oldObject = oldValue;
+    command.newObject = value;
+
+    const DocumentOperationResult result = document_module_.setNodeObjectField(nodeId, fieldName, value);
+    if (result.success) {
+        undo_stack_.push_back(command);
+        redo_stack_.clear();
+    }
+
+    return result;
+}
+
 DocumentOperationResult CommandModule::replaceResource(const QString &nodeId, const QString &resource)
 {
     const NodeModel *node = findNodeById(nodeId);
@@ -719,6 +837,14 @@ DocumentOperationResult CommandModule::undo()
         result = document_module_.setButtonDisabledResource(command.nodeId, command.oldString);
     } else if (command.type == EditorCommand::Type::SetLayoutBackgroundResource) {
         result = document_module_.setLayoutBackgroundResource(command.nodeId, command.oldString);
+    } else if (command.type == EditorCommand::Type::SetStringField) {
+        result = document_module_.setNodeStringField(command.nodeId, command.fieldName, command.oldString);
+    } else if (command.type == EditorCommand::Type::SetBoolField) {
+        result = document_module_.setNodeBoolField(command.nodeId, command.fieldName, command.oldVisible);
+    } else if (command.type == EditorCommand::Type::SetIntField) {
+        result = document_module_.setNodeIntField(command.nodeId, command.fieldName, command.oldInt);
+    } else if (command.type == EditorCommand::Type::SetObjectField) {
+        result = document_module_.setNodeObjectField(command.nodeId, command.fieldName, command.oldObject);
     } else if (command.type == EditorCommand::Type::SetDesignResolution) {
         result = document_module_.setDesignResolution(command.oldInt, command.oldInt2);
     } else if (command.type == EditorCommand::Type::SetTag) {
@@ -818,6 +944,14 @@ DocumentOperationResult CommandModule::redo()
         result = document_module_.setButtonDisabledResource(command.nodeId, command.newString);
     } else if (command.type == EditorCommand::Type::SetLayoutBackgroundResource) {
         result = document_module_.setLayoutBackgroundResource(command.nodeId, command.newString);
+    } else if (command.type == EditorCommand::Type::SetStringField) {
+        result = document_module_.setNodeStringField(command.nodeId, command.fieldName, command.newString);
+    } else if (command.type == EditorCommand::Type::SetBoolField) {
+        result = document_module_.setNodeBoolField(command.nodeId, command.fieldName, command.newVisible);
+    } else if (command.type == EditorCommand::Type::SetIntField) {
+        result = document_module_.setNodeIntField(command.nodeId, command.fieldName, command.newInt);
+    } else if (command.type == EditorCommand::Type::SetObjectField) {
+        result = document_module_.setNodeObjectField(command.nodeId, command.fieldName, command.newObject);
     } else if (command.type == EditorCommand::Type::SetDesignResolution) {
         result = document_module_.setDesignResolution(command.newInt, command.newInt2);
     } else if (command.type == EditorCommand::Type::SetTag) {

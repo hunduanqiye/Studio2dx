@@ -44,6 +44,10 @@ public:
     DocumentOperationResult setButtonPressedResource(const QString &nodeId, const QString &pressedResource);
     DocumentOperationResult setButtonDisabledResource(const QString &nodeId, const QString &disabledResource);
     DocumentOperationResult setLayoutBackgroundResource(const QString &nodeId, const QString &backgroundResource);
+    DocumentOperationResult setNodeStringField(const QString &nodeId, const QString &fieldName, const QString &value);
+    DocumentOperationResult setNodeBoolField(const QString &nodeId, const QString &fieldName, bool value);
+    DocumentOperationResult setNodeIntField(const QString &nodeId, const QString &fieldName, int value);
+    DocumentOperationResult setNodeObjectField(const QString &nodeId, const QString &fieldName, const QJsonObject &value);
     DocumentOperationResult replaceResource(const QString &nodeId, const QString &resource);
     DocumentOperationResult setDesignResolution(int width, int height);
     DocumentOperationResult setNodeTag(const QString &nodeId, int tag);
@@ -94,6 +98,10 @@ private:
             SetButtonPressedResource,
             SetButtonDisabledResource,
             SetLayoutBackgroundResource,
+            SetStringField,
+            SetBoolField,
+            SetIntField,
+            SetObjectField,
             SetDesignResolution,
             SetTag,
             SetZOrder,
@@ -136,6 +144,7 @@ private:
         QString newName;
         QString oldString;
         QString newString;
+        QString fieldName;
         int oldInt = 0;
         int newInt = 0;
         int oldInt2 = 0;
