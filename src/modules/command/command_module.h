@@ -41,6 +41,8 @@ public:
     DocumentOperationResult setNodeResource(const QString &nodeId, const QString &resource);
     DocumentOperationResult setButtonTitleText(const QString &nodeId, const QString &titleText);
     DocumentOperationResult setButtonNormalResource(const QString &nodeId, const QString &normalResource);
+    DocumentOperationResult setButtonPressedResource(const QString &nodeId, const QString &pressedResource);
+    DocumentOperationResult setButtonDisabledResource(const QString &nodeId, const QString &disabledResource);
     DocumentOperationResult setLayoutBackgroundResource(const QString &nodeId, const QString &backgroundResource);
     DocumentOperationResult replaceResource(const QString &nodeId, const QString &resource);
     DocumentOperationResult setDesignResolution(int width, int height);
@@ -89,6 +91,8 @@ private:
             SetNodeResource,
             SetButtonTitleText,
             SetButtonNormalResource,
+            SetButtonPressedResource,
+            SetButtonDisabledResource,
             SetLayoutBackgroundResource,
             SetDesignResolution,
             SetTag,

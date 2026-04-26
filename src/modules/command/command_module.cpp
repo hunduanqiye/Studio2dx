@@ -416,6 +416,60 @@ DocumentOperationResult CommandModule::setButtonNormalResource(const QString &no
     return result;
 }
 
+DocumentOperationResult CommandModule::setButtonPressedResource(const QString &nodeId, const QString &pressedResource)
+{
+    const NodeModel *node = findNodeById(nodeId);
+    if (node == nullptr) {
+        return makeFailureResult(QString("Node not found: %1").arg(nodeId));
+    }
+
+    const QString oldPressedResource = node->rawObject.value("pressedResource").toString();
+    if (oldPressedResource == pressedResource) {
+        return makeSuccessResult("Button pressed resource unchanged.");
+    }
+
+    EditorCommand command;
+    command.type = EditorCommand::Type::SetButtonPressedResource;
+    command.nodeId = nodeId;
+    command.oldString = oldPressedResource;
+    command.newString = pressedResource;
+
+    const DocumentOperationResult result = document_module_.setButtonPressedResource(nodeId, pressedResource);
+    if (result.success) {
+        undo_stack_.push_back(command);
+        redo_stack_.clear();
+    }
+
+    return result;
+}
+
+DocumentOperationResult CommandModule::setButtonDisabledResource(const QString &nodeId, const QString &disabledResource)
+{
+    const NodeModel *node = findNodeById(nodeId);
+    if (node == nullptr) {
+        return makeFailureResult(QString("Node not found: %1").arg(nodeId));
+    }
+
+    const QString oldDisabledResource = node->rawObject.value("disabledResource").toString();
+    if (oldDisabledResource == disabledResource) {
+        return makeSuccessResult("Button disabled resource unchanged.");
+    }
+
+    EditorCommand command;
+    command.type = EditorCommand::Type::SetButtonDisabledResource;
+    command.nodeId = nodeId;
+    command.oldString = oldDisabledResource;
+    command.newString = disabledResource;
+
+    const DocumentOperationResult result = document_module_.setButtonDisabledResource(nodeId, disabledResource);
+    if (result.success) {
+        undo_stack_.push_back(command);
+        redo_stack_.clear();
+    }
+
+    return result;
+}
+
 DocumentOperationResult CommandModule::setLayoutBackgroundResource(const QString &nodeId, const QString &backgroundResource)
 {
     const NodeModel *node = findNodeById(nodeId);
@@ -659,6 +713,10 @@ DocumentOperationResult CommandModule::undo()
         result = document_module_.setButtonTitleText(command.nodeId, command.oldString);
     } else if (command.type == EditorCommand::Type::SetButtonNormalResource) {
         result = document_module_.setButtonNormalResource(command.nodeId, command.oldString);
+    } else if (command.type == EditorCommand::Type::SetButtonPressedResource) {
+        result = document_module_.setButtonPressedResource(command.nodeId, command.oldString);
+    } else if (command.type == EditorCommand::Type::SetButtonDisabledResource) {
+        result = document_module_.setButtonDisabledResource(command.nodeId, command.oldString);
     } else if (command.type == EditorCommand::Type::SetLayoutBackgroundResource) {
         result = document_module_.setLayoutBackgroundResource(command.nodeId, command.oldString);
     } else if (command.type == EditorCommand::Type::SetDesignResolution) {
@@ -754,6 +812,10 @@ DocumentOperationResult CommandModule::redo()
         result = document_module_.setButtonTitleText(command.nodeId, command.newString);
     } else if (command.type == EditorCommand::Type::SetButtonNormalResource) {
         result = document_module_.setButtonNormalResource(command.nodeId, command.newString);
+    } else if (command.type == EditorCommand::Type::SetButtonPressedResource) {
+        result = document_module_.setButtonPressedResource(command.nodeId, command.newString);
+    } else if (command.type == EditorCommand::Type::SetButtonDisabledResource) {
+        result = document_module_.setButtonDisabledResource(command.nodeId, command.newString);
     } else if (command.type == EditorCommand::Type::SetLayoutBackgroundResource) {
         result = document_module_.setLayoutBackgroundResource(command.nodeId, command.newString);
     } else if (command.type == EditorCommand::Type::SetDesignResolution) {

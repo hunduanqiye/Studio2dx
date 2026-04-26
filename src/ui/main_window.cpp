@@ -1561,6 +1561,32 @@ void MainWindow::updateInspectorPanel()
             });
         inspector_form_layout_->addRow(tr("Normal Resource"), normalResourceEdit);
 
+        auto *pressedResourceEdit =
+            new QLineEdit(selectedNode->rawObject.value("pressedResource").toString(), inspector_content_);
+        connect(
+            pressedResourceEdit,
+            &QLineEdit::editingFinished,
+            this,
+            [this, pressedResourceEdit, nodeId = selectedNode->nodeId]() {
+                handleDocumentResult(
+                    context_.commandModule().setButtonPressedResource(nodeId, pressedResourceEdit->text()),
+                    tr("Update Pressed Resource Failed"));
+            });
+        inspector_form_layout_->addRow(tr("Pressed Resource"), pressedResourceEdit);
+
+        auto *disabledResourceEdit =
+            new QLineEdit(selectedNode->rawObject.value("disabledResource").toString(), inspector_content_);
+        connect(
+            disabledResourceEdit,
+            &QLineEdit::editingFinished,
+            this,
+            [this, disabledResourceEdit, nodeId = selectedNode->nodeId]() {
+                handleDocumentResult(
+                    context_.commandModule().setButtonDisabledResource(nodeId, disabledResourceEdit->text()),
+                    tr("Update Disabled Resource Failed"));
+            });
+        inspector_form_layout_->addRow(tr("Disabled Resource"), disabledResourceEdit);
+
         auto *titleTextEdit = new QLineEdit(selectedNode->rawObject.value("titleText").toString(), inspector_content_);
         connect(titleTextEdit, &QLineEdit::editingFinished, this, [this, titleTextEdit, nodeId = selectedNode->nodeId]() {
             handleDocumentResult(
