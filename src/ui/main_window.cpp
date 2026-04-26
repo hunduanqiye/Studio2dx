@@ -5,6 +5,7 @@
 #include <QActionGroup>
 #include <QDialog>
 #include <QComboBox>
+#include <QDateTime>
 #include <QDir>
 #include <QDirIterator>
 #include <QDockWidget>
@@ -17,6 +18,7 @@
 #include <QCheckBox>
 #include <QHBoxLayout>
 #include <QHash>
+#include <QIcon>
 #include <QInputDialog>
 #include <QJsonDocument>
 #include <QJsonParseError>
@@ -99,6 +101,40 @@ bool isSupportedImageResourcePath(const QString &path)
     const QString suffix = QFileInfo(path).suffix().toLower();
     return suffix == "png" || suffix == "jpg" || suffix == "jpeg" || suffix == "bmp" || suffix == "webp";
 }
+
+class ResourceFileSystemModel : public QFileSystemModel
+{
+public:
+    using QFileSystemModel::QFileSystemModel;
+
+    QVariant data(const QModelIndex &index, int role = Qt::DisplayRole) const override
+    {
+        if (role == Qt::DecorationRole && index.column() == 0) {
+            const QFileInfo info = fileInfo(index);
+            const QString absolutePath = info.absoluteFilePath();
+            if (info.isFile() && isSupportedImageResourcePath(absolutePath)) {
+                const QString cacheKey =
+                    QString("%1:%2:%3").arg(absolutePath).arg(info.lastModified().toMSecsSinceEpoch()).arg(info.size());
+                const auto cached = thumbnail_cache_.constFind(cacheKey);
+                if (cached != thumbnail_cache_.constEnd()) {
+                    return *cached;
+                }
+
+                const QPixmap pixmap(absolutePath);
+                if (!pixmap.isNull()) {
+                    const QIcon icon(pixmap.scaled(QSize(48, 48), Qt::KeepAspectRatio, Qt::SmoothTransformation));
+                    thumbnail_cache_.insert(cacheKey, icon);
+                    return icon;
+                }
+            }
+        }
+
+        return QFileSystemModel::data(index, role);
+    }
+
+private:
+    mutable QHash<QString, QIcon> thumbnail_cache_;
+};
 
 QString hierarchyParentNodeId(DocumentModule &documentModule)
 {
@@ -1086,7 +1122,7 @@ void MainWindow::setupResourceDock()
     resource_search_edit_ = new QLineEdit(container);
     resource_search_edit_->setPlaceholderText(tr("Search resources"));
 
-    resource_model_ = new QFileSystemModel(resource_dock_);
+    resource_model_ = new ResourceFileSystemModel(resource_dock_);
     resource_model_->setFilter(QDir::AllDirs | QDir::Files | QDir::NoDotAndDotDot);
 
     resource_filter_model_ = new QSortFilterProxyModel(resource_dock_);
@@ -1105,6 +1141,7 @@ void MainWindow::setupResourceDock()
     resource_tree_->setSelectionMode(QAbstractItemView::SingleSelection);
     resource_tree_->setEditTriggers(QAbstractItemView::NoEditTriggers);
     resource_tree_->setDragEnabled(true);
+    resource_tree_->setIconSize(QSize(48, 48));
     connect(resource_tree_->selectionModel(), &QItemSelectionModel::selectionChanged, this, [this]() {
         updateResourcePreview();
     });
