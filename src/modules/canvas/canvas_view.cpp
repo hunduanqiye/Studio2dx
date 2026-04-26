@@ -133,6 +133,12 @@ void CanvasView::setMoveNodeHandler(std::function<void(const QString &nodeId, do
     move_node_handler_ = std::move(moveNodeHandler);
 }
 
+void CanvasView::setMoveNodesHandler(
+    std::function<void(const QVector<QString> &nodeIds, const QVector<QPointF> &positions)> moveNodesHandler)
+{
+    move_nodes_handler_ = std::move(moveNodesHandler);
+}
+
 void CanvasView::setCreateSpriteFromResourceHandler(
     std::function<void(const QString &resourcePath, double x, double y)> createSpriteFromResourceHandler)
 {
@@ -196,7 +202,17 @@ void CanvasView::mouseMoveEvent(QMouseEvent *event)
         }
 
         if (drag_.dragging) {
-            drag_.previewNodePosition = snappedDragPreviewPosition(dragPreviewPosition(drag_.currentScreenPosition));
+            if (drag_.nodes.size() > 1) {
+                snap_lines_.clear();
+                for (DragState::NodeState &nodeState : drag_.nodes) {
+                    nodeState.previewNodePosition = dragPreviewPositionForNode(drag_.currentScreenPosition, nodeState);
+                }
+            } else {
+                drag_.previewNodePosition = snappedDragPreviewPosition(dragPreviewPosition(drag_.currentScreenPosition));
+                if (!drag_.nodes.isEmpty()) {
+                    drag_.nodes[0].previewNodePosition = drag_.previewNodePosition;
+                }
+            }
             update();
         }
 
@@ -237,10 +253,23 @@ void CanvasView::mousePressEvent(QMouseEvent *event)
         box_selection_ = BoxSelectionState{};
 
         const QString nodeId = hitTest(event->position().toPoint());
+        const bool toggleSelection = event->modifiers().testFlag(Qt::ControlModifier);
+        const bool nodeWasSelected =
+            document_module_ != nullptr && document_module_->selection().selectedNodeIds.contains(nodeId);
+        const bool keepMultiSelection =
+            nodeWasSelected && document_module_ != nullptr && document_module_->selection().selectedNodeIds.size() > 1;
         if (!nodeId.isEmpty() && select_node_handler_) {
-            select_node_handler_(nodeId, event->modifiers().testFlag(Qt::ControlModifier));
+            if (toggleSelection) {
+                select_node_handler_(nodeId, true);
+                event->accept();
+                return;
+            }
+
+            if (!keepMultiSelection) {
+                select_node_handler_(nodeId, false);
+            }
         } else if (nodeId.isEmpty() && clear_selection_handler_) {
-            const bool additiveSelection = event->modifiers().testFlag(Qt::ControlModifier);
+            const bool additiveSelection = toggleSelection;
             if (!additiveSelection) {
                 clear_selection_handler_();
             }
@@ -264,6 +293,31 @@ void CanvasView::mousePressEvent(QMouseEvent *event)
                 drag_.previewNodePosition = drag_.startNodePosition;
                 drag_.parentContentToWorld = parentContentToWorld;
                 drag_.hasCandidate = true;
+
+                QStringList dragNodeIds = document_module_->selection().selectedNodeIds;
+                if (dragNodeIds.isEmpty() || !dragNodeIds.contains(nodeId)) {
+                    dragNodeIds = {nodeId};
+                }
+
+                for (const QString &dragNodeId : dragNodeIds) {
+                    if (dragNodeId == "root") {
+                        continue;
+                    }
+
+                    const NodeModel *dragNode = findNodeById(*rootNode, dragNodeId);
+                    QTransform dragParentContentToWorld;
+                    if (dragNode == nullptr ||
+                        !parentContentToWorldForNode(*rootNode, dragNodeId, QTransform(), &dragParentContentToWorld)) {
+                        continue;
+                    }
+
+                    DragState::NodeState nodeState;
+                    nodeState.nodeId = dragNodeId;
+                    nodeState.startNodePosition = QPointF(dragNode->x, dragNode->y);
+                    nodeState.previewNodePosition = nodeState.startNodePosition;
+                    nodeState.parentContentToWorld = dragParentContentToWorld;
+                    drag_.nodes.push_back(nodeState);
+                }
             }
         }
 
@@ -284,9 +338,19 @@ void CanvasView::mouseReleaseEvent(QMouseEvent *event)
     }
 
     if (event->button() == Qt::LeftButton && drag_.hasCandidate) {
-        if (drag_.dragging && move_node_handler_) {
-            const QPointF finalPosition = snappedDragPreviewPosition(dragPreviewPosition(event->position()));
-            move_node_handler_(drag_.nodeId, finalPosition.x(), finalPosition.y());
+        if (drag_.dragging) {
+            if (drag_.nodes.size() > 1 && move_nodes_handler_) {
+                QVector<QString> nodeIds;
+                QVector<QPointF> positions;
+                for (const DragState::NodeState &nodeState : drag_.nodes) {
+                    nodeIds.push_back(nodeState.nodeId);
+                    positions.push_back(dragPreviewPositionForNode(event->position(), nodeState));
+                }
+                move_nodes_handler_(nodeIds, positions);
+            } else if (move_node_handler_) {
+                const QPointF finalPosition = snappedDragPreviewPosition(dragPreviewPosition(event->position()));
+                move_node_handler_(drag_.nodeId, finalPosition.x(), finalPosition.y());
+            }
         }
         drag_ = DragState{};
         snap_lines_.clear();
@@ -431,9 +495,13 @@ void CanvasView::collectHitRegions(
     }
 
     const QTransform contentToWorld =
-        drag_.dragging && drag_.nodeId == node.nodeId
-            ? nodeContentToWorld(node, parentContentToWorld, drag_.previewNodePosition)
-            : nodeContentToWorld(node, parentContentToWorld);
+        [&]() {
+            QPointF previewPosition;
+            if (drag_.dragging && dragPreviewPositionForNode(node.nodeId, &previewPosition)) {
+                return nodeContentToWorld(node, parentContentToWorld, previewPosition);
+            }
+            return nodeContentToWorld(node, parentContentToWorld);
+        }();
     if (node.nodeId != "root") {
         HitRegion region;
         region.nodeId = node.nodeId;
@@ -495,7 +563,11 @@ void CanvasView::drawNode(
         return;
     }
 
-    const QTransform contentToWorld = nodeContentToWorld(node, parentContentToWorld);
+    QPointF previewPosition;
+    const QTransform contentToWorld =
+        drag_.dragging && dragPreviewPositionForNode(node.nodeId, &previewPosition)
+            ? nodeContentToWorld(node, parentContentToWorld, previewPosition)
+            : nodeContentToWorld(node, parentContentToWorld);
     const QPolygonF polygon = nodeScreenPolygon(node, contentToWorld);
     const QRectF bounds = nodeScreenBounds(node, polygon, contentToWorld);
 
@@ -713,6 +785,27 @@ const NodeModel *CanvasView::findParentNodeById(const NodeModel &node, const QSt
     return nullptr;
 }
 
+bool CanvasView::dragPreviewPositionForNode(const QString &nodeId, QPointF *position) const
+{
+    if (position == nullptr) {
+        return false;
+    }
+
+    for (const DragState::NodeState &nodeState : drag_.nodes) {
+        if (nodeState.nodeId == nodeId) {
+            *position = nodeState.previewNodePosition;
+            return true;
+        }
+    }
+
+    if (drag_.nodeId == nodeId) {
+        *position = drag_.previewNodePosition;
+        return true;
+    }
+
+    return false;
+}
+
 QPolygonF CanvasView::nodeScreenPolygon(const NodeModel &node, const QTransform &contentToWorld) const
 {
     const double width = node.width > 0.0 ? node.width : kFallbackNodeSize;
@@ -809,13 +902,25 @@ QStringList CanvasView::nodeIdsInScreenRect(const QRectF &selectionRect) const
 
 QPointF CanvasView::dragPreviewPosition(const QPointF &screenPosition) const
 {
+    if (!drag_.nodes.isEmpty()) {
+        return dragPreviewPositionForNode(screenPosition, drag_.nodes.first());
+    }
+
+    DragState::NodeState nodeState;
+    nodeState.startNodePosition = drag_.startNodePosition;
+    nodeState.parentContentToWorld = drag_.parentContentToWorld;
+    return dragPreviewPositionForNode(screenPosition, nodeState);
+}
+
+QPointF CanvasView::dragPreviewPositionForNode(const QPointF &screenPosition, const DragState::NodeState &nodeState) const
+{
     const QTransform screenToWorld = screenToWorldTransform();
     const QPointF pressWorld = screenToWorld.map(drag_.pressScreenPosition);
     const QPointF currentWorld = screenToWorld.map(screenPosition);
-    const QTransform worldToParentContent = drag_.parentContentToWorld.inverted();
+    const QTransform worldToParentContent = nodeState.parentContentToWorld.inverted();
     const QPointF pressParent = worldToParentContent.map(pressWorld);
     const QPointF currentParent = worldToParentContent.map(currentWorld);
-    return drag_.startNodePosition + (currentParent - pressParent);
+    return nodeState.startNodePosition + (currentParent - pressParent);
 }
 
 QPointF CanvasView::snappedDragPreviewPosition(const QPointF &previewPosition)

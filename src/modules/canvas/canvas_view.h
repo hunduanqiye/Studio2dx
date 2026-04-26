@@ -43,6 +43,8 @@ public:
         std::function<void(const QStringList &nodeIds, const QString &primaryNodeId)> selectNodesHandler,
         std::function<void()> clearSelectionHandler);
     void setMoveNodeHandler(std::function<void(const QString &nodeId, double x, double y)> moveNodeHandler);
+    void setMoveNodesHandler(
+        std::function<void(const QVector<QString> &nodeIds, const QVector<QPointF> &positions)> moveNodesHandler);
     void setCreateSpriteFromResourceHandler(
         std::function<void(const QString &resourcePath, double x, double y)> createSpriteFromResourceHandler);
     void setReplaceResourceHandler(
@@ -68,12 +70,21 @@ private:
 
     struct DragState
     {
+        struct NodeState
+        {
+            QString nodeId;
+            QPointF startNodePosition;
+            QPointF previewNodePosition;
+            QTransform parentContentToWorld;
+        };
+
         QString nodeId;
         QPointF pressScreenPosition;
         QPointF currentScreenPosition;
         QPointF startNodePosition;
         QPointF previewNodePosition;
         QTransform parentContentToWorld;
+        QVector<NodeState> nodes;
         bool hasCandidate = false;
         bool dragging = false;
     };
@@ -125,6 +136,7 @@ private:
         QTransform *result) const;
     const NodeModel *findNodeById(const NodeModel &node, const QString &nodeId) const;
     const NodeModel *findParentNodeById(const NodeModel &node, const QString &nodeId) const;
+    bool dragPreviewPositionForNode(const QString &nodeId, QPointF *position) const;
     QPolygonF nodeScreenPolygon(const NodeModel &node, const QTransform &contentToWorld) const;
     QRectF nodeScreenBounds(const NodeModel &node, const QPolygonF &polygon, const QTransform &contentToWorld) const;
     QString resourcePathForNode(const NodeModel &node) const;
@@ -133,6 +145,7 @@ private:
     QRectF boxSelectionRect() const;
     QStringList nodeIdsInScreenRect(const QRectF &selectionRect) const;
     QPointF dragPreviewPosition(const QPointF &screenPosition) const;
+    QPointF dragPreviewPositionForNode(const QPointF &screenPosition, const DragState::NodeState &nodeState) const;
     QPointF snappedDragPreviewPosition(const QPointF &previewPosition);
     QPointF screenToDesignPosition(const QPointF &screenPosition) const;
     QString resourcePathFromDrop(const QDropEvent &event) const;
@@ -152,6 +165,7 @@ private:
     std::function<void(const QStringList &nodeIds, const QString &primaryNodeId)> select_nodes_handler_;
     std::function<void()> clear_selection_handler_;
     std::function<void(const QString &nodeId, double x, double y)> move_node_handler_;
+    std::function<void(const QVector<QString> &nodeIds, const QVector<QPointF> &positions)> move_nodes_handler_;
     std::function<void(const QString &resourcePath, double x, double y)> create_sprite_from_resource_handler_;
     std::function<void(const QString &nodeId, const QString &resourcePath)> replace_resource_handler_;
 };

@@ -551,6 +551,14 @@ void MainWindow::setupCentralCanvas()
     canvas_view_->setMoveNodeHandler([this](const QString &nodeId, double x, double y) {
         handleDocumentResult(context_.commandModule().moveNode(nodeId, x, y), tr("Move Node Failed"));
     });
+    canvas_view_->setMoveNodesHandler([this](const QVector<QString> &nodeIds, const QVector<QPointF> &positions) {
+        QVector<NodePositionChange> changes;
+        const int count = std::min(nodeIds.size(), positions.size());
+        for (int i = 0; i < count; ++i) {
+            changes.push_back(NodePositionChange{nodeIds.at(i), positions.at(i).x(), positions.at(i).y()});
+        }
+        handleDocumentResult(context_.commandModule().moveNodes(changes), tr("Move Nodes Failed"));
+    });
     canvas_view_->setCreateSpriteFromResourceHandler([this](const QString &resourcePath, double x, double y) {
         const NodeModel *rootNode = context_.documentModule().rootNodeModel();
         const QString parentNodeId = rootNode != nullptr ? rootNode->nodeId : QString();
