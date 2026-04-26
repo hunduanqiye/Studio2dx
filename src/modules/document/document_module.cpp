@@ -445,6 +445,26 @@ DocumentOperationResult DocumentModule::setNodeZOrder(const QString &nodeId, int
     return makeSuccessResult(QString("Node zOrder set to %1.").arg(zOrder));
 }
 
+DocumentOperationResult DocumentModule::setNodeCustomData(const QString &nodeId, const QJsonObject &customData)
+{
+    if (!state_.isOpen) {
+        return makeFailureResult("There is no open document.");
+    }
+
+    const NodeModel *existingNode = findNodeById(state_.rootNodeModel, nodeId);
+    if (existingNode != nullptr && existingNode->rawObject.value("customData").toObject() == customData) {
+        return makeSuccessResult("Node customData unchanged.");
+    }
+
+    if (!setObjectFieldInObject(&state_.rootNode, splitNodePath(nodeId), 0, "customData", customData)) {
+        return makeFailureResult(QString("Node not found: %1").arg(nodeId));
+    }
+
+    state_.isDirty = true;
+    rebuildDocumentTree(nodeId);
+    return makeSuccessResult("Node customData updated.");
+}
+
 DocumentOperationResult DocumentModule::setNodeVisible(const QString &nodeId, bool visible)
 {
     if (!state_.isOpen) {
@@ -939,6 +959,38 @@ bool DocumentModule::setIntFieldInObject(
 
     QJsonObject childObject = children.at(childIndex).toObject();
     if (!setIntFieldInObject(&childObject, pathParts, depth + 1, fieldName, value)) {
+        return false;
+    }
+
+    children[childIndex] = childObject;
+    nodeObject->insert("children", children);
+    return true;
+}
+
+bool DocumentModule::setObjectFieldInObject(
+    QJsonObject *nodeObject,
+    const QStringList &pathParts,
+    int depth,
+    const QString &fieldName,
+    const QJsonObject &value)
+{
+    if (nodeObject == nullptr || depth >= pathParts.size()) {
+        return false;
+    }
+
+    if (depth == pathParts.size() - 1) {
+        nodeObject->insert(fieldName, value);
+        return true;
+    }
+
+    const int childIndex = pathParts.at(depth + 1).toInt();
+    QJsonArray children = nodeObject->value("children").toArray();
+    if (childIndex < 0 || childIndex >= children.size() || !children.at(childIndex).isObject()) {
+        return false;
+    }
+
+    QJsonObject childObject = children.at(childIndex).toObject();
+    if (!setObjectFieldInObject(&childObject, pathParts, depth + 1, fieldName, value)) {
         return false;
     }
 

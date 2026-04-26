@@ -421,6 +421,33 @@ DocumentOperationResult CommandModule::setNodeZOrder(const QString &nodeId, int 
     return result;
 }
 
+DocumentOperationResult CommandModule::setNodeCustomData(const QString &nodeId, const QJsonObject &customData)
+{
+    const NodeModel *node = findNodeById(nodeId);
+    if (node == nullptr) {
+        return makeFailureResult(QString("Node not found: %1").arg(nodeId));
+    }
+
+    const QJsonObject oldCustomData = node->rawObject.value("customData").toObject();
+    if (oldCustomData == customData) {
+        return makeSuccessResult("Node customData unchanged.");
+    }
+
+    EditorCommand command;
+    command.type = EditorCommand::Type::SetCustomData;
+    command.nodeId = nodeId;
+    command.oldObject = oldCustomData;
+    command.newObject = customData;
+
+    const DocumentOperationResult result = document_module_.setNodeCustomData(nodeId, customData);
+    if (result.success) {
+        undo_stack_.push_back(command);
+        redo_stack_.clear();
+    }
+
+    return result;
+}
+
 DocumentOperationResult CommandModule::setNodeVisible(const QString &nodeId, bool visible)
 {
     const NodeModel *node = findNodeById(nodeId);
@@ -543,6 +570,8 @@ DocumentOperationResult CommandModule::undo()
         result = document_module_.setNodeTag(command.nodeId, command.oldInt);
     } else if (command.type == EditorCommand::Type::SetZOrder) {
         result = document_module_.setNodeZOrder(command.nodeId, command.oldInt);
+    } else if (command.type == EditorCommand::Type::SetCustomData) {
+        result = document_module_.setNodeCustomData(command.nodeId, command.oldObject);
     } else if (command.type == EditorCommand::Type::SetVisible) {
         result = document_module_.setNodeVisible(command.nodeId, command.oldVisible);
     } else if (command.type == EditorCommand::Type::SetOpacity) {
@@ -594,6 +623,8 @@ DocumentOperationResult CommandModule::redo()
         result = document_module_.setNodeTag(command.nodeId, command.newInt);
     } else if (command.type == EditorCommand::Type::SetZOrder) {
         result = document_module_.setNodeZOrder(command.nodeId, command.newInt);
+    } else if (command.type == EditorCommand::Type::SetCustomData) {
+        result = document_module_.setNodeCustomData(command.nodeId, command.newObject);
     } else if (command.type == EditorCommand::Type::SetVisible) {
         result = document_module_.setNodeVisible(command.nodeId, command.newVisible);
     } else if (command.type == EditorCommand::Type::SetOpacity) {

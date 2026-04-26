@@ -41,6 +41,7 @@ public:
     DocumentOperationResult setLayoutBackgroundResource(const QString &nodeId, const QString &backgroundResource);
     DocumentOperationResult setNodeTag(const QString &nodeId, int tag);
     DocumentOperationResult setNodeZOrder(const QString &nodeId, int zOrder);
+    DocumentOperationResult setNodeCustomData(const QString &nodeId, const QJsonObject &customData);
     DocumentOperationResult setNodeVisible(const QString &nodeId, bool visible);
     DocumentOperationResult setNodeOpacity(const QString &nodeId, int opacity);
     DocumentOperationResult setNodePosition(const QString &nodeId, double x, double y);
@@ -72,6 +73,12 @@ private:
     bool setStringFieldInObject(QJsonObject *nodeObject, const QStringList &pathParts, int depth, const QString &fieldName, const QString &value);
     bool setBoolFieldInObject(QJsonObject *nodeObject, const QStringList &pathParts, int depth, const QString &fieldName, bool value);
     bool setIntFieldInObject(QJsonObject *nodeObject, const QStringList &pathParts, int depth, const QString &fieldName, int value);
+    bool setObjectFieldInObject(
+        QJsonObject *nodeObject,
+        const QStringList &pathParts,
+        int depth,
+        const QString &fieldName,
+        const QJsonObject &value);
     bool setTransformDoubleFieldInObject(
         QJsonObject *nodeObject,
         const QStringList &pathParts,

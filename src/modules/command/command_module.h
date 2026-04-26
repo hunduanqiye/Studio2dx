@@ -34,6 +34,7 @@ public:
     DocumentOperationResult replaceResource(const QString &nodeId, const QString &resource);
     DocumentOperationResult setNodeTag(const QString &nodeId, int tag);
     DocumentOperationResult setNodeZOrder(const QString &nodeId, int zOrder);
+    DocumentOperationResult setNodeCustomData(const QString &nodeId, const QJsonObject &customData);
     DocumentOperationResult setNodeVisible(const QString &nodeId, bool visible);
     DocumentOperationResult setNodeOpacity(const QString &nodeId, int opacity);
     DocumentOperationResult setNodeScaleX(const QString &nodeId, double scaleX);
@@ -66,6 +67,7 @@ private:
             SetLayoutBackgroundResource,
             SetTag,
             SetZOrder,
+            SetCustomData,
             SetVisible,
             SetOpacity,
             SetScaleX,
@@ -83,6 +85,8 @@ private:
         QString nodeType;
         int childIndex = -1;
         QJsonObject nodeObject;
+        QJsonObject oldObject;
+        QJsonObject newObject;
         double oldX = 0.0;
         double oldY = 0.0;
         double newX = 0.0;

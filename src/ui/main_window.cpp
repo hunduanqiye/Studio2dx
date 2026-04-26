@@ -11,6 +11,8 @@
 #include <QCheckBox>
 #include <QHBoxLayout>
 #include <QInputDialog>
+#include <QJsonDocument>
+#include <QJsonParseError>
 #include <QKeySequence>
 #include <QLabel>
 #include <QLineEdit>
@@ -23,6 +25,7 @@
 #include <QSpinBox>
 #include <QStatusBar>
 #include <QStringList>
+#include <QTextEdit>
 #include <QTreeWidget>
 #include <QTreeWidgetItem>
 #include <QTreeView>
@@ -723,6 +726,42 @@ void MainWindow::updateInspectorPanel()
             });
         inspector_form_layout_->addRow(tr("Background Resource"), backgroundResourceEdit);
     }
+
+    auto *customDataEditor = new QTextEdit(inspector_content_);
+    customDataEditor->setAcceptRichText(false);
+    customDataEditor->setMinimumHeight(80);
+    customDataEditor->setPlainText(QString::fromUtf8(QJsonDocument(
+        selectedNode->rawObject.value("customData").toObject()).toJson(QJsonDocument::Indented)));
+
+    auto *applyCustomDataButton = new QPushButton(tr("Apply Custom Data"), inspector_content_);
+    connect(
+        applyCustomDataButton,
+        &QPushButton::clicked,
+        this,
+        [this, customDataEditor, nodeId = selectedNode->nodeId]() {
+            QJsonParseError parseError;
+            const QJsonDocument document =
+                QJsonDocument::fromJson(customDataEditor->toPlainText().toUtf8(), &parseError);
+            if (parseError.error != QJsonParseError::NoError || !document.isObject()) {
+                QMessageBox::warning(
+                    this,
+                    tr("Update Custom Data Failed"),
+                    tr("customData must be a valid JSON object."));
+                return;
+            }
+
+            handleDocumentResult(
+                context_.commandModule().setNodeCustomData(nodeId, document.object()),
+                tr("Update Custom Data Failed"));
+        });
+
+    auto *customDataContainer = new QWidget(inspector_content_);
+    auto *customDataLayout = new QVBoxLayout(customDataContainer);
+    customDataLayout->setContentsMargins(0, 0, 0, 0);
+    customDataLayout->setSpacing(6);
+    customDataLayout->addWidget(customDataEditor);
+    customDataLayout->addWidget(applyCustomDataButton);
+    inspector_form_layout_->addRow(tr("Custom Data"), customDataContainer);
 
     inspector_form_layout_->addRow(
         tr("Children"), new QLabel(QString::number(selectedNode->children.size()), inspector_content_));
