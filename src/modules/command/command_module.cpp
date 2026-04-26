@@ -54,6 +54,26 @@ DocumentOperationResult CommandModule::moveNode(const QString &nodeId, double x,
     return result;
 }
 
+DocumentOperationResult CommandModule::moveNodeX(const QString &nodeId, double x)
+{
+    const NodeModel *node = findNodeById(nodeId);
+    if (node == nullptr) {
+        return makeFailureResult(QString("Node not found: %1").arg(nodeId));
+    }
+
+    return moveNode(nodeId, x, node->y);
+}
+
+DocumentOperationResult CommandModule::moveNodeY(const QString &nodeId, double y)
+{
+    const NodeModel *node = findNodeById(nodeId);
+    if (node == nullptr) {
+        return makeFailureResult(QString("Node not found: %1").arg(nodeId));
+    }
+
+    return moveNode(nodeId, node->x, y);
+}
+
 DocumentOperationResult CommandModule::undo()
 {
     if (undo_stack_.isEmpty()) {

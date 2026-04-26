@@ -483,7 +483,7 @@ void MainWindow::updateInspectorPanel()
     xSpin->setValue(selectedNode->x);
     connect(xSpin, &QDoubleSpinBox::valueChanged, this, [this, nodeId = selectedNode->nodeId](double value) {
         handleDocumentResult(
-            context_.documentModule().setNodePositionX(nodeId, value),
+            context_.commandModule().moveNodeX(nodeId, value),
             tr("Update Position X Failed"));
     });
 
@@ -494,7 +494,7 @@ void MainWindow::updateInspectorPanel()
     ySpin->setValue(selectedNode->y);
     connect(ySpin, &QDoubleSpinBox::valueChanged, this, [this, nodeId = selectedNode->nodeId](double value) {
         handleDocumentResult(
-            context_.documentModule().setNodePositionY(nodeId, value),
+            context_.commandModule().moveNodeY(nodeId, value),
             tr("Update Position Y Failed"));
     });
 

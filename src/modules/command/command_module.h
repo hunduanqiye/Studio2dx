@@ -14,6 +14,8 @@ public:
     explicit CommandModule(DocumentModule &documentModule);
 
     DocumentOperationResult moveNode(const QString &nodeId, double x, double y);
+    DocumentOperationResult moveNodeX(const QString &nodeId, double x);
+    DocumentOperationResult moveNodeY(const QString &nodeId, double y);
     DocumentOperationResult undo();
     DocumentOperationResult redo();
     bool canUndo() const;
