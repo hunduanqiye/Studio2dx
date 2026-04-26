@@ -553,6 +553,25 @@ void MainWindow::exportDocument()
         return;
     }
 
+    const NodeModel *rootNode = context_.documentModule().rootNodeModel();
+    const auto &project = context_.projectModule();
+    if (rootNode != nullptr && project.resourceRootAvailable()) {
+        QVector<MissingResourceRef> missingResources;
+        collectMissingResourceRefs(*rootNode, QDir(project.resourceRootPath()), &missingResources);
+        if (!missingResources.isEmpty()) {
+            const QMessageBox::StandardButton choice = QMessageBox::warning(
+                this,
+                tr("Export Validation"),
+                tr("This UI has %1 missing resource references. Export anyway?").arg(missingResources.size()),
+                QMessageBox::Ok | QMessageBox::Cancel,
+                QMessageBox::Cancel);
+            if (choice != QMessageBox::Ok) {
+                statusBar()->showMessage(tr("Export cancelled due to validation warnings."), 3000);
+                return;
+            }
+        }
+    }
+
     QString exportFileName = context_.documentModule().displayName();
     if (exportFileName.isEmpty()) {
         exportFileName = "untitled.ui.json";
