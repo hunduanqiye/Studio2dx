@@ -304,6 +304,46 @@ DocumentOperationResult DocumentModule::setNodeBusinessId(const QString &nodeId,
     return makeSuccessResult("Node business id updated.");
 }
 
+DocumentOperationResult DocumentModule::setNodeText(const QString &nodeId, const QString &text)
+{
+    if (!state_.isOpen) {
+        return makeFailureResult("There is no open document.");
+    }
+
+    const NodeModel *existingNode = findNodeById(state_.rootNodeModel, nodeId);
+    if (existingNode != nullptr && existingNode->rawObject.value("text").toString() == text) {
+        return makeSuccessResult("Node text unchanged.");
+    }
+
+    if (!setStringFieldInObject(&state_.rootNode, splitNodePath(nodeId), 0, "text", text)) {
+        return makeFailureResult(QString("Node not found: %1").arg(nodeId));
+    }
+
+    state_.isDirty = true;
+    rebuildDocumentTree(nodeId);
+    return makeSuccessResult("Node text updated.");
+}
+
+DocumentOperationResult DocumentModule::setButtonTitleText(const QString &nodeId, const QString &titleText)
+{
+    if (!state_.isOpen) {
+        return makeFailureResult("There is no open document.");
+    }
+
+    const NodeModel *existingNode = findNodeById(state_.rootNodeModel, nodeId);
+    if (existingNode != nullptr && existingNode->rawObject.value("titleText").toString() == titleText) {
+        return makeSuccessResult("Button title text unchanged.");
+    }
+
+    if (!setStringFieldInObject(&state_.rootNode, splitNodePath(nodeId), 0, "titleText", titleText)) {
+        return makeFailureResult(QString("Node not found: %1").arg(nodeId));
+    }
+
+    state_.isDirty = true;
+    rebuildDocumentTree(nodeId);
+    return makeSuccessResult("Button title text updated.");
+}
+
 DocumentOperationResult DocumentModule::setNodeTag(const QString &nodeId, int tag)
 {
     if (!state_.isOpen) {

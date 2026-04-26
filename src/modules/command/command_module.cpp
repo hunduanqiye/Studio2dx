@@ -172,6 +172,60 @@ DocumentOperationResult CommandModule::setNodeBusinessId(const QString &nodeId, 
     return result;
 }
 
+DocumentOperationResult CommandModule::setNodeText(const QString &nodeId, const QString &text)
+{
+    const NodeModel *node = findNodeById(nodeId);
+    if (node == nullptr) {
+        return makeFailureResult(QString("Node not found: %1").arg(nodeId));
+    }
+
+    const QString oldText = node->rawObject.value("text").toString();
+    if (oldText == text) {
+        return makeSuccessResult("Node text unchanged.");
+    }
+
+    EditorCommand command;
+    command.type = EditorCommand::Type::SetNodeText;
+    command.nodeId = nodeId;
+    command.oldString = oldText;
+    command.newString = text;
+
+    const DocumentOperationResult result = document_module_.setNodeText(nodeId, text);
+    if (result.success) {
+        undo_stack_.push_back(command);
+        redo_stack_.clear();
+    }
+
+    return result;
+}
+
+DocumentOperationResult CommandModule::setButtonTitleText(const QString &nodeId, const QString &titleText)
+{
+    const NodeModel *node = findNodeById(nodeId);
+    if (node == nullptr) {
+        return makeFailureResult(QString("Node not found: %1").arg(nodeId));
+    }
+
+    const QString oldTitleText = node->rawObject.value("titleText").toString();
+    if (oldTitleText == titleText) {
+        return makeSuccessResult("Button title text unchanged.");
+    }
+
+    EditorCommand command;
+    command.type = EditorCommand::Type::SetButtonTitleText;
+    command.nodeId = nodeId;
+    command.oldString = oldTitleText;
+    command.newString = titleText;
+
+    const DocumentOperationResult result = document_module_.setButtonTitleText(nodeId, titleText);
+    if (result.success) {
+        undo_stack_.push_back(command);
+        redo_stack_.clear();
+    }
+
+    return result;
+}
+
 DocumentOperationResult CommandModule::setNodeTag(const QString &nodeId, int tag)
 {
     const NodeModel *node = findNodeById(nodeId);
@@ -306,6 +360,10 @@ DocumentOperationResult CommandModule::undo()
         result = document_module_.renameNode(command.nodeId, command.oldName);
     } else if (command.type == EditorCommand::Type::SetBusinessId) {
         result = document_module_.setNodeBusinessId(command.nodeId, command.oldString);
+    } else if (command.type == EditorCommand::Type::SetNodeText) {
+        result = document_module_.setNodeText(command.nodeId, command.oldString);
+    } else if (command.type == EditorCommand::Type::SetButtonTitleText) {
+        result = document_module_.setButtonTitleText(command.nodeId, command.oldString);
     } else if (command.type == EditorCommand::Type::SetTag) {
         result = document_module_.setNodeTag(command.nodeId, command.oldInt);
     } else if (command.type == EditorCommand::Type::SetVisible) {
@@ -345,6 +403,10 @@ DocumentOperationResult CommandModule::redo()
         result = document_module_.renameNode(command.nodeId, command.newName);
     } else if (command.type == EditorCommand::Type::SetBusinessId) {
         result = document_module_.setNodeBusinessId(command.nodeId, command.newString);
+    } else if (command.type == EditorCommand::Type::SetNodeText) {
+        result = document_module_.setNodeText(command.nodeId, command.newString);
+    } else if (command.type == EditorCommand::Type::SetButtonTitleText) {
+        result = document_module_.setButtonTitleText(command.nodeId, command.newString);
     } else if (command.type == EditorCommand::Type::SetTag) {
         result = document_module_.setNodeTag(command.nodeId, command.newInt);
     } else if (command.type == EditorCommand::Type::SetVisible) {

@@ -34,6 +34,8 @@ public:
     DocumentOperationResult renameNode(const QString &nodeId, const QString &newName);
     DocumentOperationResult deleteNode(const QString &nodeId);
     DocumentOperationResult setNodeBusinessId(const QString &nodeId, const QString &businessId);
+    DocumentOperationResult setNodeText(const QString &nodeId, const QString &text);
+    DocumentOperationResult setButtonTitleText(const QString &nodeId, const QString &titleText);
     DocumentOperationResult setNodeTag(const QString &nodeId, int tag);
     DocumentOperationResult setNodeVisible(const QString &nodeId, bool visible);
     DocumentOperationResult setNodeOpacity(const QString &nodeId, int opacity);

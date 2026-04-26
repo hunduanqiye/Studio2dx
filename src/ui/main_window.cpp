@@ -601,6 +601,25 @@ void MainWindow::updateInspectorPanel()
     inspector_form_layout_->addRow(tr("Anchor Y"), anchorYSpin);
     inspector_form_layout_->addRow(tr("Visible"), visibleCheck);
     inspector_form_layout_->addRow(tr("Opacity"), opacitySpin);
+
+    if (selectedNode->type == "Label") {
+        auto *textEdit = new QLineEdit(selectedNode->rawObject.value("text").toString(), inspector_content_);
+        connect(textEdit, &QLineEdit::editingFinished, this, [this, textEdit, nodeId = selectedNode->nodeId]() {
+            handleDocumentResult(
+                context_.commandModule().setNodeText(nodeId, textEdit->text()),
+                tr("Update Text Failed"));
+        });
+        inspector_form_layout_->addRow(tr("Text"), textEdit);
+    } else if (selectedNode->type == "Button") {
+        auto *titleTextEdit = new QLineEdit(selectedNode->rawObject.value("titleText").toString(), inspector_content_);
+        connect(titleTextEdit, &QLineEdit::editingFinished, this, [this, titleTextEdit, nodeId = selectedNode->nodeId]() {
+            handleDocumentResult(
+                context_.commandModule().setButtonTitleText(nodeId, titleTextEdit->text()),
+                tr("Update Title Text Failed"));
+        });
+        inspector_form_layout_->addRow(tr("Title Text"), titleTextEdit);
+    }
+
     inspector_form_layout_->addRow(
         tr("Children"), new QLabel(QString::number(selectedNode->children.size()), inspector_content_));
 }
