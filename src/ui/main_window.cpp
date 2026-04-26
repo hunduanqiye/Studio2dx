@@ -182,6 +182,7 @@ void MainWindow::setupMenus()
     new_ui_action_ = file_menu_->addAction(tr("New UI"));
     open_ui_action_ = file_menu_->addAction(tr("Open UI"));
     save_action_ = file_menu_->addAction(tr("Save"));
+    save_action_->setShortcut(QKeySequence::Save);
     file_menu_->addSeparator();
     file_menu_->addAction(tr("Exit"), this, &QWidget::close);
 
