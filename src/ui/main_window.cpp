@@ -194,6 +194,17 @@ const NodeModel *findParentNodeById(const NodeModel &node, const QString &nodeId
 
     return nullptr;
 }
+
+void collectSelectableNodeIds(const NodeModel &node, QStringList *nodeIds)
+{
+    if (node.nodeId != "root") {
+        nodeIds->push_back(node.nodeId);
+    }
+
+    for (const NodeModel &child : node.children) {
+        collectSelectableNodeIds(child, nodeIds);
+    }
+}
 }
 
 void MainWindow::openDocument()
@@ -424,6 +435,24 @@ void MainWindow::pasteNode()
         tr("Paste Node Failed"));
 }
 
+void MainWindow::selectAllNodes()
+{
+    const NodeModel *rootNode = context_.documentModule().rootNodeModel();
+    if (rootNode == nullptr) {
+        return;
+    }
+
+    QStringList nodeIds;
+    collectSelectableNodeIds(*rootNode, &nodeIds);
+    if (nodeIds.isEmpty()) {
+        return;
+    }
+
+    if (context_.documentModule().selectNodes(nodeIds, nodeIds.back())) {
+        refreshUiState();
+    }
+}
+
 void MainWindow::setDesignResolution()
 {
     if (!context_.documentModule().hasOpenDocument()) {
@@ -526,6 +555,8 @@ void MainWindow::setupMenus()
     paste_action_->setShortcut(QKeySequence::Paste);
     delete_action_ = edit_menu_->addAction(tr("Delete"), this, &MainWindow::deleteSelectedNode);
     delete_action_->setShortcut(QKeySequence::Delete);
+    select_all_action_ = edit_menu_->addAction(tr("Select All"), this, &MainWindow::selectAllNodes);
+    select_all_action_->setShortcut(QKeySequence::SelectAll);
     edit_menu_->addSeparator();
     align_menu_ = edit_menu_->addMenu(tr("Align"));
     align_left_action_ = align_menu_->addAction(tr("Left"), [this]() {
@@ -853,6 +884,7 @@ void MainWindow::refreshUiState()
         hasDocument &&
         context_.documentModule().selectedNode() != nullptr &&
         context_.documentModule().selectedNode()->nodeId != "root");
+    select_all_action_->setEnabled(hasDocument);
     switch_orientation_action_->setEnabled(hasDocument);
     fit_free_action_->setEnabled(hasDocument);
     fit_window_action_->setEnabled(hasDocument);
