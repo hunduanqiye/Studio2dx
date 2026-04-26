@@ -45,6 +45,7 @@ private:
     void selectAllNodes();
     void setDesignResolution();
     void switchOrientation();
+    void showStaticPreview();
     void setupWindow();
     void setupMenus();
     void setupStatusBar();
@@ -129,6 +130,7 @@ private:
     QAction *fit_width_action_ = nullptr;
     QAction *fit_height_action_ = nullptr;
     QAction *switch_orientation_action_ = nullptr;
+    QAction *static_preview_action_ = nullptr;
     QAction *align_left_action_ = nullptr;
     QAction *align_right_action_ = nullptr;
     QAction *align_top_action_ = nullptr;

@@ -715,6 +715,27 @@ void MainWindow::switchOrientation()
         tr("Switch Orientation Failed"));
 }
 
+void MainWindow::showStaticPreview()
+{
+    if (!context_.documentModule().hasOpenDocument()) {
+        return;
+    }
+
+    QDialog dialog(this);
+    dialog.setWindowTitle(tr("Static Preview - %1").arg(context_.documentModule().displayName()));
+    dialog.resize(960, 640);
+
+    auto *layout = new QVBoxLayout(&dialog);
+    layout->setContentsMargins(0, 0, 0, 0);
+    auto *preview = new CanvasView(&dialog);
+    preview->setDocumentModule(&context_.documentModule());
+    preview->setResourceRootPath(context_.projectModule().resourceRootPath());
+    preview->setFitMode(CanvasView::FitMode::FitWindow);
+    layout->addWidget(preview);
+
+    dialog.exec();
+}
+
 void MainWindow::setupWindow()
 {
     resize(1280, 800);
@@ -818,6 +839,7 @@ void MainWindow::setupMenus()
     });
     view_menu_->addAction(tr("Design Resolution"), this, &MainWindow::setDesignResolution);
     switch_orientation_action_ = view_menu_->addAction(tr("Switch Orientation"), this, &MainWindow::switchOrientation);
+    static_preview_action_ = view_menu_->addAction(tr("Static Preview"), this, &MainWindow::showStaticPreview);
     view_menu_->addSeparator();
 
     auto *fitModeGroup = new QActionGroup(this);
@@ -1137,6 +1159,7 @@ void MainWindow::refreshUiState()
         context_.documentModule().selectedNode()->nodeId != "root");
     select_all_action_->setEnabled(hasDocument);
     switch_orientation_action_->setEnabled(hasDocument);
+    static_preview_action_->setEnabled(hasDocument);
     fit_free_action_->setEnabled(hasDocument);
     fit_window_action_->setEnabled(hasDocument);
     fit_width_action_->setEnabled(hasDocument);
