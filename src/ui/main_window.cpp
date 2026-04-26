@@ -144,6 +144,27 @@ void MainWindow::saveDocument()
     handleDocumentResult(context_.documentModule().saveDocument(targetFilePath), tr("Save UI Failed"));
 }
 
+void MainWindow::deleteSelectedNode()
+{
+    const NodeModel *selectedNode = context_.documentModule().selectedNode();
+    if (selectedNode == nullptr || selectedNode->nodeId == "root") {
+        return;
+    }
+
+    if (QMessageBox::question(
+            this,
+            tr("Delete Node"),
+            tr("Delete node \"%1\"?").arg(selectedNode->name)) != QMessageBox::Yes) {
+        return;
+    }
+
+    const DocumentOperationResult result = context_.documentModule().deleteNode(selectedNode->nodeId);
+    if (result.success) {
+        context_.commandModule().clear();
+    }
+    handleDocumentResult(result, tr("Delete Node Failed"));
+}
+
 void MainWindow::setupWindow()
 {
     resize(1280, 800);
@@ -175,6 +196,9 @@ void MainWindow::setupMenus()
         handleDocumentResult(context_.commandModule().redo(), tr("Redo Failed"));
     });
     redo_action_->setShortcut(QKeySequence::Redo);
+    edit_menu_->addSeparator();
+    delete_action_ = edit_menu_->addAction(tr("Delete"), this, &MainWindow::deleteSelectedNode);
+    delete_action_->setShortcut(QKeySequence::Delete);
 
     view_menu_->addAction(tr("Reset Workspace"), [this]() {
         showPlaceholderMessage("Workspace docking hooks are reserved for a later step.");
@@ -289,25 +313,7 @@ void MainWindow::setupHierarchyDock()
             tr("Rename Node Failed"));
     });
 
-    connect(delete_node_button_, &QPushButton::clicked, this, [this]() {
-        const NodeModel *selectedNode = context_.documentModule().selectedNode();
-        if (selectedNode == nullptr) {
-            return;
-        }
-
-        if (QMessageBox::question(
-                this,
-                tr("Delete Node"),
-                tr("Delete node \"%1\"?").arg(selectedNode->name)) != QMessageBox::Yes) {
-            return;
-        }
-
-        const DocumentOperationResult result = context_.documentModule().deleteNode(selectedNode->nodeId);
-        if (result.success) {
-            context_.commandModule().clear();
-        }
-        handleDocumentResult(result, tr("Delete Node Failed"));
-    });
+    connect(delete_node_button_, &QPushButton::clicked, this, &MainWindow::deleteSelectedNode);
 
     buttonRow->addWidget(add_node_button_);
     buttonRow->addWidget(rename_node_button_);
@@ -351,6 +357,10 @@ void MainWindow::refreshUiState()
     save_action_->setEnabled(hasProject && hasDocument && documentDirty);
     undo_action_->setEnabled(hasDocument && context_.commandModule().canUndo());
     redo_action_->setEnabled(hasDocument && context_.commandModule().canRedo());
+    delete_action_->setEnabled(
+        hasDocument &&
+        context_.documentModule().selectedNode() != nullptr &&
+        context_.documentModule().selectedNode()->nodeId != "root");
     hierarchy_dock_->setEnabled(hasDocument);
     inspector_dock_->setEnabled(hasDocument);
     add_node_button_->setEnabled(hasDocument);
@@ -673,6 +683,7 @@ void MainWindow::onHierarchySelectionChanged()
     if (context_.documentModule().selectSingleNode(nodeId)) {
         rename_node_button_->setEnabled(true);
         delete_node_button_->setEnabled(nodeId != "root");
+        delete_action_->setEnabled(nodeId != "root");
         updateInspectorPanel();
         updateModuleSummary();
     }

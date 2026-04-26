@@ -28,6 +28,7 @@ private:
     void saveDocument();
     void createProject();
     void openProject();
+    void deleteSelectedNode();
     void setupWindow();
     void setupMenus();
     void setupStatusBar();
@@ -70,4 +71,5 @@ private:
     QAction *save_action_ = nullptr;
     QAction *undo_action_ = nullptr;
     QAction *redo_action_ = nullptr;
+    QAction *delete_action_ = nullptr;
 };
