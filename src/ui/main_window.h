@@ -49,6 +49,7 @@ private:
     void setupMenus();
     void setupStatusBar();
     void setupCentralCanvas();
+    void setupOutputDock();
     void setupHierarchyDock();
     void setupInspectorDock();
     void setupResourceDock();
@@ -82,6 +83,7 @@ private:
     QDockWidget *hierarchy_dock_ = nullptr;
     QDockWidget *inspector_dock_ = nullptr;
     QDockWidget *resource_dock_ = nullptr;
+    QDockWidget *output_dock_ = nullptr;
     QTreeWidget *hierarchy_tree_ = nullptr;
     QLineEdit *hierarchy_search_edit_ = nullptr;
     QTreeView *resource_tree_ = nullptr;

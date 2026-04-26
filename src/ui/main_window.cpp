@@ -58,6 +58,7 @@ MainWindow::MainWindow(ApplicationContext &context, QWidget *parent)
     setupMenus();
     setupStatusBar();
     setupCentralCanvas();
+    setupOutputDock();
     setupHierarchyDock();
     setupInspectorDock();
     setupResourceDock();
@@ -833,14 +834,20 @@ void MainWindow::setupCentralCanvas()
             tr("Replace Resource Failed"));
     });
 
-    module_summary_label_ = new QLabel(central);
+    layout->addWidget(canvas_view_, 1);
+    setCentralWidget(central);
+}
+
+void MainWindow::setupOutputDock()
+{
+    output_dock_ = new QDockWidget(tr("Output"), this);
+    module_summary_label_ = new QLabel(output_dock_);
     module_summary_label_->setContentsMargins(10, 6, 10, 6);
     module_summary_label_->setWordWrap(true);
     module_summary_label_->setFrameShape(QFrame::StyledPanel);
-
-    layout->addWidget(canvas_view_, 1);
-    layout->addWidget(module_summary_label_);
-    setCentralWidget(central);
+    output_dock_->setWidget(module_summary_label_);
+    addDockWidget(Qt::BottomDockWidgetArea, output_dock_);
+    view_menu_->addAction(output_dock_->toggleViewAction());
 }
 
 void MainWindow::setupHierarchyDock()
