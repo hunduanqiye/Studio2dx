@@ -1,0 +1,15 @@
+#pragma once
+
+#include <string>
+
+namespace cocos2d
+{
+class Node;
+}
+
+namespace cocoseditor
+{
+cocos2d::Node *loadFromJson(const std::string &path);
+}
+
+cocos2d::Node *loadFromJson(const std::string &path);
