@@ -1,0 +1,458 @@
+# JSON 数据结构草案
+
+## 目标
+
+本文档定义编辑器导入导出的 JSON 结构，作为编辑器数据模型、导出器和运行时解析的共同依据。
+
+当前版本只覆盖 `P0` 与 `MVP` 的基础控件，不包含二期功能、插件扩展和增强控件的完整规格。
+
+## 基础约定
+
+- `formatVersion` 固定为 `1`
+- 顶层只包含 `formatVersion`、`designResolution`、`rootNode`
+- 所有节点字段默认平铺在节点对象上，不额外嵌套 `props` 或 `data`
+- 资源路径统一使用相对项目资源根目录的相对路径
+- 节点坐标统一相对父节点
+- 未知控件类型导入后保留原始数据并标记异常
+- 已知控件遇到未知字段时先保留，不在导入阶段直接丢弃
+- 文档中的字段名统一使用英文代码风格
+
+## 顶层结构
+
+```json
+{
+  "formatVersion": 1,
+  "designResolution": {
+    "width": 1280,
+    "height": 720
+  },
+  "rootNode": {}
+}
+```
+
+### 顶层字段
+
+| 字段 | 类型 | 必填 | 默认值 | 说明 |
+| --- | --- | --- | --- | --- |
+| `formatVersion` | `number` | 是 | `1` | 数据格式版本号 |
+| `designResolution` | `object` | 是 | 无 | 设计分辨率 |
+| `rootNode` | `object` | 是 | 无 | 根节点定义 |
+
+### `designResolution`
+
+| 字段 | 类型 | 必填 | 默认值 | 说明 |
+| --- | --- | --- | --- | --- |
+| `width` | `number` | 是 | 无 | 设计宽度 |
+| `height` | `number` | 是 | 无 | 设计高度 |
+
+## 通用节点结构
+
+```json
+{
+  "type": "Node",
+  "name": "Root",
+  "id": "",
+  "tag": 0,
+  "transform": {
+    "x": 0,
+    "y": 0,
+    "scaleX": 1,
+    "scaleY": 1,
+    "rotation": 0
+  },
+  "size": {
+    "width": 0,
+    "height": 0
+  },
+  "anchor": {
+    "x": 0.5,
+    "y": 0.5
+  },
+  "visible": true,
+  "opacity": 255,
+  "zOrder": 0,
+  "children": [],
+  "customData": {}
+}
+```
+
+### 通用字段
+
+| 字段 | 类型 | 必填 | 默认值 | 说明 |
+| --- | --- | --- | --- | --- |
+| `type` | `string` | 是 | 无 | 节点类型 |
+| `name` | `string` | 是 | `""` | 节点名称 |
+| `id` | `string` | 否 | `""` | 业务标识 |
+| `tag` | `number` | 否 | `0` | 整数标签 |
+| `transform` | `object` | 是 | 见下表 | 位置、缩放、旋转 |
+| `size` | `object` | 是 | 见下表 | 节点尺寸 |
+| `anchor` | `object` | 是 | 见下表 | 锚点 |
+| `visible` | `boolean` | 是 | `true` | 可见性 |
+| `opacity` | `number` | 是 | `255` | 透明度，范围 `0-255` |
+| `zOrder` | `number` | 是 | `0` | 层级顺序 |
+| `children` | `array` | 是 | `[]` | 子节点列表 |
+| `customData` | `object` | 否 | `{}` | 透传扩展数据 |
+
+### `transform`
+
+| 字段 | 类型 | 必填 | 默认值 | 说明 |
+| --- | --- | --- | --- | --- |
+| `x` | `number` | 是 | `0` | 相对父节点 X 坐标 |
+| `y` | `number` | 是 | `0` | 相对父节点 Y 坐标 |
+| `scaleX` | `number` | 是 | `1` | X 方向缩放 |
+| `scaleY` | `number` | 是 | `1` | Y 方向缩放 |
+| `rotation` | `number` | 是 | `0` | 旋转角度 |
+
+### `size`
+
+| 字段 | 类型 | 必填 | 默认值 | 说明 |
+| --- | --- | --- | --- | --- |
+| `width` | `number` | 是 | `0` | 节点宽度 |
+| `height` | `number` | 是 | `0` | 节点高度 |
+
+### `anchor`
+
+| 字段 | 类型 | 必填 | 默认值 | 说明 |
+| --- | --- | --- | --- | --- |
+| `x` | `number` | 是 | `0.5` | 锚点 X |
+| `y` | `number` | 是 | `0.5` | 锚点 Y |
+
+### `color`
+
+```json
+{
+  "r": 255,
+  "g": 255,
+  "b": 255
+}
+```
+
+| 字段 | 类型 | 必填 | 默认值 | 说明 |
+| --- | --- | --- | --- | --- |
+| `r` | `number` | 是 | `255` | 红色通道 |
+| `g` | `number` | 是 | `255` | 绿色通道 |
+| `b` | `number` | 是 | `255` | 蓝色通道 |
+
+## 控件类型第一版
+
+### `Node`
+
+仅使用通用字段，不包含控件专有字段。
+
+### `Sprite`
+
+`Sprite` 在通用字段之外支持以下专有字段：
+
+| 字段 | 类型 | 必填 | 默认值 | 说明 |
+| --- | --- | --- | --- | --- |
+| `resource` | `string` | 是 | 无 | 图片资源路径 |
+| `color` | `object` | 否 | 白色 | 节点颜色 |
+| `flipX` | `boolean` | 否 | `false` | 是否水平翻转 |
+| `flipY` | `boolean` | 否 | `false` | 是否垂直翻转 |
+
+说明：
+
+- `resource` 为空时允许导入，但运行时按缺失资源处理
+- `Sprite` 不支持 `scale9Enabled`
+
+### `ImageView`
+
+`ImageView` 在通用字段之外支持以下专有字段：
+
+| 字段 | 类型 | 必填 | 默认值 | 说明 |
+| --- | --- | --- | --- | --- |
+| `resource` | `string` | 是 | 无 | 图片资源路径 |
+| `scale9Enabled` | `boolean` | 否 | `false` | 是否启用九宫格 |
+| `capInsets` | `object` | 否 | `0` 边距 | 九宫格边距 |
+| `color` | `object` | 否 | 白色 | 节点颜色 |
+
+### `capInsets`
+
+| 字段 | 类型 | 必填 | 默认值 | 说明 |
+| --- | --- | --- | --- | --- |
+| `left` | `number` | 是 | `0` | 左边距 |
+| `top` | `number` | 是 | `0` | 上边距 |
+| `right` | `number` | 是 | `0` | 右边距 |
+| `bottom` | `number` | 是 | `0` | 下边距 |
+
+说明：
+
+- `scale9Enabled` 为 `false` 时可以省略 `capInsets`
+- `scale9Enabled` 为 `true` 时应导出完整 `capInsets`
+
+### `Button`
+
+`Button` 在通用字段之外支持以下专有字段：
+
+| 字段 | 类型 | 必填 | 默认值 | 说明 |
+| --- | --- | --- | --- | --- |
+| `normalResource` | `string` | 是 | 无 | 普通状态资源 |
+| `pressedResource` | `string` | 否 | `normalResource` | 按下状态资源 |
+| `disabledResource` | `string` | 否 | `normalResource` | 禁用状态资源 |
+| `scale9Enabled` | `boolean` | 否 | `false` | 是否启用九宫格 |
+| `capInsets` | `object` | 否 | `0` 边距 | 九宫格边距 |
+| `titleText` | `string` | 否 | `""` | 按钮文本 |
+| `titleFontName` | `string` | 否 | `""` | 标题字体路径或名称 |
+| `titleFontSize` | `number` | 否 | `24` | 标题字号 |
+| `titleColor` | `object` | 否 | 白色 | 标题颜色 |
+
+说明：
+
+- `normalResource` 是 `Button` 的唯一强制资源字段
+- `pressedResource` 和 `disabledResource` 缺失时按回退规则处理
+- `Button` 的文本样式只定义最小集，不在首版中支持描边、阴影
+
+### `Label`
+
+`Label` 在通用字段之外支持以下专有字段：
+
+| 字段 | 类型 | 必填 | 默认值 | 说明 |
+| --- | --- | --- | --- | --- |
+| `text` | `string` | 是 | `""` | 文本内容 |
+| `fontName` | `string` | 否 | `""` | 字体路径或名称 |
+| `fontSize` | `number` | 否 | `24` | 字号 |
+| `horizontalAlign` | `string` | 否 | `"center"` | 水平对齐 |
+| `verticalAlign` | `string` | 否 | `"center"` | 垂直对齐 |
+| `color` | `object` | 否 | 白色 | 文本颜色 |
+
+`horizontalAlign` 允许值：
+
+- `"left"`
+- `"center"`
+- `"right"`
+
+`verticalAlign` 允许值：
+
+- `"top"`
+- `"center"`
+- `"bottom"`
+
+说明：
+
+- 首版不定义自动换行和溢出模式字段
+- 文本为空字符串是合法值
+
+### `Layout`
+
+`Layout` 在通用字段之外支持以下专有字段：
+
+| 字段 | 类型 | 必填 | 默认值 | 说明 |
+| --- | --- | --- | --- | --- |
+| `clippingEnabled` | `boolean` | 否 | `false` | 是否裁剪子节点 |
+| `backgroundResource` | `string` | 否 | `""` | 背景图资源路径 |
+| `backgroundScale9Enabled` | `boolean` | 否 | `false` | 背景图是否启用九宫格 |
+| `backgroundCapInsets` | `object` | 否 | `0` 边距 | 背景图九宫格边距 |
+| `layoutType` | `string` | 否 | `"absolute"` | 容器布局模式 |
+| `padding` | `object` | 否 | `0` 内边距 | 容器内边距 |
+
+### `padding`
+
+| 字段 | 类型 | 必填 | 默认值 | 说明 |
+| --- | --- | --- | --- | --- |
+| `left` | `number` | 是 | `0` | 左内边距 |
+| `top` | `number` | 是 | `0` | 上内边距 |
+| `right` | `number` | 是 | `0` | 右内边距 |
+| `bottom` | `number` | 是 | `0` | 下内边距 |
+
+`layoutType` 允许值：
+
+- `"absolute"`
+- `"horizontal"`
+- `"vertical"`
+
+说明：
+
+- 首版只定义容器级 `layoutType`，不定义子节点布局参数
+- `backgroundResource` 为空时表示无背景图
+
+## 默认值与回退规则
+
+### 通用默认值
+
+- 缺失 `visible` 时补为 `true`
+- 缺失 `opacity` 时补为 `255`
+- 缺失 `zOrder` 时补为 `0`
+- 缺失 `children` 时补为 `[]`
+- 缺失 `customData` 时补为 `{}`
+
+### 资源回退规则
+
+- `Sprite.resource` 为空时视为资源缺失
+- `ImageView.resource` 为空时视为资源缺失
+- `Button.pressedResource` 缺失时回退到 `normalResource`
+- `Button.disabledResource` 缺失时回退到 `normalResource`
+- `Layout.backgroundResource` 为空时不创建背景图
+
+### 导入容错规则
+
+- 缺失非关键字段时补默认值
+- 字段类型错误时记录异常，并尽量按默认值继续导入
+- 遇到未知控件类型时保留原始对象并标记异常
+- 遇到未知字段时保留原始字段
+
+## 最小页面示例
+
+```json
+{
+  "formatVersion": 1,
+  "designResolution": {
+    "width": 1280,
+    "height": 720
+  },
+  "rootNode": {
+    "type": "Layout",
+    "name": "RootLayout",
+    "id": "root",
+    "tag": 0,
+    "transform": {
+      "x": 640,
+      "y": 360,
+      "scaleX": 1,
+      "scaleY": 1,
+      "rotation": 0
+    },
+    "size": {
+      "width": 1280,
+      "height": 720
+    },
+    "anchor": {
+      "x": 0.5,
+      "y": 0.5
+    },
+    "visible": true,
+    "opacity": 255,
+    "zOrder": 0,
+    "clippingEnabled": false,
+    "layoutType": "absolute",
+    "padding": {
+      "left": 0,
+      "top": 0,
+      "right": 0,
+      "bottom": 0
+    },
+    "children": [
+      {
+        "type": "ImageView",
+        "name": "Bg",
+        "transform": {
+          "x": 640,
+          "y": 360,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotation": 0
+        },
+        "size": {
+          "width": 1280,
+          "height": 720
+        },
+        "anchor": {
+          "x": 0.5,
+          "y": 0.5
+        },
+        "visible": true,
+        "opacity": 255,
+        "zOrder": 0,
+        "resource": "ui/bg/home.png",
+        "scale9Enabled": false,
+        "children": []
+      },
+      {
+        "type": "Label",
+        "name": "Title",
+        "transform": {
+          "x": 640,
+          "y": 620,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotation": 0
+        },
+        "size": {
+          "width": 300,
+          "height": 60
+        },
+        "anchor": {
+          "x": 0.5,
+          "y": 0.5
+        },
+        "visible": true,
+        "opacity": 255,
+        "zOrder": 1,
+        "text": "Hello",
+        "fontName": "fonts/Marker Felt.ttf",
+        "fontSize": 32,
+        "horizontalAlign": "center",
+        "verticalAlign": "center",
+        "color": {
+          "r": 255,
+          "g": 255,
+          "b": 255
+        },
+        "children": []
+      },
+      {
+        "type": "Button",
+        "name": "StartButton",
+        "transform": {
+          "x": 640,
+          "y": 180,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotation": 0
+        },
+        "size": {
+          "width": 240,
+          "height": 72
+        },
+        "anchor": {
+          "x": 0.5,
+          "y": 0.5
+        },
+        "visible": true,
+        "opacity": 255,
+        "zOrder": 2,
+        "normalResource": "ui/button/start_normal.png",
+        "pressedResource": "ui/button/start_pressed.png",
+        "titleText": "Start",
+        "titleFontSize": 28,
+        "children": []
+      }
+    ],
+    "customData": {}
+  }
+}
+```
+
+## 导入导出规则
+
+### 导出
+
+- 始终导出 `formatVersion`
+- 始终导出完整节点树
+- 始终导出通用字段
+- 控件专有字段按控件类型导出
+- 值等于默认值的字段首版仍建议导出，保证结构稳定
+
+### 导入
+
+- 允许旧数据缺失非关键字段
+- 导入阶段优先补默认值，再进行字段校验
+- 已知控件的已知字段按本文件解释
+- 其余字段放入原对象中保留，供后续再次导出
+
+## 本版不包含
+
+- `ScrollView`
+- `ListView`
+- `PageView`
+- `RichText`
+- `ParticleSystem`
+- 动画轨道
+- 组件化描述
+- 自定义控件注册
+
+## 待补问题
+
+- `Label` 最终运行时映射到 `ui::Text` 还是 `cocos2d::Label`
+- `Button` 和 `Label` 是否需要扩展描边、阴影等文本样式
+- `Layout` 子节点布局参数是否进入首版
+- 是否需要把颜色 alpha 独立到 `color.a`

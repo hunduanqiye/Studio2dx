@@ -1,0 +1,241 @@
+# 项目格式草案
+
+## 目标
+
+本文档定义 Qt 版 cocos2d-x 编辑器首版的项目目录结构、项目配置文件、UI 文件组织方式以及资源和导出路径规则。
+
+本文档用于统一以下问题：
+
+- 一个“项目”在磁盘上如何组织
+- 项目配置保存在哪里
+- UI 文件放在哪里
+- 资源根目录和导出目录如何配置
+- 文档中的相对路径以什么为基准
+
+本文档与 [json-schema.md](./json-schema.md)、[runtime-contract.md](./runtime-contract.md) 和 [architecture.md](./architecture.md) 配套使用。
+
+## 核心约定
+
+- 一个项目对应一个项目根目录
+- 一个项目对应一个资源根目录
+- 一个项目包含多个 UI 文件
+- 打开项目后，用户才能新建、打开和保存 UI 文件
+- UI 文件内容使用编辑器定义的 JSON 结构
+- 所有资源引用路径都相对资源根目录保存
+
+## 推荐目录结构
+
+首版推荐使用以下目录结构：
+
+```text
+MyGameUIProject/
+  .cocoseditor/
+    project.json
+  ui/
+    home.ui.json
+    common/
+      dialog_confirm.ui.json
+  export/
+  res/
+```
+
+各目录职责：
+
+- `.cocoseditor/`
+  - 编辑器私有配置目录
+- `.cocoseditor/project.json`
+  - 当前项目的项目配置文件
+- `ui/`
+  - 当前项目的 UI 文档目录
+- `export/`
+  - 默认导出目录
+- `res/`
+  - 默认资源根目录
+
+说明：
+
+- `export/` 和 `res/` 是默认推荐目录，不是强制固定目录名
+- 资源根目录和导出目录都允许在项目配置中重新指定
+
+## 项目配置文件
+
+项目配置文件固定路径：
+
+```text
+.cocoseditor/project.json
+```
+
+首版建议结构如下：
+
+```json
+{
+  "projectVersion": 1,
+  "projectName": "MyGameUIProject",
+  "resourceRoot": "res",
+  "uiRoot": "ui",
+  "exportRoot": "export"
+}
+```
+
+### 字段说明
+
+| 字段 | 类型 | 必填 | 默认值 | 说明 |
+| --- | --- | --- | --- | --- |
+| `projectVersion` | `number` | 是 | `1` | 项目格式版本号 |
+| `projectName` | `string` | 是 | 目录名 | 项目显示名称 |
+| `resourceRoot` | `string` | 是 | `res` | 相对项目根目录的资源根目录 |
+| `uiRoot` | `string` | 是 | `ui` | 相对项目根目录的 UI 文件根目录 |
+| `exportRoot` | `string` | 是 | `export` | 相对项目根目录的导出根目录 |
+
+### 路径规则
+
+- `resourceRoot`、`uiRoot`、`exportRoot` 首版统一保存为相对项目根目录的相对路径
+- 首版不在项目配置中保存绝对路径
+- 打开项目时，编辑器需要先解析项目根目录，再拼出这三个目录的绝对路径
+
+## UI 文件规则
+
+### 文件扩展名
+
+首版推荐 UI 文件扩展名为：
+
+```text
+*.ui.json
+```
+
+说明：
+
+- 文件内容仍然是标准 JSON
+- 使用 `*.ui.json` 是为了和其他普通 JSON 资源区分
+
+### 存放位置
+
+- 所有 UI 文件都应存放在 `uiRoot` 目录下
+- 允许在 `uiRoot` 下使用多级子目录
+- 不允许把 UI 文件保存到项目根目录之外
+
+### 导入规则
+
+- 导入 JSON 文件表示导入当前编辑器格式的 UI 文件
+- 若导入文件已符合当前 schema，可直接复制或保存到 `uiRoot` 下
+- 若导入文件不在 `uiRoot` 下，保存后必须进入项目 UI 目录管理
+
+### 打开规则
+
+- 只有在成功打开项目后，才能打开具体 UI 文件
+- 最近打开的 UI 文件记录应与所属项目绑定
+
+## 资源根目录规则
+
+### 资源目录
+
+- `resourceRoot` 是当前项目内所有资源路径的基准目录
+- 资源浏览器只浏览 `resourceRoot` 及其子目录
+- 资源拖拽、资源替换和资源预览都基于 `resourceRoot`
+
+### 资源路径存储
+
+- 节点中的 `resource`、`normalResource`、`backgroundResource` 等字段，统一保存为相对 `resourceRoot` 的相对路径
+- 路径分隔符在导出和保存时统一使用 `/`
+- 不在 UI JSON 中保存资源绝对路径
+
+示例：
+
+- 正确：`ui/button/start_normal.png`
+- 错误：`E:\Projects\Game\res\ui\button\start_normal.png`
+
+### 资源缺失
+
+- 若项目配置中的 `resourceRoot` 不存在，项目仍可打开，但应标记资源浏览和预览异常
+- 若 UI 中引用的资源不存在，应由资源检查和运行时容错处理，不修改原路径
+
+## 导出目录规则
+
+### 导出目录
+
+- `exportRoot` 是当前项目的默认导出根目录
+- 导出 JSON 时，默认输出到 `exportRoot`
+- 导出目录允许为空目录，由编辑器首次导出时创建
+
+### 导出内容
+
+首版导出只要求输出：
+
+- UI JSON 文件
+- 必要的导出日志或错误信息
+
+首版不强制复制资源文件到导出目录，除非后续另有导出规则文档补充。
+
+## 项目生命周期
+
+### 新建项目
+
+新建项目时默认创建：
+
+- `.cocoseditor/`
+- `.cocoseditor/project.json`
+- `ui/`
+- `export/`
+- `res/`
+
+默认值建议：
+
+- `projectVersion = 1`
+- `projectName = 项目目录名`
+- `resourceRoot = "res"`
+- `uiRoot = "ui"`
+- `exportRoot = "export"`
+
+### 打开项目
+
+打开项目时应执行以下校验：
+
+1. 项目根目录存在
+2. `.cocoseditor/project.json` 存在
+3. `project.json` 结构可解析
+4. `projectVersion` 受支持
+5. `uiRoot` 可解析
+6. `resourceRoot` 和 `exportRoot` 可解析
+
+说明：
+
+- `uiRoot` 缺失时应视为项目结构不完整
+- `resourceRoot` 缺失时可继续打开项目，但资源功能进入异常状态
+- `exportRoot` 缺失时可在首次导出时自动创建
+
+### 保存项目设置
+
+- 修改资源根目录、UI 根目录或导出目录时，应写回 `.cocoseditor/project.json`
+- 路径写回前应标准化为相对项目根目录的相对路径
+
+## 与其他文档的关系
+
+- `requirements.md`
+  - 定义“一个项目对应一个资源根目录、一个项目包含多个 UI 文件”的产品边界
+- `json-schema.md`
+  - 定义 UI 文件内部 JSON 的字段结构
+- `runtime-contract.md`
+  - 约束运行时如何基于资源根目录解析资源路径
+- `interaction-spec.md`
+  - 约束打开项目、资源拖拽和保存 UI 时的交互行为
+
+## 首版限制
+
+- 首版不支持一个项目绑定多个资源根目录
+- 首版不支持把 UI 文件保存到项目外部
+- 首版不支持在项目配置中保存绝对路径
+- 首版不定义资源打包、资源发布和导出资源复制策略
+
+## 验收标准
+
+- 新建项目后，磁盘目录结构符合本文档定义
+- 打开项目后，编辑器能正确解析 `project.json`
+- 新建和保存 UI 文件时，文件被保存到 `uiRoot` 下
+- UI JSON 中的资源引用路径始终相对 `resourceRoot`
+- 修改资源根目录或导出目录后，配置文件能正确持久化
+
+## 待补问题
+
+- 是否需要在项目配置中加入最近打开文档列表
+- 是否需要支持项目模板元数据
+- 后续导出是否需要复制依赖资源到 `exportRoot`

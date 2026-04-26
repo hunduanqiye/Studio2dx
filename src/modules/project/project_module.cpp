@@ -1,0 +1,181 @@
+#include "modules/project/project_module.h"
+
+#include <QDir>
+#include <QFileInfo>
+#include <QStringList>
+
+#include "modules/project/project_config.h"
+#include "modules/project/project_config_store.h"
+
+namespace
+{
+constexpr int kSupportedProjectVersion = 1;
+
+ProjectOperationResult makeFailureResult(const QString &message)
+{
+    ProjectOperationResult result;
+    result.success = false;
+    result.message = message;
+    return result;
+}
+
+ProjectOperationResult makeSuccessResult(const QString &message, bool warningOnly = false)
+{
+    ProjectOperationResult result;
+    result.success = true;
+    result.message = message;
+    result.warningOnly = warningOnly;
+    return result;
+}
+}
+
+ProjectModule::ProjectModule() = default;
+
+ProjectOperationResult ProjectModule::createProject(const QString &projectRootPath)
+{
+    const QFileInfo rootInfo(projectRootPath);
+    if (!rootInfo.exists() || !rootInfo.isDir()) {
+        return makeFailureResult(QString("Project root does not exist: %1").arg(projectRootPath));
+    }
+
+    const QString absoluteRootPath = rootInfo.absoluteFilePath();
+    const QString configPath = ProjectConfigStore::configFilePath(absoluteRootPath);
+    if (QFileInfo::exists(configPath)) {
+        return makeFailureResult("This directory is already a CocosEditor project. Use Open Project instead.");
+    }
+
+    const QStringList requiredDirectories = {
+        ProjectConfigStore::configDirectoryPath(absoluteRootPath),
+        QDir(absoluteRootPath).filePath("ui"),
+        QDir(absoluteRootPath).filePath("res"),
+        QDir(absoluteRootPath).filePath("export")
+    };
+
+    for (const QString &directoryPath : requiredDirectories) {
+        if (!QDir().mkpath(directoryPath)) {
+            return makeFailureResult(QString("Failed to create project directory: %1").arg(directoryPath));
+        }
+    }
+
+    ProjectConfig config;
+    config.projectVersion = kSupportedProjectVersion;
+    config.projectName = rootInfo.fileName();
+    config.resourceRoot = "res";
+    config.uiRoot = "ui";
+    config.exportRoot = "export";
+
+    const ProjectOperationResult saveResult = ProjectConfigStore::save(absoluteRootPath, config);
+    if (!saveResult.success) {
+        return saveResult;
+    }
+
+    return openProject(absoluteRootPath);
+}
+
+ProjectOperationResult ProjectModule::openProject(const QString &projectRootPath)
+{
+    const QFileInfo rootInfo(projectRootPath);
+    if (!rootInfo.exists() || !rootInfo.isDir()) {
+        return makeFailureResult(QString("Project root does not exist: %1").arg(projectRootPath));
+    }
+
+    const QString absoluteRootPath = rootInfo.absoluteFilePath();
+    ProjectConfig config;
+    const ProjectOperationResult loadResult = ProjectConfigStore::load(absoluteRootPath, &config);
+    if (!loadResult.success) {
+        return loadResult;
+    }
+
+    const ProjectState nextState = buildState(absoluteRootPath, config);
+    if (!QDir(nextState.uiRootPath).exists()) {
+        return makeFailureResult(QString("Project uiRoot is missing: %1").arg(nextState.uiRootPath));
+    }
+
+    state_ = nextState;
+
+    QStringList warnings;
+    if (!state_.resourceRootAvailable) {
+        warnings << QString("resourceRoot is missing: %1").arg(state_.resourceRootPath);
+    }
+    if (!state_.exportRootAvailable) {
+        warnings << QString("exportRoot is missing: %1").arg(state_.exportRootPath);
+    }
+
+    if (!warnings.isEmpty()) {
+        return makeSuccessResult(
+            QString("Project opened with warnings. %1").arg(warnings.join(" | ")),
+            true);
+    }
+
+    return makeSuccessResult(QString("Project opened: %1").arg(state_.projectName));
+}
+
+const ProjectState &ProjectModule::state() const
+{
+    return state_;
+}
+
+bool ProjectModule::hasOpenProject() const
+{
+    return state_.isOpen;
+}
+
+QString ProjectModule::projectName() const
+{
+    return state_.projectName;
+}
+
+QString ProjectModule::projectRootPath() const
+{
+    return state_.projectRootPath;
+}
+
+QString ProjectModule::projectConfigPath() const
+{
+    return state_.projectConfigPath;
+}
+
+QString ProjectModule::resourceRootPath() const
+{
+    return state_.resourceRootPath;
+}
+
+QString ProjectModule::uiRootPath() const
+{
+    return state_.uiRootPath;
+}
+
+QString ProjectModule::exportRootPath() const
+{
+    return state_.exportRootPath;
+}
+
+bool ProjectModule::resourceRootAvailable() const
+{
+    return state_.resourceRootAvailable;
+}
+
+bool ProjectModule::exportRootAvailable() const
+{
+    return state_.exportRootAvailable;
+}
+
+void ProjectModule::clear()
+{
+    state_ = ProjectState{};
+}
+
+ProjectState ProjectModule::buildState(const QString &projectRootPath, const ProjectConfig &config) const
+{
+    ProjectState state;
+    state.isOpen = true;
+    state.projectName = config.projectName;
+    state.projectRootPath = projectRootPath;
+    state.projectConfigPath = ProjectConfigStore::configFilePath(projectRootPath);
+    state.resourceRootPath = QDir(projectRootPath).filePath(config.resourceRoot);
+    state.uiRootPath = QDir(projectRootPath).filePath(config.uiRoot);
+    state.exportRootPath = QDir(projectRootPath).filePath(config.exportRoot);
+    state.resourceRootAvailable = QDir(state.resourceRootPath).exists();
+    state.exportRootAvailable = QDir(state.exportRootPath).exists();
+    return state;
+}

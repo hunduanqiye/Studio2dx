@@ -1,0 +1,345 @@
+# 运行时接入契约草案
+
+## 目标
+
+本文档定义编辑器导出的 JSON 如何在 cocos2d-x 运行时中被加载、还原和报错，用于约束 `loadFromJson(path)` 的第一版实现行为。
+
+当前目标是完成静态 UI 页面闭环，不覆盖动画系统、自定义控件注册、动态数据注入和增强控件的完整支持。
+
+本文档与 [json-schema.md](./json-schema.md) 配套使用；若两者冲突，以本文件对“运行时行为”的定义为准，但字段名和控件集合必须保持一致。
+
+## 入口接口
+
+```cpp
+cocos2d::Node* loadFromJson(const std::string& path);
+```
+
+### 接口职责
+
+- 读取指定路径的 JSON 文件
+- 解析顶层结构并校验 `formatVersion`
+- 递归创建节点树
+- 应用通用属性与控件专有属性
+- 返回根节点对象
+
+### 当前约定
+
+- 成功时返回根节点指针
+- 失败时返回 `nullptr`
+- 错误通过日志输出
+- `path` 指向 UI JSON 文件
+- 调用方必须在调用前配置好 `cocos2d::FileUtils` 搜索路径，使其包含项目资源根目录
+
+`requirements.md` 中的 `loadFromJson(path)` 在本文件中视为正式运行时入口，不再额外扩展参数。
+
+## 输入前提
+
+运行时最小实现建立在以下前提上：
+
+- JSON 结构符合 [json-schema.md](./json-schema.md)
+- 资源路径相对项目资源根目录
+- `cocos2d::FileUtils` 已包含项目资源根目录搜索路径
+- `formatVersion` 当前固定支持 `1`
+
+## 加载流程
+
+1. 读取 JSON 文件内容
+2. 解析 JSON
+3. 校验顶层字段 `formatVersion`、`designResolution`、`rootNode`
+4. 校验 `formatVersion == 1`
+5. 读取 `designResolution`
+6. 递归解析 `rootNode`
+7. 按 `type` 创建具体节点实例
+8. 应用通用属性
+9. 应用控件专有属性
+10. 递归挂接 `children`
+11. 返回根节点
+
+### `designResolution` 处理规则
+
+- 首版运行时只读取和校验 `designResolution`
+- 是否切换 `Director` 的设计分辨率由上层宿主决定
+- `loadFromJson(path)` 不直接修改全局分辨率状态
+
+## 类型映射第一版
+
+| JSON `type` | 运行时类型 | 说明 |
+| --- | --- | --- |
+| `Node` | `cocos2d::Node` | 基础节点 |
+| `Sprite` | `cocos2d::Sprite` | 普通图片节点 |
+| `ImageView` | `cocos2d::ui::ImageView` | UI 图片控件 |
+| `Button` | `cocos2d::ui::Button` | UI 按钮控件 |
+| `Label` | `cocos2d::ui::Text` | UI 文本控件 |
+| `Layout` | `cocos2d::ui::Layout` | UI 容器节点 |
+
+`Label` 在首版固定映射到 `cocos2d::ui::Text`，不使用 `cocos2d::Label`。这样可以与 `Button`、`ImageView`、`Layout` 保持同一套 UI 控件体系，也更符合当前编辑器定位。
+
+## 通用属性应用规则
+
+建议按以下顺序统一应用，减少状态覆盖问题：
+
+1. `name`
+2. `tag`
+3. `visible`
+4. `opacity`
+5. `zOrder`
+6. `anchor`
+7. `size`
+8. `transform`
+
+### 通用字段映射
+
+| JSON 字段 | 运行时处理 |
+| --- | --- |
+| `name` | 映射到 `setName` |
+| `id` | 首版作为可选元数据，不要求映射到原生节点属性 |
+| `tag` | 映射到 `setTag` |
+| `visible` | 映射到 `setVisible` |
+| `opacity` | 映射到 `setOpacity` |
+| `zOrder` | 作为添加子节点时的本地层级值 |
+| `anchor` | 映射到锚点设置 |
+| `size` | 对支持尺寸的节点调用对应接口 |
+| `transform.x/y` | 映射到位置 |
+| `transform.scaleX/scaleY` | 映射到缩放 |
+| `transform.rotation` | 映射到旋转 |
+| `children` | 递归创建后挂接 |
+| `customData` | 运行时最小实现不消费，但不得影响加载 |
+
+### `size` 规则
+
+- `ui::Widget` 派生控件应应用 `setContentSize`
+- `cocos2d::Node` 和 `cocos2d::Sprite` 不要求强制设置逻辑尺寸
+- 若节点类型不支持显式尺寸，则忽略该字段但不报错
+
+### `anchor` 规则
+
+- 支持锚点的节点按 JSON 设置
+- 不支持锚点设置的节点可忽略，不作为失败条件
+
+## 控件专有属性第一版
+
+### `Sprite`
+
+需要处理以下字段：
+
+- `resource`
+- `color`
+- `flipX`
+- `flipY`
+
+运行时规则：
+
+- 使用 `resource` 创建 `cocos2d::Sprite`
+- 资源缺失时创建空 `Sprite` 节点并记录错误
+- `color` 映射到节点颜色
+- `flipX`、`flipY` 分别映射到翻转状态
+
+### `ImageView`
+
+需要处理以下字段：
+
+- `resource`
+- `scale9Enabled`
+- `capInsets`
+- `color`
+
+运行时规则：
+
+- 使用 `resource` 加载图片
+- `scale9Enabled == true` 时启用九宫格
+- `capInsets` 只在启用九宫格时应用
+- `color` 映射到节点颜色
+- 资源缺失时保留 `ImageView` 实例并记录错误
+
+### `Button`
+
+需要处理以下字段：
+
+- `normalResource`
+- `pressedResource`
+- `disabledResource`
+- `scale9Enabled`
+- `capInsets`
+- `titleText`
+- `titleFontName`
+- `titleFontSize`
+- `titleColor`
+
+运行时规则：
+
+- `normalResource` 为按钮主资源
+- `pressedResource` 缺失时回退到 `normalResource`
+- `disabledResource` 缺失时回退到 `normalResource`
+- `scale9Enabled == true` 时启用九宫格并应用 `capInsets`
+- 若存在 `titleText`，则同步设置按钮标题
+- `titleFontName`、`titleFontSize`、`titleColor` 仅在标题存在时应用
+- 主资源缺失时仍创建 `Button` 实例并记录错误
+
+### `Label`
+
+需要处理以下字段：
+
+- `text`
+- `fontName`
+- `fontSize`
+- `horizontalAlign`
+- `verticalAlign`
+- `color`
+
+运行时规则：
+
+- 使用 `cocos2d::ui::Text` 创建节点
+- `text` 允许为空字符串
+- `fontName` 为空时使用运行时默认字体
+- `fontSize` 直接映射到字体大小
+- `horizontalAlign` 和 `verticalAlign` 映射到文本对齐方式
+- `color` 映射到文本颜色
+- 字体加载失败时回退到默认字体并记录错误
+
+### `Layout`
+
+需要处理以下字段：
+
+- `clippingEnabled`
+- `backgroundResource`
+- `backgroundScale9Enabled`
+- `backgroundCapInsets`
+- `layoutType`
+- `padding`
+
+运行时规则：
+
+- `clippingEnabled` 映射到裁剪开关
+- `backgroundResource` 非空时设置背景图
+- `backgroundScale9Enabled == true` 时启用背景九宫格
+- `backgroundCapInsets` 只在背景九宫格启用时应用
+- `layoutType` 映射到 `cocos2d::ui::Layout::Type`
+- `padding` 在首版中作为编辑器布局语义保留，不要求映射到运行时容器属性
+
+`padding` 当前没有直接对应的通用 cocos2d-x 容器级属性，因此首版运行时可忽略，但不得因此报错。
+
+## 资源加载规则
+
+- 所有资源路径均通过 `cocos2d::FileUtils` 搜索路径解析
+- JSON 内的资源字段必须是相对项目资源根目录的相对路径
+- 资源不存在时不应导致整个页面加载中断
+- 资源错误必须输出日志，日志中包含节点名和资源路径
+
+### 资源字段集合
+
+- `Sprite.resource`
+- `ImageView.resource`
+- `Button.normalResource`
+- `Button.pressedResource`
+- `Button.disabledResource`
+- `Layout.backgroundResource`
+- `Label.fontName`
+- `Button.titleFontName`
+
+对于字体字段，若路径不存在，按字体加载失败处理，而不是作为页面整体失败。
+
+## 错误处理第一版
+
+### 文件层错误
+
+- 文件不存在
+- 文件读取失败
+- JSON 解析失败
+- 顶层字段缺失
+- `formatVersion` 不支持
+- `rootNode` 结构非法
+
+### 节点层错误
+
+- `type` 未知
+- 字段类型不合法
+- 资源缺失
+- 子节点结构错误
+- 枚举值非法，例如未知 `layoutType` 或对齐值
+
+### 默认策略
+
+- 顶层结构错误：直接返回 `nullptr`
+- `formatVersion` 不支持：直接返回 `nullptr`
+- 未知控件类型：创建占位 `cocos2d::Node`，保留其 `children` 继续解析
+- 非关键字段缺失：使用 [json-schema.md](./json-schema.md) 中定义的默认值继续加载
+- 字段类型错误：记录错误并尽量按默认值继续加载
+- 控件资源缺失：保留节点实例并输出错误
+- 不支持的可选字段映射：忽略并输出调试级日志或不输出日志，但不得中断加载
+
+## 最小日志要求
+
+日志至少应包含以下信息：
+
+- 错误类型
+- JSON 文件路径
+- 节点名称
+- 节点类型
+- 相关资源路径或字段名
+
+建议日志格式至少可读到：
+
+```text
+[UIJsonLoader][Error] file=ui/home.json node=StartButton type=Button field=normalResource value=ui/button/start.png message=resource not found
+```
+
+## 与编辑器的契约边界
+
+- 编辑器负责导出结构完整、字段名一致的 JSON
+- 运行时负责容错加载与节点还原
+- 编辑器定义字段语义，运行时定义落地行为
+- 未知字段不要求运行时立即支持，但不应影响已知字段解析
+- 编辑器和运行时必须共享同一份类型命名
+- `ParticleSystem` 不在当前运行时契约范围内
+
+## 验收场景
+
+### 场景 1：最小页面加载成功
+
+- 能正确读取 `formatVersion`
+- 能创建根 `Layout` 和基础子节点
+- 能显示图片、文本和按钮标题
+
+### 场景 2：资源缺失但页面不崩
+
+- 图片资源缺失时仍能返回根节点
+- 按钮状态图缺失时仍能创建按钮实例
+- 日志中能定位具体节点和资源路径
+
+### 场景 3：未知控件容错
+
+- 遇到未知 `type` 时不整体失败
+- 占位节点仍可继续挂接合法子节点
+
+### 场景 4：非法 JSON
+
+- 解析失败时返回 `nullptr`
+- 日志中明确指出失败原因
+
+### 场景 5：缺失非关键字段
+
+- 缺失 `pressedResource` 时按钮仍可加载
+- 缺失 `visible`、`opacity`、`children` 时能按默认值运行
+
+### 场景 6：运行时不消费的字段
+
+- `id` 缺失或存在都不影响页面显示
+- `Layout.padding` 存在时不导致加载失败
+
+## 本版不包含
+
+- `ScrollView`
+- `ListView`
+- `PageView`
+- `RichText`
+- `ParticleSystem`
+- 动画轨道和时间轴
+- 自定义控件注册
+- 动态数据注入
+- 面向脚本层的错误对象返回
+
+## 待补问题
+
+- `id` 是否需要在后续暴露查询接口
+- `Layout.padding` 未来是否要随着子节点布局参数一起生效
+- 是否需要增加结构化错误收集结果，而不仅是日志
