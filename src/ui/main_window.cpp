@@ -1,7 +1,11 @@
 #include "ui/main_window.h"
 
 #include <QAction>
+#include <QDir>
+#include <QDockWidget>
 #include <QFileDialog>
+#include <QFileInfo>
+#include <QFormLayout>
 #include <QFrame>
 #include <QFont>
 #include <QLabel>
@@ -10,10 +14,14 @@
 #include <QMenuBar>
 #include <QStatusBar>
 #include <QStringList>
+#include <QTreeWidget>
+#include <QTreeWidgetItem>
 #include <QVBoxLayout>
 #include <QWidget>
 
 #include "app/application_context.h"
+#include "modules/document/node_model.h"
+#include "modules/document/document_operation_result.h"
 #include "modules/project/project_operation_result.h"
 
 MainWindow::MainWindow(ApplicationContext &context, QWidget *parent)
@@ -23,6 +31,8 @@ MainWindow::MainWindow(ApplicationContext &context, QWidget *parent)
     setupMenus();
     setupStatusBar();
     setupCentralPlaceholder();
+    setupHierarchyDock();
+    setupInspectorDock();
     initializeFutureWorkspaceHooks();
     refreshUiState();
     updateModuleSummary();
@@ -39,6 +49,31 @@ void MainWindow::createProject()
     handleProjectResult(context_.projectModule().createProject(directory), tr("Create Project Failed"));
 }
 
+void MainWindow::createDocument()
+{
+    handleDocumentResult(context_.documentModule().newDocument(), tr("New UI Failed"));
+}
+
+void MainWindow::openDocument()
+{
+    const QString startDirectory = context_.projectModule().uiRootPath();
+    const QString filePath = QFileDialog::getOpenFileName(
+        this,
+        tr("Open UI"),
+        startDirectory,
+        tr("UI Files (*.ui.json);;JSON Files (*.json)"));
+    if (filePath.isEmpty()) {
+        return;
+    }
+
+    if (!isPathInsideDirectory(filePath, startDirectory)) {
+        QMessageBox::warning(this, tr("Open UI Failed"), tr("UI files must be opened from the current project's uiRoot."));
+        return;
+    }
+
+    handleDocumentResult(context_.documentModule().openDocument(filePath), tr("Open UI Failed"));
+}
+
 void MainWindow::openProject()
 {
     const QString directory = QFileDialog::getExistingDirectory(
@@ -48,6 +83,34 @@ void MainWindow::openProject()
     }
 
     handleProjectResult(context_.projectModule().openProject(directory), tr("Open Project Failed"));
+}
+
+void MainWindow::saveDocument()
+{
+    QString targetFilePath = context_.documentModule().currentFilePath();
+    if (targetFilePath.isEmpty()) {
+        const QString suggestedPath = QDir(context_.projectModule().uiRootPath()).filePath("untitled.ui.json");
+        targetFilePath = QFileDialog::getSaveFileName(
+            this,
+            tr("Save UI"),
+            suggestedPath,
+            tr("UI Files (*.ui.json);;JSON Files (*.json)"));
+        if (targetFilePath.isEmpty()) {
+            return;
+        }
+    }
+
+    if (!targetFilePath.endsWith(".ui.json", Qt::CaseInsensitive) &&
+        !targetFilePath.endsWith(".json", Qt::CaseInsensitive)) {
+        targetFilePath += ".ui.json";
+    }
+
+    if (!isPathInsideDirectory(targetFilePath, context_.projectModule().uiRootPath())) {
+        QMessageBox::warning(this, tr("Save UI Failed"), tr("UI files must be saved inside the current project's uiRoot."));
+        return;
+    }
+
+    handleDocumentResult(context_.documentModule().saveDocument(targetFilePath), tr("Save UI Failed"));
 }
 
 void MainWindow::setupWindow()
@@ -90,15 +153,9 @@ void MainWindow::setupMenus()
 
     connect(new_project_action_, &QAction::triggered, this, &MainWindow::createProject);
     connect(open_project_action_, &QAction::triggered, this, &MainWindow::openProject);
-    connect(new_ui_action_, &QAction::triggered, this, [this]() {
-        showPlaceholderMessage("New UI is reserved for DocumentModule implementation.");
-    });
-    connect(open_ui_action_, &QAction::triggered, this, [this]() {
-        showPlaceholderMessage("Open UI is reserved for DocumentModule implementation.");
-    });
-    connect(save_action_, &QAction::triggered, this, [this]() {
-        showPlaceholderMessage("Save is reserved for DocumentModule persistence.");
-    });
+    connect(new_ui_action_, &QAction::triggered, this, &MainWindow::createDocument);
+    connect(open_ui_action_, &QAction::triggered, this, &MainWindow::openDocument);
+    connect(save_action_, &QAction::triggered, this, &MainWindow::saveDocument);
 }
 
 void MainWindow::setupStatusBar()
@@ -145,6 +202,28 @@ void MainWindow::setupCentralPlaceholder()
     setCentralWidget(central);
 }
 
+void MainWindow::setupHierarchyDock()
+{
+    hierarchy_dock_ = new QDockWidget(tr("Hierarchy"), this);
+    hierarchy_tree_ = new QTreeWidget(hierarchy_dock_);
+    hierarchy_tree_->setHeaderLabels({tr("Node"), tr("Type")});
+    hierarchy_tree_->setSelectionMode(QAbstractItemView::SingleSelection);
+    connect(hierarchy_tree_, &QTreeWidget::itemSelectionChanged, this, &MainWindow::onHierarchySelectionChanged);
+    hierarchy_dock_->setWidget(hierarchy_tree_);
+    addDockWidget(Qt::LeftDockWidgetArea, hierarchy_dock_);
+}
+
+void MainWindow::setupInspectorDock()
+{
+    inspector_dock_ = new QDockWidget(tr("Inspector"), this);
+    inspector_content_ = new QWidget(inspector_dock_);
+    inspector_form_layout_ = new QFormLayout(inspector_content_);
+    inspector_form_layout_->setContentsMargins(12, 12, 12, 12);
+    inspector_form_layout_->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
+    inspector_dock_->setWidget(inspector_content_);
+    addDockWidget(Qt::RightDockWidgetArea, inspector_dock_);
+}
+
 void MainWindow::initializeFutureWorkspaceHooks()
 {
     setDockNestingEnabled(true);
@@ -153,11 +232,100 @@ void MainWindow::initializeFutureWorkspaceHooks()
 void MainWindow::refreshUiState()
 {
     const bool hasProject = context_.projectModule().hasOpenProject();
+    const bool hasDocument = context_.documentModule().hasOpenDocument();
+    const bool documentDirty = context_.documentModule().isDirty();
     new_ui_action_->setEnabled(hasProject);
     open_ui_action_->setEnabled(hasProject);
-    save_action_->setEnabled(false);
+    save_action_->setEnabled(hasProject && hasDocument && documentDirty);
+    hierarchy_dock_->setEnabled(hasDocument);
+    inspector_dock_->setEnabled(hasDocument);
+    populateHierarchyTree();
+    syncHierarchySelection();
+    updateInspectorPanel();
     updateWindowTitle();
     updateModuleSummary();
+}
+
+bool MainWindow::isPathInsideDirectory(const QString &filePath, const QString &directoryPath) const
+{
+    const QString absoluteFilePath = QFileInfo(filePath).absoluteFilePath();
+    const QDir directory(directoryPath);
+    const QString relativePath = directory.relativeFilePath(absoluteFilePath);
+    return !relativePath.startsWith("../") && relativePath != "..";
+}
+
+void MainWindow::populateHierarchyTree()
+{
+    hierarchy_tree_->blockSignals(true);
+    hierarchy_tree_->clear();
+
+    const NodeModel *rootNode = context_.documentModule().rootNodeModel();
+    if (rootNode != nullptr) {
+        auto *rootItem = new QTreeWidgetItem();
+        populateHierarchyTreeItem(rootItem, *rootNode);
+        hierarchy_tree_->addTopLevelItem(rootItem);
+        rootItem->setExpanded(true);
+    }
+
+    hierarchy_tree_->blockSignals(false);
+}
+
+void MainWindow::populateHierarchyTreeItem(QTreeWidgetItem *parentItem, const NodeModel &node)
+{
+    parentItem->setText(0, node.name);
+    parentItem->setText(1, node.type);
+    parentItem->setData(0, Qt::UserRole, node.nodeId);
+
+    for (const NodeModel &child : node.children) {
+        auto *childItem = new QTreeWidgetItem(parentItem);
+        populateHierarchyTreeItem(childItem, child);
+    }
+}
+
+void MainWindow::syncHierarchySelection()
+{
+    hierarchy_tree_->blockSignals(true);
+    hierarchy_tree_->clearSelection();
+
+    const QString primaryNodeId = context_.documentModule().selection().primaryNodeId;
+    if (!primaryNodeId.isEmpty()) {
+        QList<QTreeWidgetItem *> items =
+            hierarchy_tree_->findItems(QString(), Qt::MatchContains | Qt::MatchRecursive, 0);
+        for (QTreeWidgetItem *item : items) {
+            if (item->data(0, Qt::UserRole).toString() == primaryNodeId) {
+                item->setSelected(true);
+                hierarchy_tree_->setCurrentItem(item);
+                break;
+            }
+        }
+    }
+
+    hierarchy_tree_->blockSignals(false);
+}
+
+void MainWindow::updateInspectorPanel()
+{
+    while (inspector_form_layout_->rowCount() > 0) {
+        inspector_form_layout_->removeRow(0);
+    }
+
+    const NodeModel *selectedNode = context_.documentModule().selectedNode();
+    if (selectedNode == nullptr) {
+        inspector_form_layout_->addRow(tr("State"), new QLabel(tr("No node selected."), inspector_content_));
+        return;
+    }
+
+    inspector_form_layout_->addRow(tr("Name"), new QLabel(selectedNode->name, inspector_content_));
+    inspector_form_layout_->addRow(tr("Type"), new QLabel(selectedNode->type, inspector_content_));
+    inspector_form_layout_->addRow(tr("Node ID"), new QLabel(selectedNode->nodeId, inspector_content_));
+    inspector_form_layout_->addRow(tr("Business ID"), new QLabel(selectedNode->id, inspector_content_));
+    inspector_form_layout_->addRow(tr("Tag"), new QLabel(QString::number(selectedNode->tag), inspector_content_));
+    inspector_form_layout_->addRow(
+        tr("Visible"), new QLabel(selectedNode->visible ? tr("true") : tr("false"), inspector_content_));
+    inspector_form_layout_->addRow(
+        tr("Opacity"), new QLabel(QString::number(selectedNode->opacity), inspector_content_));
+    inspector_form_layout_->addRow(
+        tr("Children"), new QLabel(QString::number(selectedNode->children.size()), inspector_content_));
 }
 
 void MainWindow::updateModuleSummary()
@@ -179,7 +347,19 @@ void MainWindow::updateModuleSummary()
                           project.exportRootAvailable() ? "available" : "missing");
     }
     lines << QString("DocumentModule: %1")
-                 .arg(document.hasOpenDocument() ? document.currentFilePath() : "no document opened");
+                 .arg(document.hasOpenDocument()
+                          ? (document.currentFilePath().isEmpty() ? "unsaved document" : document.currentFilePath())
+                          : "no document opened");
+    if (document.hasOpenDocument()) {
+        lines << QString("formatVersion: %1").arg(document.formatVersion());
+        lines << QString("designResolution: %1 x %2")
+                     .arg(document.designWidth())
+                     .arg(document.designHeight());
+        if (document.selectedNode() != nullptr) {
+            lines << QString("selectedNode: %1 [%2]")
+                         .arg(document.selectedNode()->name, document.selectedNode()->type);
+        }
+    }
     lines << QString("Document dirty state: %1")
                  .arg(document.isDirty() ? "dirty" : "clean");
 
@@ -189,12 +369,51 @@ void MainWindow::updateModuleSummary()
 void MainWindow::updateWindowTitle()
 {
     const auto &project = context_.projectModule();
+    const auto &document = context_.documentModule();
+    QStringList segments;
+    segments << "CocosEditor";
+
     if (project.hasOpenProject()) {
-        setWindowTitle(QString("CocosEditor - %1").arg(project.projectName()));
+        segments << project.projectName();
+    }
+
+    if (document.hasOpenDocument()) {
+        QString documentTitle = document.displayName();
+        if (document.isDirty()) {
+            documentTitle += "*";
+        }
+        segments << documentTitle;
+    }
+
+    setWindowTitle(segments.join(" - "));
+}
+
+void MainWindow::onHierarchySelectionChanged()
+{
+    QTreeWidgetItem *currentItem = hierarchy_tree_->currentItem();
+    if (currentItem == nullptr) {
+        context_.documentModule().clearSelection();
+        refreshUiState();
         return;
     }
 
-    setWindowTitle("CocosEditor");
+    const QString nodeId = currentItem->data(0, Qt::UserRole).toString();
+    if (context_.documentModule().selectSingleNode(nodeId)) {
+        updateInspectorPanel();
+        updateModuleSummary();
+    }
+}
+
+void MainWindow::handleDocumentResult(const DocumentOperationResult &result, const QString &failureTitle)
+{
+    if (!result.success) {
+        QMessageBox::warning(this, failureTitle, result.message);
+        refreshUiState();
+        return;
+    }
+
+    statusBar()->showMessage(result.message, result.warningOnly ? 8000 : 5000);
+    refreshUiState();
 }
 
 void MainWindow::handleProjectResult(const ProjectOperationResult &result, const QString &failureTitle)
@@ -205,6 +424,7 @@ void MainWindow::handleProjectResult(const ProjectOperationResult &result, const
         return;
     }
 
+    context_.documentModule().clear();
     statusBar()->showMessage(result.message, result.warningOnly ? 8000 : 5000);
     if (result.warningOnly) {
         QMessageBox::warning(this, tr("Project Opened With Warnings"), result.message);

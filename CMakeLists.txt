@@ -27,6 +27,13 @@ qt_add_executable(CocosEditor
     src/modules/project/project_module.h
     src/modules/project/project_module.cpp
     src/modules/document/document_state.h
+    src/modules/document/document_operation_result.h
+    src/modules/document/node_model.h
+    src/modules/document/selection_state.h
+    src/modules/document/document_tree_builder.h
+    src/modules/document/document_tree_builder.cpp
+    src/modules/document/document_storage.h
+    src/modules/document/document_storage.cpp
     src/modules/document/document_module.h
     src/modules/document/document_module.cpp
     src/ui/main_window.h

@@ -4,8 +4,14 @@
 #include <QString>
 
 class QAction;
+class QDockWidget;
+class QFormLayout;
 class QLabel;
 class QMenu;
+class QTreeWidget;
+class QTreeWidgetItem;
+struct DocumentOperationResult;
+struct ProjectOperationResult;
 
 class ApplicationContext;
 
@@ -15,22 +21,39 @@ public:
     explicit MainWindow(ApplicationContext &context, QWidget *parent = nullptr);
 
 private:
+    void createDocument();
+    void openDocument();
+    void saveDocument();
     void createProject();
     void openProject();
     void setupWindow();
     void setupMenus();
     void setupStatusBar();
     void setupCentralPlaceholder();
+    void setupHierarchyDock();
+    void setupInspectorDock();
     void initializeFutureWorkspaceHooks();
     void refreshUiState();
+    bool isPathInsideDirectory(const QString &filePath, const QString &directoryPath) const;
+    void populateHierarchyTree();
+    void populateHierarchyTreeItem(QTreeWidgetItem *parentItem, const struct NodeModel &node);
+    void syncHierarchySelection();
+    void updateInspectorPanel();
     void updateModuleSummary();
     void updateWindowTitle();
-    void handleProjectResult(const class ProjectOperationResult &result, const QString &failureTitle);
+    void onHierarchySelectionChanged();
+    void handleDocumentResult(const DocumentOperationResult &result, const QString &failureTitle);
+    void handleProjectResult(const ProjectOperationResult &result, const QString &failureTitle);
     void showPlaceholderMessage(const QString &message);
 
     ApplicationContext &context_;
     QLabel *canvas_placeholder_label_ = nullptr;
     QLabel *module_summary_label_ = nullptr;
+    QDockWidget *hierarchy_dock_ = nullptr;
+    QDockWidget *inspector_dock_ = nullptr;
+    QTreeWidget *hierarchy_tree_ = nullptr;
+    QWidget *inspector_content_ = nullptr;
+    QFormLayout *inspector_form_layout_ = nullptr;
     QMenu *file_menu_ = nullptr;
     QMenu *edit_menu_ = nullptr;
     QMenu *view_menu_ = nullptr;
