@@ -282,7 +282,7 @@ void MainWindow::setupHierarchyDock()
         }
 
         handleDocumentResult(
-            context_.documentModule().renameNode(selectedNode->nodeId, newName),
+            context_.commandModule().renameNode(selectedNode->nodeId, newName),
             tr("Rename Node Failed"));
     });
 
@@ -437,7 +437,7 @@ void MainWindow::updateInspectorPanel()
     auto *nameEdit = new QLineEdit(selectedNode->name, inspector_content_);
     connect(nameEdit, &QLineEdit::editingFinished, this, [this, nameEdit, nodeId = selectedNode->nodeId]() {
         handleDocumentResult(
-            context_.documentModule().renameNode(nodeId, nameEdit->text()),
+            context_.commandModule().renameNode(nodeId, nameEdit->text()),
             tr("Rename Node Failed"));
     });
 

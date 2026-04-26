@@ -38,7 +38,8 @@ DocumentOperationResult CommandModule::moveNode(const QString &nodeId, double x,
         return makeSuccessResult("Node position unchanged.");
     }
 
-    MoveNodeCommand command;
+    EditorCommand command;
+    command.type = EditorCommand::Type::MoveNode;
     command.nodeId = nodeId;
     command.oldX = node->x;
     command.oldY = node->y;
@@ -74,18 +75,48 @@ DocumentOperationResult CommandModule::moveNodeY(const QString &nodeId, double y
     return moveNode(nodeId, node->x, y);
 }
 
+DocumentOperationResult CommandModule::renameNode(const QString &nodeId, const QString &newName)
+{
+    const NodeModel *node = findNodeById(nodeId);
+    if (node == nullptr) {
+        return makeFailureResult(QString("Node not found: %1").arg(nodeId));
+    }
+
+    if (node->name == newName.trimmed()) {
+        return makeSuccessResult("Node name unchanged.");
+    }
+
+    EditorCommand command;
+    command.type = EditorCommand::Type::RenameNode;
+    command.nodeId = nodeId;
+    command.oldName = node->name;
+    command.newName = newName.trimmed();
+
+    const DocumentOperationResult result = document_module_.renameNode(nodeId, newName);
+    if (result.success) {
+        undo_stack_.push_back(command);
+        redo_stack_.clear();
+    }
+
+    return result;
+}
+
 DocumentOperationResult CommandModule::undo()
 {
     if (undo_stack_.isEmpty()) {
         return makeFailureResult("There is no command to undo.");
     }
 
-    const MoveNodeCommand command = undo_stack_.takeLast();
-    const DocumentOperationResult result =
-        document_module_.setNodePosition(command.nodeId, command.oldX, command.oldY);
+    const EditorCommand command = undo_stack_.takeLast();
+    DocumentOperationResult result;
+    if (command.type == EditorCommand::Type::MoveNode) {
+        result = document_module_.setNodePosition(command.nodeId, command.oldX, command.oldY);
+    } else {
+        result = document_module_.renameNode(command.nodeId, command.oldName);
+    }
     if (result.success) {
         redo_stack_.push_back(command);
-        return makeSuccessResult("Undo move node.");
+        return makeSuccessResult("Undo.");
     }
 
     undo_stack_.push_back(command);
@@ -98,12 +129,16 @@ DocumentOperationResult CommandModule::redo()
         return makeFailureResult("There is no command to redo.");
     }
 
-    const MoveNodeCommand command = redo_stack_.takeLast();
-    const DocumentOperationResult result =
-        document_module_.setNodePosition(command.nodeId, command.newX, command.newY);
+    const EditorCommand command = redo_stack_.takeLast();
+    DocumentOperationResult result;
+    if (command.type == EditorCommand::Type::MoveNode) {
+        result = document_module_.setNodePosition(command.nodeId, command.newX, command.newY);
+    } else {
+        result = document_module_.renameNode(command.nodeId, command.newName);
+    }
     if (result.success) {
         undo_stack_.push_back(command);
-        return makeSuccessResult("Redo move node.");
+        return makeSuccessResult("Redo.");
     }
 
     redo_stack_.push_back(command);

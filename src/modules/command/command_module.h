@@ -16,6 +16,7 @@ public:
     DocumentOperationResult moveNode(const QString &nodeId, double x, double y);
     DocumentOperationResult moveNodeX(const QString &nodeId, double x);
     DocumentOperationResult moveNodeY(const QString &nodeId, double y);
+    DocumentOperationResult renameNode(const QString &nodeId, const QString &newName);
     DocumentOperationResult undo();
     DocumentOperationResult redo();
     bool canUndo() const;
@@ -23,19 +24,28 @@ public:
     void clear();
 
 private:
-    struct MoveNodeCommand
+    struct EditorCommand
     {
+        enum class Type
+        {
+            MoveNode,
+            RenameNode
+        };
+
+        Type type = Type::MoveNode;
         QString nodeId;
         double oldX = 0.0;
         double oldY = 0.0;
         double newX = 0.0;
         double newY = 0.0;
+        QString oldName;
+        QString newName;
     };
 
     const NodeModel *findNodeById(const QString &nodeId) const;
     const NodeModel *findNodeById(const NodeModel &node, const QString &nodeId) const;
 
     DocumentModule &document_module_;
-    QVector<MoveNodeCommand> undo_stack_;
-    QVector<MoveNodeCommand> redo_stack_;
+    QVector<EditorCommand> undo_stack_;
+    QVector<EditorCommand> redo_stack_;
 };
