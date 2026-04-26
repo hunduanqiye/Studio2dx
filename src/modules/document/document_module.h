@@ -35,7 +35,10 @@ public:
     DocumentOperationResult deleteNode(const QString &nodeId);
     DocumentOperationResult setNodeBusinessId(const QString &nodeId, const QString &businessId);
     DocumentOperationResult setNodeText(const QString &nodeId, const QString &text);
+    DocumentOperationResult setNodeResource(const QString &nodeId, const QString &resource);
     DocumentOperationResult setButtonTitleText(const QString &nodeId, const QString &titleText);
+    DocumentOperationResult setButtonNormalResource(const QString &nodeId, const QString &normalResource);
+    DocumentOperationResult setLayoutBackgroundResource(const QString &nodeId, const QString &backgroundResource);
     DocumentOperationResult setNodeTag(const QString &nodeId, int tag);
     DocumentOperationResult setNodeVisible(const QString &nodeId, bool visible);
     DocumentOperationResult setNodeOpacity(const QString &nodeId, int opacity);

@@ -324,6 +324,26 @@ DocumentOperationResult DocumentModule::setNodeText(const QString &nodeId, const
     return makeSuccessResult("Node text updated.");
 }
 
+DocumentOperationResult DocumentModule::setNodeResource(const QString &nodeId, const QString &resource)
+{
+    if (!state_.isOpen) {
+        return makeFailureResult("There is no open document.");
+    }
+
+    const NodeModel *existingNode = findNodeById(state_.rootNodeModel, nodeId);
+    if (existingNode != nullptr && existingNode->rawObject.value("resource").toString() == resource) {
+        return makeSuccessResult("Node resource unchanged.");
+    }
+
+    if (!setStringFieldInObject(&state_.rootNode, splitNodePath(nodeId), 0, "resource", resource)) {
+        return makeFailureResult(QString("Node not found: %1").arg(nodeId));
+    }
+
+    state_.isDirty = true;
+    rebuildDocumentTree(nodeId);
+    return makeSuccessResult("Node resource updated.");
+}
+
 DocumentOperationResult DocumentModule::setButtonTitleText(const QString &nodeId, const QString &titleText)
 {
     if (!state_.isOpen) {
@@ -342,6 +362,47 @@ DocumentOperationResult DocumentModule::setButtonTitleText(const QString &nodeId
     state_.isDirty = true;
     rebuildDocumentTree(nodeId);
     return makeSuccessResult("Button title text updated.");
+}
+
+DocumentOperationResult DocumentModule::setButtonNormalResource(const QString &nodeId, const QString &normalResource)
+{
+    if (!state_.isOpen) {
+        return makeFailureResult("There is no open document.");
+    }
+
+    const NodeModel *existingNode = findNodeById(state_.rootNodeModel, nodeId);
+    if (existingNode != nullptr && existingNode->rawObject.value("normalResource").toString() == normalResource) {
+        return makeSuccessResult("Button normal resource unchanged.");
+    }
+
+    if (!setStringFieldInObject(&state_.rootNode, splitNodePath(nodeId), 0, "normalResource", normalResource)) {
+        return makeFailureResult(QString("Node not found: %1").arg(nodeId));
+    }
+
+    state_.isDirty = true;
+    rebuildDocumentTree(nodeId);
+    return makeSuccessResult("Button normal resource updated.");
+}
+
+DocumentOperationResult DocumentModule::setLayoutBackgroundResource(const QString &nodeId, const QString &backgroundResource)
+{
+    if (!state_.isOpen) {
+        return makeFailureResult("There is no open document.");
+    }
+
+    const NodeModel *existingNode = findNodeById(state_.rootNodeModel, nodeId);
+    if (existingNode != nullptr &&
+        existingNode->rawObject.value("backgroundResource").toString() == backgroundResource) {
+        return makeSuccessResult("Layout background resource unchanged.");
+    }
+
+    if (!setStringFieldInObject(&state_.rootNode, splitNodePath(nodeId), 0, "backgroundResource", backgroundResource)) {
+        return makeFailureResult(QString("Node not found: %1").arg(nodeId));
+    }
+
+    state_.isDirty = true;
+    rebuildDocumentTree(nodeId);
+    return makeSuccessResult("Layout background resource updated.");
 }
 
 DocumentOperationResult DocumentModule::setNodeTag(const QString &nodeId, int tag)

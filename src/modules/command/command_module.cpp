@@ -199,6 +199,33 @@ DocumentOperationResult CommandModule::setNodeText(const QString &nodeId, const 
     return result;
 }
 
+DocumentOperationResult CommandModule::setNodeResource(const QString &nodeId, const QString &resource)
+{
+    const NodeModel *node = findNodeById(nodeId);
+    if (node == nullptr) {
+        return makeFailureResult(QString("Node not found: %1").arg(nodeId));
+    }
+
+    const QString oldResource = node->rawObject.value("resource").toString();
+    if (oldResource == resource) {
+        return makeSuccessResult("Node resource unchanged.");
+    }
+
+    EditorCommand command;
+    command.type = EditorCommand::Type::SetNodeResource;
+    command.nodeId = nodeId;
+    command.oldString = oldResource;
+    command.newString = resource;
+
+    const DocumentOperationResult result = document_module_.setNodeResource(nodeId, resource);
+    if (result.success) {
+        undo_stack_.push_back(command);
+        redo_stack_.clear();
+    }
+
+    return result;
+}
+
 DocumentOperationResult CommandModule::setButtonTitleText(const QString &nodeId, const QString &titleText)
 {
     const NodeModel *node = findNodeById(nodeId);
@@ -218,6 +245,61 @@ DocumentOperationResult CommandModule::setButtonTitleText(const QString &nodeId,
     command.newString = titleText;
 
     const DocumentOperationResult result = document_module_.setButtonTitleText(nodeId, titleText);
+    if (result.success) {
+        undo_stack_.push_back(command);
+        redo_stack_.clear();
+    }
+
+    return result;
+}
+
+DocumentOperationResult CommandModule::setButtonNormalResource(const QString &nodeId, const QString &normalResource)
+{
+    const NodeModel *node = findNodeById(nodeId);
+    if (node == nullptr) {
+        return makeFailureResult(QString("Node not found: %1").arg(nodeId));
+    }
+
+    const QString oldNormalResource = node->rawObject.value("normalResource").toString();
+    if (oldNormalResource == normalResource) {
+        return makeSuccessResult("Button normal resource unchanged.");
+    }
+
+    EditorCommand command;
+    command.type = EditorCommand::Type::SetButtonNormalResource;
+    command.nodeId = nodeId;
+    command.oldString = oldNormalResource;
+    command.newString = normalResource;
+
+    const DocumentOperationResult result = document_module_.setButtonNormalResource(nodeId, normalResource);
+    if (result.success) {
+        undo_stack_.push_back(command);
+        redo_stack_.clear();
+    }
+
+    return result;
+}
+
+DocumentOperationResult CommandModule::setLayoutBackgroundResource(const QString &nodeId, const QString &backgroundResource)
+{
+    const NodeModel *node = findNodeById(nodeId);
+    if (node == nullptr) {
+        return makeFailureResult(QString("Node not found: %1").arg(nodeId));
+    }
+
+    const QString oldBackgroundResource = node->rawObject.value("backgroundResource").toString();
+    if (oldBackgroundResource == backgroundResource) {
+        return makeSuccessResult("Layout background resource unchanged.");
+    }
+
+    EditorCommand command;
+    command.type = EditorCommand::Type::SetLayoutBackgroundResource;
+    command.nodeId = nodeId;
+    command.oldString = oldBackgroundResource;
+    command.newString = backgroundResource;
+
+    const DocumentOperationResult result =
+        document_module_.setLayoutBackgroundResource(nodeId, backgroundResource);
     if (result.success) {
         undo_stack_.push_back(command);
         redo_stack_.clear();
@@ -362,8 +444,14 @@ DocumentOperationResult CommandModule::undo()
         result = document_module_.setNodeBusinessId(command.nodeId, command.oldString);
     } else if (command.type == EditorCommand::Type::SetNodeText) {
         result = document_module_.setNodeText(command.nodeId, command.oldString);
+    } else if (command.type == EditorCommand::Type::SetNodeResource) {
+        result = document_module_.setNodeResource(command.nodeId, command.oldString);
     } else if (command.type == EditorCommand::Type::SetButtonTitleText) {
         result = document_module_.setButtonTitleText(command.nodeId, command.oldString);
+    } else if (command.type == EditorCommand::Type::SetButtonNormalResource) {
+        result = document_module_.setButtonNormalResource(command.nodeId, command.oldString);
+    } else if (command.type == EditorCommand::Type::SetLayoutBackgroundResource) {
+        result = document_module_.setLayoutBackgroundResource(command.nodeId, command.oldString);
     } else if (command.type == EditorCommand::Type::SetTag) {
         result = document_module_.setNodeTag(command.nodeId, command.oldInt);
     } else if (command.type == EditorCommand::Type::SetVisible) {
@@ -405,8 +493,14 @@ DocumentOperationResult CommandModule::redo()
         result = document_module_.setNodeBusinessId(command.nodeId, command.newString);
     } else if (command.type == EditorCommand::Type::SetNodeText) {
         result = document_module_.setNodeText(command.nodeId, command.newString);
+    } else if (command.type == EditorCommand::Type::SetNodeResource) {
+        result = document_module_.setNodeResource(command.nodeId, command.newString);
     } else if (command.type == EditorCommand::Type::SetButtonTitleText) {
         result = document_module_.setButtonTitleText(command.nodeId, command.newString);
+    } else if (command.type == EditorCommand::Type::SetButtonNormalResource) {
+        result = document_module_.setButtonNormalResource(command.nodeId, command.newString);
+    } else if (command.type == EditorCommand::Type::SetLayoutBackgroundResource) {
+        result = document_module_.setLayoutBackgroundResource(command.nodeId, command.newString);
     } else if (command.type == EditorCommand::Type::SetTag) {
         result = document_module_.setNodeTag(command.nodeId, command.newInt);
     } else if (command.type == EditorCommand::Type::SetVisible) {

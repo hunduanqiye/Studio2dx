@@ -610,7 +610,28 @@ void MainWindow::updateInspectorPanel()
                 tr("Update Text Failed"));
         });
         inspector_form_layout_->addRow(tr("Text"), textEdit);
+    } else if (selectedNode->type == "Sprite" || selectedNode->type == "ImageView") {
+        auto *resourceEdit = new QLineEdit(selectedNode->rawObject.value("resource").toString(), inspector_content_);
+        connect(resourceEdit, &QLineEdit::editingFinished, this, [this, resourceEdit, nodeId = selectedNode->nodeId]() {
+            handleDocumentResult(
+                context_.commandModule().setNodeResource(nodeId, resourceEdit->text()),
+                tr("Update Resource Failed"));
+        });
+        inspector_form_layout_->addRow(tr("Resource"), resourceEdit);
     } else if (selectedNode->type == "Button") {
+        auto *normalResourceEdit =
+            new QLineEdit(selectedNode->rawObject.value("normalResource").toString(), inspector_content_);
+        connect(
+            normalResourceEdit,
+            &QLineEdit::editingFinished,
+            this,
+            [this, normalResourceEdit, nodeId = selectedNode->nodeId]() {
+                handleDocumentResult(
+                    context_.commandModule().setButtonNormalResource(nodeId, normalResourceEdit->text()),
+                    tr("Update Normal Resource Failed"));
+            });
+        inspector_form_layout_->addRow(tr("Normal Resource"), normalResourceEdit);
+
         auto *titleTextEdit = new QLineEdit(selectedNode->rawObject.value("titleText").toString(), inspector_content_);
         connect(titleTextEdit, &QLineEdit::editingFinished, this, [this, titleTextEdit, nodeId = selectedNode->nodeId]() {
             handleDocumentResult(
@@ -618,6 +639,19 @@ void MainWindow::updateInspectorPanel()
                 tr("Update Title Text Failed"));
         });
         inspector_form_layout_->addRow(tr("Title Text"), titleTextEdit);
+    } else if (selectedNode->type == "Layout") {
+        auto *backgroundResourceEdit =
+            new QLineEdit(selectedNode->rawObject.value("backgroundResource").toString(), inspector_content_);
+        connect(
+            backgroundResourceEdit,
+            &QLineEdit::editingFinished,
+            this,
+            [this, backgroundResourceEdit, nodeId = selectedNode->nodeId]() {
+                handleDocumentResult(
+                    context_.commandModule().setLayoutBackgroundResource(nodeId, backgroundResourceEdit->text()),
+                    tr("Update Background Resource Failed"));
+            });
+        inspector_form_layout_->addRow(tr("Background Resource"), backgroundResourceEdit);
     }
 
     inspector_form_layout_->addRow(
