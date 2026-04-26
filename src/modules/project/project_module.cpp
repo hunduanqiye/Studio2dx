@@ -27,6 +27,16 @@ ProjectOperationResult makeSuccessResult(const QString &message, bool warningOnl
     result.warningOnly = warningOnly;
     return result;
 }
+
+bool isValidRelativeProjectPath(const QString &path)
+{
+    return !path.isEmpty() &&
+           QDir::isRelativePath(path) &&
+           path != "." &&
+           path != ".." &&
+           !path.startsWith("../") &&
+           !path.contains("/../");
+}
 }
 
 ProjectModule::ProjectModule() = default;
@@ -110,9 +120,63 @@ ProjectOperationResult ProjectModule::openProject(const QString &projectRootPath
     return makeSuccessResult(QString("Project opened: %1").arg(state_.projectName));
 }
 
+ProjectOperationResult ProjectModule::updateProjectConfig(const ProjectConfig &config)
+{
+    if (!state_.isOpen) {
+        return makeFailureResult("There is no open project.");
+    }
+
+    ProjectConfig nextConfig = config;
+    nextConfig.resourceRoot = ProjectConfigStore::normalizeRelativePath(nextConfig.resourceRoot);
+    nextConfig.uiRoot = ProjectConfigStore::normalizeRelativePath(nextConfig.uiRoot);
+    nextConfig.exportRoot = ProjectConfigStore::normalizeRelativePath(nextConfig.exportRoot);
+
+    if (nextConfig.projectName.trimmed().isEmpty()) {
+        return makeFailureResult("Project config projectName cannot be empty.");
+    }
+
+    if (!isValidRelativeProjectPath(nextConfig.resourceRoot) ||
+        !isValidRelativeProjectPath(nextConfig.uiRoot) ||
+        !isValidRelativeProjectPath(nextConfig.exportRoot)) {
+        return makeFailureResult("Project paths must be relative paths inside the project root.");
+    }
+
+    const QString projectRootPath = state_.projectRootPath;
+    const ProjectOperationResult saveResult = ProjectConfigStore::save(projectRootPath, nextConfig);
+    if (!saveResult.success) {
+        return saveResult;
+    }
+
+    ProjectOperationResult reopenResult = openProject(projectRootPath);
+    if (!reopenResult.success) {
+        return reopenResult;
+    }
+
+    reopenResult.message = reopenResult.warningOnly
+                                ? QString("Project settings saved with warnings. %1").arg(reopenResult.message)
+                                : QString("Project settings saved.");
+    return reopenResult;
+}
+
 const ProjectState &ProjectModule::state() const
 {
     return state_;
+}
+
+ProjectConfig ProjectModule::currentConfig() const
+{
+    ProjectConfig config;
+    if (!state_.isOpen) {
+        return config;
+    }
+
+    const QDir projectRoot(state_.projectRootPath);
+    config.projectVersion = kSupportedProjectVersion;
+    config.projectName = state_.projectName;
+    config.resourceRoot = ProjectConfigStore::normalizeRelativePath(projectRoot.relativeFilePath(state_.resourceRootPath));
+    config.uiRoot = ProjectConfigStore::normalizeRelativePath(projectRoot.relativeFilePath(state_.uiRootPath));
+    config.exportRoot = ProjectConfigStore::normalizeRelativePath(projectRoot.relativeFilePath(state_.exportRootPath));
+    return config;
 }
 
 bool ProjectModule::hasOpenProject() const

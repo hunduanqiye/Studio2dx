@@ -2,10 +2,9 @@
 
 #include <QString>
 
+#include "modules/project/project_config.h"
 #include "modules/project/project_operation_result.h"
 #include "modules/project/project_state.h"
-
-class ProjectConfig;
 
 class ProjectModule
 {
@@ -14,8 +13,10 @@ public:
 
     ProjectOperationResult createProject(const QString &projectRootPath);
     ProjectOperationResult openProject(const QString &projectRootPath);
+    ProjectOperationResult updateProjectConfig(const ProjectConfig &config);
 
     const ProjectState &state() const;
+    ProjectConfig currentConfig() const;
     bool hasOpenProject() const;
     QString projectName() const;
     QString projectRootPath() const;

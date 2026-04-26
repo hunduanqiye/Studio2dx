@@ -37,6 +37,7 @@ private:
     void exportDocument();
     void createProject();
     void openProject();
+    void editProjectSettings();
     void deleteSelectedNode();
     void copySelectedNode();
     void pasteNode();
@@ -95,6 +96,7 @@ private:
     QMenu *align_menu_ = nullptr;
     QAction *new_project_action_ = nullptr;
     QAction *open_project_action_ = nullptr;
+    QAction *project_settings_action_ = nullptr;
     QAction *new_ui_action_ = nullptr;
     QAction *open_ui_action_ = nullptr;
     QAction *save_action_ = nullptr;
