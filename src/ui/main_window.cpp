@@ -344,8 +344,11 @@ void MainWindow::setupCentralCanvas()
     canvas_view_ = new CanvasView(central);
     canvas_view_->setDocumentModule(&context_.documentModule());
     canvas_view_->setSelectionHandlers(
-        [this](const QString &nodeId) {
-            if (context_.documentModule().selectSingleNode(nodeId)) {
+        [this](const QString &nodeId, bool toggleSelection) {
+            const bool selected = toggleSelection
+                                      ? context_.documentModule().toggleNodeSelection(nodeId)
+                                      : context_.documentModule().selectSingleNode(nodeId);
+            if (selected) {
                 refreshUiState();
             }
         },
@@ -445,7 +448,7 @@ void MainWindow::setupHierarchyDock()
 
     hierarchy_tree_ = new QTreeWidget(container);
     hierarchy_tree_->setHeaderLabels({tr("Node"), tr("Type")});
-    hierarchy_tree_->setSelectionMode(QAbstractItemView::SingleSelection);
+    hierarchy_tree_->setSelectionMode(QAbstractItemView::ExtendedSelection);
     connect(hierarchy_tree_, &QTreeWidget::itemSelectionChanged, this, &MainWindow::onHierarchySelectionChanged);
 
     layout->addLayout(buttonRow);
@@ -603,14 +606,18 @@ void MainWindow::syncHierarchySelection()
     hierarchy_tree_->clearSelection();
 
     const QString primaryNodeId = context_.documentModule().selection().primaryNodeId;
-    if (!primaryNodeId.isEmpty()) {
+    const QStringList selectedNodeIds = context_.documentModule().selection().selectedNodeIds;
+    if (!selectedNodeIds.isEmpty()) {
         QList<QTreeWidgetItem *> items =
             hierarchy_tree_->findItems(QString(), Qt::MatchContains | Qt::MatchRecursive, 0);
         for (QTreeWidgetItem *item : items) {
-            if (item->data(0, Qt::UserRole).toString() == primaryNodeId) {
+            const QString nodeId = item->data(0, Qt::UserRole).toString();
+            if (selectedNodeIds.contains(nodeId)) {
                 item->setSelected(true);
+            }
+
+            if (nodeId == primaryNodeId) {
                 hierarchy_tree_->setCurrentItem(item);
-                break;
             }
         }
     }
@@ -1011,18 +1018,25 @@ void MainWindow::updateWindowTitle()
 
 void MainWindow::onHierarchySelectionChanged()
 {
-    QTreeWidgetItem *currentItem = hierarchy_tree_->currentItem();
-    if (currentItem == nullptr) {
+    const QList<QTreeWidgetItem *> selectedItems = hierarchy_tree_->selectedItems();
+    if (selectedItems.isEmpty()) {
         context_.documentModule().clearSelection();
         refreshUiState();
         return;
     }
 
-    const QString nodeId = currentItem->data(0, Qt::UserRole).toString();
-    if (context_.documentModule().selectSingleNode(nodeId)) {
+    QStringList selectedNodeIds;
+    for (QTreeWidgetItem *item : selectedItems) {
+        selectedNodeIds.push_back(item->data(0, Qt::UserRole).toString());
+    }
+
+    QTreeWidgetItem *currentItem = hierarchy_tree_->currentItem();
+    const QString primaryNodeId =
+        currentItem != nullptr ? currentItem->data(0, Qt::UserRole).toString() : selectedNodeIds.back();
+    if (context_.documentModule().selectNodes(selectedNodeIds, primaryNodeId)) {
         rename_node_button_->setEnabled(true);
-        delete_node_button_->setEnabled(nodeId != "root");
-        delete_action_->setEnabled(nodeId != "root");
+        delete_node_button_->setEnabled(primaryNodeId != "root");
+        delete_action_->setEnabled(primaryNodeId != "root");
         updateInspectorPanel();
         updateModuleSummary();
     }

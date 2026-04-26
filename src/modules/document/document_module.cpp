@@ -754,6 +754,56 @@ bool DocumentModule::selectSingleNode(const QString &nodeId)
     return true;
 }
 
+bool DocumentModule::selectNodes(const QStringList &nodeIds, const QString &primaryNodeId)
+{
+    if (!state_.isOpen || nodeIds.isEmpty()) {
+        return false;
+    }
+
+    QStringList validNodeIds;
+    for (const QString &nodeId : nodeIds) {
+        if (!validNodeIds.contains(nodeId) && findNodeById(state_.rootNodeModel, nodeId) != nullptr) {
+            validNodeIds.push_back(nodeId);
+        }
+    }
+
+    if (validNodeIds.isEmpty()) {
+        return false;
+    }
+
+    QString resolvedPrimaryNodeId = primaryNodeId;
+    if (!validNodeIds.contains(resolvedPrimaryNodeId)) {
+        resolvedPrimaryNodeId = validNodeIds.back();
+    }
+
+    state_.selection.selectedNodeIds = validNodeIds;
+    state_.selection.primaryNodeId = resolvedPrimaryNodeId;
+    return true;
+}
+
+bool DocumentModule::toggleNodeSelection(const QString &nodeId)
+{
+    if (!state_.isOpen || findNodeById(state_.rootNodeModel, nodeId) == nullptr) {
+        return false;
+    }
+
+    QStringList selectedNodeIds = state_.selection.selectedNodeIds;
+    if (selectedNodeIds.contains(nodeId)) {
+        selectedNodeIds.removeAll(nodeId);
+        if (selectedNodeIds.isEmpty()) {
+            clearSelection();
+            return true;
+        }
+
+        const QString primaryNodeId =
+            state_.selection.primaryNodeId == nodeId ? selectedNodeIds.back() : state_.selection.primaryNodeId;
+        return selectNodes(selectedNodeIds, primaryNodeId);
+    }
+
+    selectedNodeIds.push_back(nodeId);
+    return selectNodes(selectedNodeIds, nodeId);
+}
+
 void DocumentModule::clearSelection()
 {
     state_.selection = SelectionState{};

@@ -58,6 +58,8 @@ public:
     DocumentOperationResult setNodeAnchorY(const QString &nodeId, double anchorY);
 
     bool selectSingleNode(const QString &nodeId);
+    bool selectNodes(const QStringList &nodeIds, const QString &primaryNodeId);
+    bool toggleNodeSelection(const QString &nodeId);
     void clearSelection();
 
     void clear();

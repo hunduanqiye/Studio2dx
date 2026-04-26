@@ -27,7 +27,7 @@ public:
     void setDocumentModule(DocumentModule *documentModule);
     void setResourceRootPath(const QString &resourceRootPath);
     void setSelectionHandlers(
-        std::function<void(const QString &nodeId)> selectNodeHandler,
+        std::function<void(const QString &nodeId, bool toggleSelection)> selectNodeHandler,
         std::function<void()> clearSelectionHandler);
     void setMoveNodeHandler(std::function<void(const QString &nodeId, double x, double y)> moveNodeHandler);
     void setCreateSpriteFromResourceHandler(
@@ -116,7 +116,7 @@ private:
     bool panning_ = false;
     QPointF last_mouse_position_;
     DragState drag_;
-    std::function<void(const QString &nodeId)> select_node_handler_;
+    std::function<void(const QString &nodeId, bool toggleSelection)> select_node_handler_;
     std::function<void()> clear_selection_handler_;
     std::function<void(const QString &nodeId, double x, double y)> move_node_handler_;
     std::function<void(const QString &resourcePath, double x, double y)> create_sprite_from_resource_handler_;

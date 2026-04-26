@@ -79,7 +79,7 @@ void CanvasView::setResourceRootPath(const QString &resourceRootPath)
 }
 
 void CanvasView::setSelectionHandlers(
-    std::function<void(const QString &nodeId)> selectNodeHandler,
+    std::function<void(const QString &nodeId, bool toggleSelection)> selectNodeHandler,
     std::function<void()> clearSelectionHandler)
 {
     select_node_handler_ = std::move(selectNodeHandler);
@@ -178,7 +178,7 @@ void CanvasView::mousePressEvent(QMouseEvent *event)
     if (event->button() == Qt::LeftButton) {
         const QString nodeId = hitTest(event->position().toPoint());
         if (!nodeId.isEmpty() && select_node_handler_) {
-            select_node_handler_(nodeId);
+            select_node_handler_(nodeId, event->modifiers().testFlag(Qt::ControlModifier));
         } else if (nodeId.isEmpty() && clear_selection_handler_) {
             clear_selection_handler_();
         }
