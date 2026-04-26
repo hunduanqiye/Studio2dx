@@ -4,6 +4,7 @@
 #include <QFileInfo>
 #include <QFont>
 #include <QJsonObject>
+#include <QMimeData>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
@@ -61,6 +62,7 @@ CanvasView::CanvasView(QWidget *parent)
 {
     setMinimumSize(480, 320);
     setMouseTracking(true);
+    setAcceptDrops(true);
     setFocusPolicy(Qt::StrongFocus);
 }
 
@@ -89,9 +91,38 @@ void CanvasView::setMoveNodeHandler(std::function<void(const QString &nodeId, do
     move_node_handler_ = std::move(moveNodeHandler);
 }
 
+void CanvasView::setCreateSpriteFromResourceHandler(
+    std::function<void(const QString &resourcePath, double x, double y)> createSpriteFromResourceHandler)
+{
+    create_sprite_from_resource_handler_ = std::move(createSpriteFromResourceHandler);
+}
+
 void CanvasView::refresh()
 {
     update();
+}
+
+void CanvasView::dragEnterEvent(QDragEnterEvent *event)
+{
+    if (!resourcePathFromDrop(*event).isEmpty()) {
+        event->acceptProposedAction();
+        return;
+    }
+
+    QWidget::dragEnterEvent(event);
+}
+
+void CanvasView::dropEvent(QDropEvent *event)
+{
+    const QString resourcePath = resourcePathFromDrop(*event);
+    if (resourcePath.isEmpty() || !create_sprite_from_resource_handler_) {
+        QWidget::dropEvent(event);
+        return;
+    }
+
+    const QPointF designPosition = screenToDesignPosition(event->position());
+    create_sprite_from_resource_handler_(resourcePath, designPosition.x(), designPosition.y());
+    event->acceptProposedAction();
 }
 
 void CanvasView::mouseMoveEvent(QMouseEvent *event)
@@ -576,4 +607,45 @@ QPointF CanvasView::dragPreviewPosition(const QPointF &screenPosition) const
     const QPointF pressParent = worldToParentContent.map(pressWorld);
     const QPointF currentParent = worldToParentContent.map(currentWorld);
     return drag_.startNodePosition + (currentParent - pressParent);
+}
+
+QPointF CanvasView::screenToDesignPosition(const QPointF &screenPosition) const
+{
+    return screenToWorldTransform().map(screenPosition);
+}
+
+QString CanvasView::resourcePathFromDrop(const QDropEvent &event) const
+{
+    if (resource_root_path_.isEmpty() || !event.mimeData()->hasUrls()) {
+        return QString();
+    }
+
+    const QDir resourceRoot(resource_root_path_);
+    for (const QUrl &url : event.mimeData()->urls()) {
+        if (!url.isLocalFile()) {
+            continue;
+        }
+
+        const QString absolutePath = QFileInfo(url.toLocalFile()).absoluteFilePath();
+        if (!isSupportedImageResource(absolutePath)) {
+            continue;
+        }
+
+        const QString relativePath = resourceRoot.relativeFilePath(absolutePath);
+        if (relativePath.startsWith("../") || relativePath == "..") {
+            continue;
+        }
+
+        QString normalizedPath = QDir::cleanPath(relativePath);
+        normalizedPath.replace('\\', '/');
+        return normalizedPath;
+    }
+
+    return QString();
+}
+
+bool CanvasView::isSupportedImageResource(const QString &path) const
+{
+    const QString suffix = QFileInfo(path).suffix().toLower();
+    return suffix == "png" || suffix == "jpg" || suffix == "jpeg" || suffix == "bmp" || suffix == "webp";
 }

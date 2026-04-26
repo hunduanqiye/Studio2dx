@@ -15,6 +15,11 @@ public:
     explicit CommandModule(DocumentModule &documentModule);
 
     DocumentOperationResult addChildNode(const QString &parentNodeId, const QString &type);
+    DocumentOperationResult addSpriteNode(
+        const QString &parentNodeId,
+        const QString &resource,
+        double x,
+        double y);
     DocumentOperationResult deleteNode(const QString &nodeId);
     DocumentOperationResult moveNode(const QString &nodeId, double x, double y);
     DocumentOperationResult moveNodeX(const QString &nodeId, double x);

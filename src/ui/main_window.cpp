@@ -244,6 +244,13 @@ void MainWindow::setupCentralCanvas()
     canvas_view_->setMoveNodeHandler([this](const QString &nodeId, double x, double y) {
         handleDocumentResult(context_.commandModule().moveNode(nodeId, x, y), tr("Move Node Failed"));
     });
+    canvas_view_->setCreateSpriteFromResourceHandler([this](const QString &resourcePath, double x, double y) {
+        const NodeModel *rootNode = context_.documentModule().rootNodeModel();
+        const QString parentNodeId = rootNode != nullptr ? rootNode->nodeId : QString();
+        handleDocumentResult(
+            context_.commandModule().addSpriteNode(parentNodeId, resourcePath, x, y),
+            tr("Create Sprite Failed"));
+    });
 
     module_summary_label_ = new QLabel(central);
     module_summary_label_->setContentsMargins(10, 6, 10, 6);
@@ -373,6 +380,7 @@ void MainWindow::setupResourceDock()
     resource_tree_->setHeaderHidden(false);
     resource_tree_->setSelectionMode(QAbstractItemView::SingleSelection);
     resource_tree_->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    resource_tree_->setDragEnabled(true);
 
     layout->addWidget(refreshButton);
     layout->addWidget(resource_search_edit_);

@@ -14,6 +14,8 @@ class DocumentModule;
 class QMouseEvent;
 class QPainter;
 class QPaintEvent;
+class QDragEnterEvent;
+class QDropEvent;
 class QWheelEvent;
 struct NodeModel;
 
@@ -28,9 +30,13 @@ public:
         std::function<void(const QString &nodeId)> selectNodeHandler,
         std::function<void()> clearSelectionHandler);
     void setMoveNodeHandler(std::function<void(const QString &nodeId, double x, double y)> moveNodeHandler);
+    void setCreateSpriteFromResourceHandler(
+        std::function<void(const QString &resourcePath, double x, double y)> createSpriteFromResourceHandler);
     void refresh();
 
 protected:
+    void dragEnterEvent(QDragEnterEvent *event) override;
+    void dropEvent(QDropEvent *event) override;
     void mouseMoveEvent(QMouseEvent *event) override;
     void mousePressEvent(QMouseEvent *event) override;
     void mouseReleaseEvent(QMouseEvent *event) override;
@@ -97,6 +103,9 @@ private:
     QString textForNode(const NodeModel &node) const;
     QString hitTest(const QPoint &screenPosition) const;
     QPointF dragPreviewPosition(const QPointF &screenPosition) const;
+    QPointF screenToDesignPosition(const QPointF &screenPosition) const;
+    QString resourcePathFromDrop(const QDropEvent &event) const;
+    bool isSupportedImageResource(const QString &path) const;
 
     DocumentModule *document_module_ = nullptr;
     QString resource_root_path_;
@@ -108,4 +117,5 @@ private:
     std::function<void(const QString &nodeId)> select_node_handler_;
     std::function<void()> clear_selection_handler_;
     std::function<void(const QString &nodeId, double x, double y)> move_node_handler_;
+    std::function<void(const QString &resourcePath, double x, double y)> create_sprite_from_resource_handler_;
 };

@@ -39,10 +39,51 @@ DocumentOperationResult CommandModule::addChildNode(const QString &parentNodeId,
     command.parentNodeId = parentNodeId;
     command.nodeType = type;
     command.nodeId = document_module_.selection().primaryNodeId;
+    command.childIndex = childIndex(command.nodeId);
+    if (const NodeModel *node = findNodeById(command.nodeId)) {
+        command.nodeObject = node->rawObject;
+    }
 
     undo_stack_.push_back(command);
     redo_stack_.clear();
     return result;
+}
+
+DocumentOperationResult CommandModule::addSpriteNode(
+    const QString &parentNodeId,
+    const QString &resource,
+    double x,
+    double y)
+{
+    DocumentOperationResult result = document_module_.addChildNode(parentNodeId, "Sprite");
+    if (!result.success) {
+        return result;
+    }
+
+    const QString nodeId = document_module_.selection().primaryNodeId;
+    result = document_module_.setNodePosition(nodeId, x, y);
+    if (!result.success) {
+        return result;
+    }
+
+    result = document_module_.setNodeResource(nodeId, resource);
+    if (!result.success) {
+        return result;
+    }
+
+    EditorCommand command;
+    command.type = EditorCommand::Type::AddNode;
+    command.parentNodeId = parentNodeId;
+    command.nodeType = "Sprite";
+    command.nodeId = nodeId;
+    command.childIndex = childIndex(nodeId);
+    if (const NodeModel *node = findNodeById(nodeId)) {
+        command.nodeObject = node->rawObject;
+    }
+
+    undo_stack_.push_back(command);
+    redo_stack_.clear();
+    return makeSuccessResult("Sprite node added.");
 }
 
 DocumentOperationResult CommandModule::deleteNode(const QString &nodeId)
@@ -479,7 +520,7 @@ DocumentOperationResult CommandModule::redo()
     EditorCommand command = redo_stack_.takeLast();
     DocumentOperationResult result;
     if (command.type == EditorCommand::Type::AddNode) {
-        result = document_module_.addChildNode(command.parentNodeId, command.nodeType);
+        result = document_module_.insertChildNode(command.parentNodeId, command.childIndex, command.nodeObject);
         if (result.success) {
             command.nodeId = document_module_.selection().primaryNodeId;
         }
