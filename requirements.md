@@ -90,7 +90,7 @@
 - [x] name
 - [x] id
 - [x] tag
-- [ ] customData
+- [x] customData
 
 ### 6. 资源工作流
 
