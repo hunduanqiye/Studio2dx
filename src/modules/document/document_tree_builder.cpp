@@ -25,6 +25,7 @@ NodeModel buildNode(const QJsonObject &object, const QString &nodeId)
     model.anchorX = anchor.value("x").toDouble(0.5);
     model.anchorY = anchor.value("y").toDouble(0.5);
     model.visible = object.value("visible").toBool(true);
+    model.locked = object.value("locked").toBool(false);
     model.opacity = object.value("opacity").toInt(255);
     model.zOrder = object.value("zOrder").toInt(0);
     model.rawObject = object;

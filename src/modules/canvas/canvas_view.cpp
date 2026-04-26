@@ -513,7 +513,7 @@ void CanvasView::collectHitRegions(
             }
             return nodeContentToWorld(node, parentContentToWorld);
         }();
-    if (node.nodeId != "root") {
+    if (node.nodeId != "root" && !node.locked) {
         HitRegion region;
         region.nodeId = node.nodeId;
         region.polygon = nodeScreenPolygon(node, contentToWorld);

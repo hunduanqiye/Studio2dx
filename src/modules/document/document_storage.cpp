@@ -68,6 +68,7 @@ QJsonObject DocumentStorage::createDefaultRootNode(int width, int height)
     rootNode.insert("size", size);
     rootNode.insert("anchor", anchor);
     rootNode.insert("visible", true);
+    rootNode.insert("locked", false);
     rootNode.insert("opacity", 255);
     rootNode.insert("zOrder", 0);
     rootNode.insert("clippingEnabled", false);

@@ -20,6 +20,7 @@
 - size
 - anchor
 - visible
+- locked
 - opacity
 - zOrder
 - resource
@@ -235,7 +236,7 @@
 - [x] 重命名节点
 - [x] 调整父子层级
 - [x] 拖拽排序
-- 锁定节点
+- [x] 锁定节点
 - [x] 隐藏节点
 - [x] 搜索节点
 

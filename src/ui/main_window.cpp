@@ -1002,6 +1002,7 @@ void MainWindow::setupHierarchyDock()
 
     add_node_button_ = new QPushButton(tr("Add"), container);
     rename_node_button_ = new QPushButton(tr("Rename"), container);
+    toggle_lock_button_ = new QPushButton(tr("Lock"), container);
     toggle_visibility_button_ = new QPushButton(tr("Hide"), container);
     delete_node_button_ = new QPushButton(tr("Delete"), container);
 
@@ -1047,6 +1048,16 @@ void MainWindow::setupHierarchyDock()
     });
 
     connect(delete_node_button_, &QPushButton::clicked, this, &MainWindow::deleteSelectedNode);
+    connect(toggle_lock_button_, &QPushButton::clicked, this, [this]() {
+        const NodeModel *selectedNode = context_.documentModule().selectedNode();
+        if (selectedNode == nullptr || selectedNode->nodeId == "root") {
+            return;
+        }
+
+        handleDocumentResult(
+            context_.commandModule().setNodeBoolField(selectedNode->nodeId, "locked", !selectedNode->locked),
+            tr("Update Lock Failed"));
+    });
     connect(toggle_visibility_button_, &QPushButton::clicked, this, [this]() {
         const NodeModel *selectedNode = context_.documentModule().selectedNode();
         if (selectedNode == nullptr || selectedNode->nodeId == "root") {
@@ -1060,6 +1071,7 @@ void MainWindow::setupHierarchyDock()
 
     buttonRow->addWidget(add_node_button_);
     buttonRow->addWidget(rename_node_button_);
+    buttonRow->addWidget(toggle_lock_button_);
     buttonRow->addWidget(toggle_visibility_button_);
     buttonRow->addWidget(delete_node_button_);
     buttonRow->addStretch();
@@ -1243,6 +1255,13 @@ void MainWindow::refreshUiState()
         context_.projectModule().resourceRootAvailable());
     add_node_button_->setEnabled(hasDocument);
     rename_node_button_->setEnabled(hasDocument && context_.documentModule().selectedNode() != nullptr);
+    toggle_lock_button_->setEnabled(
+        hasDocument &&
+        context_.documentModule().selectedNode() != nullptr &&
+        context_.documentModule().selectedNode()->nodeId != "root");
+    if (context_.documentModule().selectedNode() != nullptr) {
+        toggle_lock_button_->setText(context_.documentModule().selectedNode()->locked ? tr("Unlock") : tr("Lock"));
+    }
     toggle_visibility_button_->setEnabled(
         hasDocument &&
         context_.documentModule().selectedNode() != nullptr &&
@@ -1294,8 +1313,9 @@ void MainWindow::populateHierarchyTree()
 void MainWindow::populateHierarchyTreeItem(QTreeWidgetItem *parentItem, const NodeModel &node)
 {
     parentItem->setText(0, node.name);
-    parentItem->setText(1, node.type);
+    parentItem->setText(1, node.locked ? tr("%1 [locked]").arg(node.type) : node.type);
     parentItem->setData(0, Qt::UserRole, node.nodeId);
+    parentItem->setToolTip(0, node.locked ? tr("Locked nodes are skipped by canvas hit testing and box selection.") : QString());
 
     for (const NodeModel &child : node.children) {
         auto *childItem = new QTreeWidgetItem(parentItem);
@@ -1555,6 +1575,15 @@ void MainWindow::updateInspectorPanel()
             tr("Update Visibility Failed"));
     });
 
+    auto *lockedCheck = new QCheckBox(inspector_content_);
+    lockedCheck->setChecked(selectedNode->locked);
+    lockedCheck->setEnabled(selectedNode->nodeId != "root");
+    connect(lockedCheck, &QCheckBox::toggled, this, [this, nodeId = selectedNode->nodeId](bool checked) {
+        handleDocumentResult(
+            context_.commandModule().setNodeBoolField(nodeId, "locked", checked),
+            tr("Update Lock Failed"));
+    });
+
     auto *opacitySpin = new QSpinBox(inspector_content_);
     opacitySpin->setRange(0, 255);
     opacitySpin->setKeyboardTracking(false);
@@ -1707,6 +1736,7 @@ void MainWindow::updateInspectorPanel()
     inspector_form_layout_->addRow(tr("Anchor X"), anchorXSpin);
     inspector_form_layout_->addRow(tr("Anchor Y"), anchorYSpin);
     inspector_form_layout_->addRow(tr("Visible"), visibleCheck);
+    inspector_form_layout_->addRow(tr("Locked"), lockedCheck);
     inspector_form_layout_->addRow(tr("Opacity"), opacitySpin);
 
     auto makeColorEditor = [this, nodeId = selectedNode->nodeId](const QJsonObject &source, const QString &fieldName) {
@@ -2515,8 +2545,10 @@ void MainWindow::onHierarchySelectionChanged()
     if (context_.documentModule().selectNodes(selectedNodeIds, primaryNodeId)) {
         const NodeModel *selectedNode = context_.documentModule().selectedNode();
         rename_node_button_->setEnabled(true);
+        toggle_lock_button_->setEnabled(primaryNodeId != "root");
         toggle_visibility_button_->setEnabled(primaryNodeId != "root");
         if (selectedNode != nullptr) {
+            toggle_lock_button_->setText(selectedNode->locked ? tr("Unlock") : tr("Lock"));
             toggle_visibility_button_->setText(selectedNode->visible ? tr("Hide") : tr("Show"));
         }
         delete_node_button_->setEnabled(primaryNodeId != "root");

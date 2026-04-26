@@ -95,6 +95,7 @@ cocos2d::Node* loadFromJson(const std::string& path);
 | `id` | 首版作为可选元数据，不要求映射到原生节点属性 |
 | `tag` | 映射到 `setTag` |
 | `visible` | 映射到 `setVisible` |
+| `locked` | 编辑器锁定状态，运行时忽略 |
 | `opacity` | 映射到 `setOpacity` |
 | `zOrder` | 作为添加子节点时的本地层级值 |
 | `anchor` | 映射到锚点设置 |

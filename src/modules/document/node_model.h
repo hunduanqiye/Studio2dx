@@ -21,6 +21,7 @@ struct NodeModel
     double anchorX = 0.5;
     double anchorY = 0.5;
     bool visible = true;
+    bool locked = false;
     int opacity = 255;
     int zOrder = 0;
     QJsonObject rawObject;

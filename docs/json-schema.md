@@ -69,6 +69,7 @@
     "y": 0.5
   },
   "visible": true,
+  "locked": false,
   "opacity": 255,
   "zOrder": 0,
   "children": [],
@@ -88,6 +89,7 @@
 | `size` | `object` | 是 | 见下表 | 节点尺寸 |
 | `anchor` | `object` | 是 | 见下表 | 锚点 |
 | `visible` | `boolean` | 是 | `true` | 可见性 |
+| `locked` | `boolean` | 否 | `false` | 编辑器锁定状态，运行时忽略 |
 | `opacity` | `number` | 是 | `255` | 透明度，范围 `0-255` |
 | `zOrder` | `number` | 是 | `0` | 层级顺序 |
 | `children` | `array` | 是 | `[]` | 子节点列表 |

@@ -49,6 +49,7 @@
 - `size`
 - `anchor`
 - `visible`
+- `locked`
 - `opacity`
 - `zOrder`
 - `children`
@@ -103,6 +104,7 @@
 - `size`
 - `anchor`
 - `visible`
+- `locked`
 - `opacity`
 - `zOrder`
 - `customData`
