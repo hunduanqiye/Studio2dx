@@ -5,10 +5,12 @@
 
 class QAction;
 class QDockWidget;
+class QFileSystemModel;
 class QFormLayout;
 class QPushButton;
 class QLabel;
 class QMenu;
+class QTreeView;
 class QTreeWidget;
 class QTreeWidgetItem;
 struct DocumentOperationResult;
@@ -35,6 +37,7 @@ private:
     void setupCentralCanvas();
     void setupHierarchyDock();
     void setupInspectorDock();
+    void setupResourceDock();
     void initializeFutureWorkspaceHooks();
     void refreshUiState();
     bool isPathInsideDirectory(const QString &filePath, const QString &directoryPath) const;
@@ -43,6 +46,7 @@ private:
     void syncHierarchySelection();
     void updateInspectorPanel();
     void updateModuleSummary();
+    void updateResourcePanel();
     void updateWindowTitle();
     void onHierarchySelectionChanged();
     void handleDocumentResult(const DocumentOperationResult &result, const QString &failureTitle);
@@ -54,7 +58,10 @@ private:
     QLabel *module_summary_label_ = nullptr;
     QDockWidget *hierarchy_dock_ = nullptr;
     QDockWidget *inspector_dock_ = nullptr;
+    QDockWidget *resource_dock_ = nullptr;
     QTreeWidget *hierarchy_tree_ = nullptr;
+    QTreeView *resource_tree_ = nullptr;
+    QFileSystemModel *resource_model_ = nullptr;
     QWidget *inspector_content_ = nullptr;
     QFormLayout *inspector_form_layout_ = nullptr;
     QPushButton *add_node_button_ = nullptr;

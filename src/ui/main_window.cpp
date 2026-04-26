@@ -5,6 +5,7 @@
 #include <QDockWidget>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QFileSystemModel>
 #include <QFormLayout>
 #include <QFrame>
 #include <QCheckBox>
@@ -23,6 +24,7 @@
 #include <QStringList>
 #include <QTreeWidget>
 #include <QTreeWidgetItem>
+#include <QTreeView>
 #include <QVBoxLayout>
 #include <QWidget>
 
@@ -42,6 +44,7 @@ MainWindow::MainWindow(ApplicationContext &context, QWidget *parent)
     setupCentralCanvas();
     setupHierarchyDock();
     setupInspectorDock();
+    setupResourceDock();
     initializeFutureWorkspaceHooks();
     refreshUiState();
     updateModuleSummary();
@@ -337,6 +340,32 @@ void MainWindow::setupInspectorDock()
     addDockWidget(Qt::RightDockWidgetArea, inspector_dock_);
 }
 
+void MainWindow::setupResourceDock()
+{
+    resource_dock_ = new QDockWidget(tr("Resources"), this);
+    auto *container = new QWidget(resource_dock_);
+    auto *layout = new QVBoxLayout(container);
+    layout->setContentsMargins(8, 8, 8, 8);
+    layout->setSpacing(8);
+
+    auto *refreshButton = new QPushButton(tr("Refresh"), container);
+    connect(refreshButton, &QPushButton::clicked, this, &MainWindow::updateResourcePanel);
+
+    resource_model_ = new QFileSystemModel(resource_dock_);
+    resource_model_->setFilter(QDir::AllDirs | QDir::Files | QDir::NoDotAndDotDot);
+
+    resource_tree_ = new QTreeView(container);
+    resource_tree_->setModel(resource_model_);
+    resource_tree_->setHeaderHidden(false);
+    resource_tree_->setSelectionMode(QAbstractItemView::SingleSelection);
+    resource_tree_->setEditTriggers(QAbstractItemView::NoEditTriggers);
+
+    layout->addWidget(refreshButton);
+    layout->addWidget(resource_tree_);
+    resource_dock_->setWidget(container);
+    addDockWidget(Qt::LeftDockWidgetArea, resource_dock_);
+}
+
 void MainWindow::initializeFutureWorkspaceHooks()
 {
     setDockNestingEnabled(true);
@@ -358,6 +387,7 @@ void MainWindow::refreshUiState()
         context_.documentModule().selectedNode()->nodeId != "root");
     hierarchy_dock_->setEnabled(hasDocument);
     inspector_dock_->setEnabled(hasDocument);
+    resource_dock_->setEnabled(hasProject && context_.projectModule().resourceRootAvailable());
     add_node_button_->setEnabled(hasDocument);
     rename_node_button_->setEnabled(hasDocument && context_.documentModule().selectedNode() != nullptr);
     delete_node_button_->setEnabled(
@@ -367,6 +397,7 @@ void MainWindow::refreshUiState()
     populateHierarchyTree();
     syncHierarchySelection();
     updateInspectorPanel();
+    updateResourcePanel();
     updateWindowTitle();
     updateModuleSummary();
     if (canvas_view_ != nullptr) {
@@ -656,6 +687,25 @@ void MainWindow::updateInspectorPanel()
 
     inspector_form_layout_->addRow(
         tr("Children"), new QLabel(QString::number(selectedNode->children.size()), inspector_content_));
+}
+
+void MainWindow::updateResourcePanel()
+{
+    if (resource_model_ == nullptr || resource_tree_ == nullptr) {
+        return;
+    }
+
+    const auto &project = context_.projectModule();
+    if (!project.hasOpenProject() || !project.resourceRootAvailable()) {
+        resource_tree_->setRootIndex(QModelIndex());
+        return;
+    }
+
+    const QModelIndex rootIndex = resource_model_->setRootPath(project.resourceRootPath());
+    resource_tree_->setRootIndex(rootIndex);
+    for (int column = 1; column < resource_model_->columnCount(); ++column) {
+        resource_tree_->hideColumn(column);
+    }
 }
 
 void MainWindow::updateModuleSummary()
