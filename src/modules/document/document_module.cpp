@@ -425,6 +425,26 @@ DocumentOperationResult DocumentModule::setNodeTag(const QString &nodeId, int ta
     return makeSuccessResult(QString("Node tag set to %1.").arg(tag));
 }
 
+DocumentOperationResult DocumentModule::setNodeZOrder(const QString &nodeId, int zOrder)
+{
+    if (!state_.isOpen) {
+        return makeFailureResult("There is no open document.");
+    }
+
+    const NodeModel *existingNode = findNodeById(state_.rootNodeModel, nodeId);
+    if (existingNode != nullptr && existingNode->zOrder == zOrder) {
+        return makeSuccessResult("Node zOrder unchanged.");
+    }
+
+    if (!setIntFieldInObject(&state_.rootNode, splitNodePath(nodeId), 0, "zOrder", zOrder)) {
+        return makeFailureResult(QString("Node not found: %1").arg(nodeId));
+    }
+
+    state_.isDirty = true;
+    rebuildDocumentTree(nodeId);
+    return makeSuccessResult(QString("Node zOrder set to %1.").arg(zOrder));
+}
+
 DocumentOperationResult DocumentModule::setNodeVisible(const QString &nodeId, bool visible)
 {
     if (!state_.isOpen) {

@@ -545,6 +545,16 @@ void MainWindow::updateInspectorPanel()
             tr("Update Tag Failed"));
     });
 
+    auto *zOrderSpin = new QSpinBox(inspector_content_);
+    zOrderSpin->setRange(-999999999, 999999999);
+    zOrderSpin->setKeyboardTracking(false);
+    zOrderSpin->setValue(selectedNode->zOrder);
+    connect(zOrderSpin, &QSpinBox::valueChanged, this, [this, nodeId = selectedNode->nodeId](int value) {
+        handleDocumentResult(
+            context_.commandModule().setNodeZOrder(nodeId, value),
+            tr("Update Z Order Failed"));
+    });
+
     auto *xSpin = new QDoubleSpinBox(inspector_content_);
     xSpin->setRange(-999999.0, 999999.0);
     xSpin->setDecimals(2);
@@ -649,6 +659,7 @@ void MainWindow::updateInspectorPanel()
     inspector_form_layout_->addRow(tr("Node ID"), new QLabel(selectedNode->nodeId, inspector_content_));
     inspector_form_layout_->addRow(tr("Business ID"), idEdit);
     inspector_form_layout_->addRow(tr("Tag"), tagSpin);
+    inspector_form_layout_->addRow(tr("Z Order"), zOrderSpin);
     inspector_form_layout_->addRow(tr("X"), xSpin);
     inspector_form_layout_->addRow(tr("Y"), ySpin);
     inspector_form_layout_->addRow(tr("Scale X"), scaleXSpin);

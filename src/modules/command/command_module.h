@@ -33,6 +33,7 @@ public:
     DocumentOperationResult setLayoutBackgroundResource(const QString &nodeId, const QString &backgroundResource);
     DocumentOperationResult replaceResource(const QString &nodeId, const QString &resource);
     DocumentOperationResult setNodeTag(const QString &nodeId, int tag);
+    DocumentOperationResult setNodeZOrder(const QString &nodeId, int zOrder);
     DocumentOperationResult setNodeVisible(const QString &nodeId, bool visible);
     DocumentOperationResult setNodeOpacity(const QString &nodeId, int opacity);
     DocumentOperationResult setNodeScaleX(const QString &nodeId, double scaleX);
@@ -64,6 +65,7 @@ private:
             SetButtonNormalResource,
             SetLayoutBackgroundResource,
             SetTag,
+            SetZOrder,
             SetVisible,
             SetOpacity,
             SetScaleX,

@@ -40,6 +40,7 @@ public:
     DocumentOperationResult setButtonNormalResource(const QString &nodeId, const QString &normalResource);
     DocumentOperationResult setLayoutBackgroundResource(const QString &nodeId, const QString &backgroundResource);
     DocumentOperationResult setNodeTag(const QString &nodeId, int tag);
+    DocumentOperationResult setNodeZOrder(const QString &nodeId, int zOrder);
     DocumentOperationResult setNodeVisible(const QString &nodeId, bool visible);
     DocumentOperationResult setNodeOpacity(const QString &nodeId, int opacity);
     DocumentOperationResult setNodePosition(const QString &nodeId, double x, double y);
