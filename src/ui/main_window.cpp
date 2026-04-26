@@ -157,6 +157,35 @@ void MainWindow::saveDocument()
     handleDocumentResult(context_.documentModule().saveDocument(targetFilePath), tr("Save UI Failed"));
 }
 
+void MainWindow::exportDocument()
+{
+    if (!context_.documentModule().hasOpenDocument()) {
+        return;
+    }
+
+    QString exportFileName = context_.documentModule().displayName();
+    if (exportFileName.isEmpty()) {
+        exportFileName = "untitled.ui.json";
+    }
+
+    const QString suggestedPath = QDir(context_.projectModule().exportRootPath()).filePath(exportFileName);
+    QString targetFilePath = QFileDialog::getSaveFileName(
+        this,
+        tr("Export UI JSON"),
+        suggestedPath,
+        tr("UI Files (*.ui.json);;JSON Files (*.json)"));
+    if (targetFilePath.isEmpty()) {
+        return;
+    }
+
+    if (!targetFilePath.endsWith(".ui.json", Qt::CaseInsensitive) &&
+        !targetFilePath.endsWith(".json", Qt::CaseInsensitive)) {
+        targetFilePath += ".ui.json";
+    }
+
+    handleDocumentResult(context_.documentModule().exportDocument(targetFilePath), tr("Export UI Failed"));
+}
+
 void MainWindow::deleteSelectedNode()
 {
     const NodeModel *selectedNode = context_.documentModule().selectedNode();
@@ -196,6 +225,7 @@ void MainWindow::setupMenus()
     open_ui_action_ = file_menu_->addAction(tr("Open UI"));
     save_action_ = file_menu_->addAction(tr("Save"));
     save_action_->setShortcut(QKeySequence::Save);
+    export_action_ = file_menu_->addAction(tr("Export UI JSON"));
     file_menu_->addSeparator();
     file_menu_->addAction(tr("Exit"), this, &QWidget::close);
 
@@ -224,6 +254,7 @@ void MainWindow::setupMenus()
     connect(new_ui_action_, &QAction::triggered, this, &MainWindow::createDocument);
     connect(open_ui_action_, &QAction::triggered, this, &MainWindow::openDocument);
     connect(save_action_, &QAction::triggered, this, &MainWindow::saveDocument);
+    connect(export_action_, &QAction::triggered, this, &MainWindow::exportDocument);
 }
 
 void MainWindow::setupStatusBar()
@@ -420,6 +451,7 @@ void MainWindow::refreshUiState()
     new_ui_action_->setEnabled(hasProject);
     open_ui_action_->setEnabled(hasProject);
     save_action_->setEnabled(hasProject && hasDocument && documentDirty);
+    export_action_->setEnabled(hasProject && hasDocument);
     undo_action_->setEnabled(hasDocument && context_.commandModule().canUndo());
     redo_action_->setEnabled(hasDocument && context_.commandModule().canRedo());
     delete_action_->setEnabled(

@@ -84,6 +84,11 @@ DocumentOperationResult DocumentModule::saveDocument(const QString &filePath)
     return saveResult;
 }
 
+DocumentOperationResult DocumentModule::exportDocument(const QString &filePath) const
+{
+    return DocumentStorage::save(filePath, state_);
+}
+
 const DocumentState &DocumentModule::state() const
 {
     return state_;

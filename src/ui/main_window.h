@@ -30,6 +30,7 @@ private:
     void createDocument();
     void openDocument();
     void saveDocument();
+    void exportDocument();
     void createProject();
     void openProject();
     void deleteSelectedNode();
@@ -82,6 +83,7 @@ private:
     QAction *new_ui_action_ = nullptr;
     QAction *open_ui_action_ = nullptr;
     QAction *save_action_ = nullptr;
+    QAction *export_action_ = nullptr;
     QAction *undo_action_ = nullptr;
     QAction *redo_action_ = nullptr;
     QAction *delete_action_ = nullptr;

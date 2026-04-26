@@ -16,6 +16,7 @@ public:
     DocumentOperationResult newDocument();
     DocumentOperationResult openDocument(const QString &filePath);
     DocumentOperationResult saveDocument(const QString &filePath = QString());
+    DocumentOperationResult exportDocument(const QString &filePath) const;
 
     const DocumentState &state() const;
     bool hasOpenDocument() const;
