@@ -795,6 +795,7 @@ void MainWindow::setupHierarchyDock()
     layout->addWidget(hierarchy_tree_);
     hierarchy_dock_->setWidget(container);
     addDockWidget(Qt::LeftDockWidgetArea, hierarchy_dock_);
+    view_menu_->addAction(hierarchy_dock_->toggleViewAction());
 }
 
 void MainWindow::setupInspectorDock()
@@ -806,6 +807,7 @@ void MainWindow::setupInspectorDock()
     inspector_form_layout_->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
     inspector_dock_->setWidget(inspector_content_);
     addDockWidget(Qt::RightDockWidgetArea, inspector_dock_);
+    view_menu_->addAction(inspector_dock_->toggleViewAction());
 }
 
 void MainWindow::setupResourceDock()
@@ -851,6 +853,7 @@ void MainWindow::setupResourceDock()
     layout->addWidget(resource_tree_);
     resource_dock_->setWidget(container);
     addDockWidget(Qt::LeftDockWidgetArea, resource_dock_);
+    view_menu_->addAction(resource_dock_->toggleViewAction());
 }
 
 void MainWindow::setupAutoSave()
