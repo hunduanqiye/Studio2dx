@@ -8,10 +8,14 @@
 #include <QFormLayout>
 #include <QFrame>
 #include <QFont>
+#include <QHBoxLayout>
+#include <QInputDialog>
 #include <QLabel>
+#include <QLineEdit>
 #include <QMessageBox>
 #include <QMenu>
 #include <QMenuBar>
+#include <QPushButton>
 #include <QStatusBar>
 #include <QStringList>
 #include <QTreeWidget>
@@ -20,6 +24,7 @@
 #include <QWidget>
 
 #include "app/application_context.h"
+#include "modules/document/document_node_factory.h"
 #include "modules/document/node_model.h"
 #include "modules/document/document_operation_result.h"
 #include "modules/project/project_operation_result.h"
@@ -52,6 +57,20 @@ void MainWindow::createProject()
 void MainWindow::createDocument()
 {
     handleDocumentResult(context_.documentModule().newDocument(), tr("New UI Failed"));
+}
+
+namespace
+{
+QString hierarchyParentNodeId(DocumentModule &documentModule)
+{
+    const NodeModel *selectedNode = documentModule.selectedNode();
+    if (selectedNode != nullptr) {
+        return selectedNode->nodeId;
+    }
+
+    const NodeModel *rootNode = documentModule.rootNodeModel();
+    return rootNode != nullptr ? rootNode->nodeId : QString();
+}
 }
 
 void MainWindow::openDocument()
@@ -205,11 +224,91 @@ void MainWindow::setupCentralPlaceholder()
 void MainWindow::setupHierarchyDock()
 {
     hierarchy_dock_ = new QDockWidget(tr("Hierarchy"), this);
-    hierarchy_tree_ = new QTreeWidget(hierarchy_dock_);
+    auto *container = new QWidget(hierarchy_dock_);
+    auto *layout = new QVBoxLayout(container);
+    layout->setContentsMargins(8, 8, 8, 8);
+    layout->setSpacing(8);
+
+    auto *buttonRow = new QHBoxLayout();
+    buttonRow->setContentsMargins(0, 0, 0, 0);
+    buttonRow->setSpacing(6);
+
+    add_node_button_ = new QPushButton(tr("Add"), container);
+    rename_node_button_ = new QPushButton(tr("Rename"), container);
+    delete_node_button_ = new QPushButton(tr("Delete"), container);
+
+    connect(add_node_button_, &QPushButton::clicked, this, [this]() {
+        const QString type = QInputDialog::getItem(
+            this,
+            tr("Add Node"),
+            tr("Control Type"),
+            DocumentNodeFactory::supportedNodeTypes(),
+            0,
+            false);
+        if (type.isEmpty()) {
+            return;
+        }
+
+        DocumentModule &documentModule = context_.documentModule();
+        handleDocumentResult(
+            documentModule.addChildNode(hierarchyParentNodeId(documentModule), type),
+            tr("Add Node Failed"));
+    });
+
+    connect(rename_node_button_, &QPushButton::clicked, this, [this]() {
+        const NodeModel *selectedNode = context_.documentModule().selectedNode();
+        if (selectedNode == nullptr) {
+            return;
+        }
+
+        bool confirmed = false;
+        const QString newName = QInputDialog::getText(
+            this,
+            tr("Rename Node"),
+            tr("Node Name"),
+            QLineEdit::Normal,
+            selectedNode->name,
+            &confirmed);
+        if (!confirmed) {
+            return;
+        }
+
+        handleDocumentResult(
+            context_.documentModule().renameNode(selectedNode->nodeId, newName),
+            tr("Rename Node Failed"));
+    });
+
+    connect(delete_node_button_, &QPushButton::clicked, this, [this]() {
+        const NodeModel *selectedNode = context_.documentModule().selectedNode();
+        if (selectedNode == nullptr) {
+            return;
+        }
+
+        if (QMessageBox::question(
+                this,
+                tr("Delete Node"),
+                tr("Delete node \"%1\"?").arg(selectedNode->name)) != QMessageBox::Yes) {
+            return;
+        }
+
+        handleDocumentResult(
+            context_.documentModule().deleteNode(selectedNode->nodeId),
+            tr("Delete Node Failed"));
+    });
+
+    buttonRow->addWidget(add_node_button_);
+    buttonRow->addWidget(rename_node_button_);
+    buttonRow->addWidget(delete_node_button_);
+    buttonRow->addStretch();
+
+    hierarchy_tree_ = new QTreeWidget(container);
     hierarchy_tree_->setHeaderLabels({tr("Node"), tr("Type")});
     hierarchy_tree_->setSelectionMode(QAbstractItemView::SingleSelection);
     connect(hierarchy_tree_, &QTreeWidget::itemSelectionChanged, this, &MainWindow::onHierarchySelectionChanged);
-    hierarchy_dock_->setWidget(hierarchy_tree_);
+
+    layout->addLayout(buttonRow);
+    layout->addWidget(hierarchy_tree_);
+    hierarchy_dock_->setWidget(container);
     addDockWidget(Qt::LeftDockWidgetArea, hierarchy_dock_);
 }
 
@@ -239,6 +338,12 @@ void MainWindow::refreshUiState()
     save_action_->setEnabled(hasProject && hasDocument && documentDirty);
     hierarchy_dock_->setEnabled(hasDocument);
     inspector_dock_->setEnabled(hasDocument);
+    add_node_button_->setEnabled(hasDocument);
+    rename_node_button_->setEnabled(hasDocument && context_.documentModule().selectedNode() != nullptr);
+    delete_node_button_->setEnabled(
+        hasDocument &&
+        context_.documentModule().selectedNode() != nullptr &&
+        context_.documentModule().selectedNode()->nodeId != "root");
     populateHierarchyTree();
     syncHierarchySelection();
     updateInspectorPanel();
@@ -399,6 +504,8 @@ void MainWindow::onHierarchySelectionChanged()
 
     const QString nodeId = currentItem->data(0, Qt::UserRole).toString();
     if (context_.documentModule().selectSingleNode(nodeId)) {
+        rename_node_button_->setEnabled(true);
+        delete_node_button_->setEnabled(nodeId != "root");
         updateInspectorPanel();
         updateModuleSummary();
     }

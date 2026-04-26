@@ -6,6 +6,7 @@
 class QAction;
 class QDockWidget;
 class QFormLayout;
+class QPushButton;
 class QLabel;
 class QMenu;
 class QTreeWidget;
@@ -54,6 +55,9 @@ private:
     QTreeWidget *hierarchy_tree_ = nullptr;
     QWidget *inspector_content_ = nullptr;
     QFormLayout *inspector_form_layout_ = nullptr;
+    QPushButton *add_node_button_ = nullptr;
+    QPushButton *rename_node_button_ = nullptr;
+    QPushButton *delete_node_button_ = nullptr;
     QMenu *file_menu_ = nullptr;
     QMenu *edit_menu_ = nullptr;
     QMenu *view_menu_ = nullptr;

@@ -1,7 +1,9 @@
 #include "modules/document/document_module.h"
 
+#include <QJsonArray>
 #include <QFileInfo>
 
+#include "modules/document/document_node_factory.h"
 #include "modules/document/document_tree_builder.h"
 #include "modules/document/document_storage.h"
 
@@ -21,6 +23,11 @@ DocumentOperationResult makeSuccessResult(const QString &message)
     result.success = true;
     result.message = message;
     return result;
+}
+
+QStringList splitNodePath(const QString &nodeId)
+{
+    return nodeId.split('/', Qt::SkipEmptyParts);
 }
 }
 
@@ -148,6 +155,95 @@ const SelectionState &DocumentModule::selection() const
     return state_.selection;
 }
 
+DocumentOperationResult DocumentModule::addChildNode(const QString &parentNodeId, const QString &type)
+{
+    if (!state_.isOpen) {
+        return makeFailureResult("There is no open document.");
+    }
+
+    if (!DocumentNodeFactory::isSupportedNodeType(type)) {
+        return makeFailureResult(QString("Unsupported node type: %1").arg(type));
+    }
+
+    QString targetParentId = parentNodeId;
+    if (targetParentId.isEmpty() || !nodeExists(targetParentId)) {
+        targetParentId = state_.rootNodeModel.nodeId;
+    }
+
+    const int previousChildCount = childCountAtNode(state_.rootNode, splitNodePath(targetParentId), 0);
+    if (previousChildCount < 0) {
+        return makeFailureResult(QString("Parent node not found: %1").arg(targetParentId));
+    }
+
+    const QJsonObject childObject = DocumentNodeFactory::createNode(type);
+    if (!addChildNodeInObject(&state_.rootNode, splitNodePath(targetParentId), 0, childObject)) {
+        return makeFailureResult(QString("Failed to add child node under: %1").arg(targetParentId));
+    }
+
+    state_.isDirty = true;
+    const QString newNodeId = QString("%1/%2").arg(targetParentId).arg(previousChildCount);
+    rebuildDocumentTree(newNodeId);
+    return makeSuccessResult(QString("%1 node added.").arg(type));
+}
+
+DocumentOperationResult DocumentModule::renameNode(const QString &nodeId, const QString &newName)
+{
+    if (!state_.isOpen) {
+        return makeFailureResult("There is no open document.");
+    }
+
+    const QString trimmedName = newName.trimmed();
+    if (trimmedName.isEmpty()) {
+        return makeFailureResult("Node name cannot be empty.");
+    }
+
+    if (!renameNodeInObject(&state_.rootNode, splitNodePath(nodeId), 0, trimmedName)) {
+        return makeFailureResult(QString("Node not found: %1").arg(nodeId));
+    }
+
+    state_.isDirty = true;
+    rebuildDocumentTree(nodeId);
+    return makeSuccessResult(QString("Node renamed to %1.").arg(trimmedName));
+}
+
+DocumentOperationResult DocumentModule::deleteNode(const QString &nodeId)
+{
+    if (!state_.isOpen) {
+        return makeFailureResult("There is no open document.");
+    }
+
+    if (nodeId == state_.rootNodeModel.nodeId) {
+        return makeFailureResult("Deleting the root node is not allowed.");
+    }
+
+    const QStringList pathParts = splitNodePath(nodeId);
+    if (pathParts.size() < 2) {
+        return makeFailureResult(QString("Invalid node id: %1").arg(nodeId));
+    }
+
+    const QString parentId = parentNodeId(nodeId);
+    const int deleteIndex = pathParts.last().toInt();
+    const int siblingCount = childCountAtNode(state_.rootNode, splitNodePath(parentId), 0);
+    if (siblingCount <= 0) {
+        return makeFailureResult(QString("Node not found: %1").arg(nodeId));
+    }
+
+    if (!deleteNodeInObject(&state_.rootNode, pathParts, 0)) {
+        return makeFailureResult(QString("Failed to delete node: %1").arg(nodeId));
+    }
+
+    QString nextSelection = parentId;
+    if (deleteIndex + 1 < siblingCount) {
+        nextSelection = QString("%1/%2").arg(parentId).arg(deleteIndex);
+    } else if (deleteIndex - 1 >= 0) {
+        nextSelection = QString("%1/%2").arg(parentId).arg(deleteIndex - 1);
+    }
+
+    state_.isDirty = true;
+    rebuildDocumentTree(nextSelection);
+    return makeSuccessResult("Node deleted.");
+}
+
 bool DocumentModule::selectSingleNode(const QString &nodeId)
 {
     if (!state_.isOpen) {
@@ -171,6 +267,156 @@ void DocumentModule::clearSelection()
 void DocumentModule::clear()
 {
     state_ = DocumentState{};
+}
+
+bool DocumentModule::renameNodeInObject(
+    QJsonObject *nodeObject,
+    const QStringList &pathParts,
+    int depth,
+    const QString &newName)
+{
+    if (nodeObject == nullptr || depth >= pathParts.size()) {
+        return false;
+    }
+
+    if (depth == pathParts.size() - 1) {
+        nodeObject->insert("name", newName);
+        return true;
+    }
+
+    const int childIndex = pathParts.at(depth + 1).toInt();
+    QJsonArray children = nodeObject->value("children").toArray();
+    if (childIndex < 0 || childIndex >= children.size() || !children.at(childIndex).isObject()) {
+        return false;
+    }
+
+    QJsonObject childObject = children.at(childIndex).toObject();
+    if (!renameNodeInObject(&childObject, pathParts, depth + 1, newName)) {
+        return false;
+    }
+
+    children[childIndex] = childObject;
+    nodeObject->insert("children", children);
+    return true;
+}
+
+bool DocumentModule::addChildNodeInObject(
+    QJsonObject *nodeObject,
+    const QStringList &pathParts,
+    int depth,
+    const QJsonObject &childObject)
+{
+    if (nodeObject == nullptr || depth >= pathParts.size()) {
+        return false;
+    }
+
+    if (depth == pathParts.size() - 1) {
+        QJsonArray children = nodeObject->value("children").toArray();
+        children.append(childObject);
+        nodeObject->insert("children", children);
+        return true;
+    }
+
+    const int childIndex = pathParts.at(depth + 1).toInt();
+    QJsonArray children = nodeObject->value("children").toArray();
+    if (childIndex < 0 || childIndex >= children.size() || !children.at(childIndex).isObject()) {
+        return false;
+    }
+
+    QJsonObject childNode = children.at(childIndex).toObject();
+    if (!addChildNodeInObject(&childNode, pathParts, depth + 1, childObject)) {
+        return false;
+    }
+
+    children[childIndex] = childNode;
+    nodeObject->insert("children", children);
+    return true;
+}
+
+bool DocumentModule::deleteNodeInObject(QJsonObject *nodeObject, const QStringList &pathParts, int depth)
+{
+    if (nodeObject == nullptr || depth >= pathParts.size() - 1) {
+        return false;
+    }
+
+    if (depth == pathParts.size() - 2) {
+        QJsonArray children = nodeObject->value("children").toArray();
+        const int childIndex = pathParts.last().toInt();
+        if (childIndex < 0 || childIndex >= children.size()) {
+            return false;
+        }
+
+        children.removeAt(childIndex);
+        nodeObject->insert("children", children);
+        return true;
+    }
+
+    const int childIndex = pathParts.at(depth + 1).toInt();
+    QJsonArray children = nodeObject->value("children").toArray();
+    if (childIndex < 0 || childIndex >= children.size() || !children.at(childIndex).isObject()) {
+        return false;
+    }
+
+    QJsonObject childObject = children.at(childIndex).toObject();
+    if (!deleteNodeInObject(&childObject, pathParts, depth + 1)) {
+        return false;
+    }
+
+    children[childIndex] = childObject;
+    nodeObject->insert("children", children);
+    return true;
+}
+
+int DocumentModule::childCountAtNode(const QJsonObject &nodeObject, const QStringList &pathParts, int depth) const
+{
+    if (depth >= pathParts.size()) {
+        return -1;
+    }
+
+    if (depth == pathParts.size() - 1) {
+        return nodeObject.value("children").toArray().size();
+    }
+
+    const int childIndex = pathParts.at(depth + 1).toInt();
+    const QJsonArray children = nodeObject.value("children").toArray();
+    if (childIndex < 0 || childIndex >= children.size() || !children.at(childIndex).isObject()) {
+        return -1;
+    }
+
+    return childCountAtNode(children.at(childIndex).toObject(), pathParts, depth + 1);
+}
+
+QString DocumentModule::parentNodeId(const QString &nodeId) const
+{
+    const int separatorIndex = nodeId.lastIndexOf('/');
+    if (separatorIndex <= 0) {
+        return QString();
+    }
+
+    return nodeId.left(separatorIndex);
+}
+
+QString DocumentModule::rebuildDocumentTree(const QString &preferredSelectionNodeId)
+{
+    state_.rootNodeModel = DocumentTreeBuilder::buildTree(state_.rootNode);
+
+    QString resolvedSelection = preferredSelectionNodeId;
+    if (resolvedSelection.isEmpty() || !nodeExists(resolvedSelection)) {
+        resolvedSelection = state_.rootNodeModel.nodeId;
+    }
+
+    state_.selection.selectedNodeIds = {resolvedSelection};
+    state_.selection.primaryNodeId = resolvedSelection;
+    return resolvedSelection;
+}
+
+bool DocumentModule::nodeExists(const QString &nodeId) const
+{
+    if (!state_.isOpen) {
+        return false;
+    }
+
+    return findNodeById(state_.rootNodeModel, nodeId) != nullptr;
 }
 
 const NodeModel *DocumentModule::findNodeById(const NodeModel &node, const QString &nodeId) const
