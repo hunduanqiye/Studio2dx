@@ -422,7 +422,7 @@ void CanvasView::drawNodeBody(QPainter *painter, const NodeModel &node, const QP
         painter->drawPolygon(polygon);
     }
 
-    if ((node.type == "Sprite" || node.type == "ImageView" || node.type == "Layout") &&
+    if ((node.type == "Sprite" || node.type == "ImageView" || node.type == "Button" || node.type == "Layout") &&
         pixmap.isNull() && !resourcePath.isEmpty() && bounds.width() >= 80.0 && bounds.height() >= 28.0) {
         painter->setPen(QColor(146, 82, 56));
         painter->drawText(bounds.adjusted(6, 4, -6, -4), Qt::AlignCenter | Qt::TextWordWrap, tr("Missing\n%1").arg(QFileInfo(resourcePath).fileName()));
