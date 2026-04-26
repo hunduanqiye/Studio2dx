@@ -36,6 +36,7 @@
 #include <QVBoxLayout>
 #include <QWidget>
 
+#include <algorithm>
 #include <cmath>
 #include <functional>
 #include <limits>
@@ -414,6 +415,13 @@ void MainWindow::setupMenus()
     align_vertical_center_action_ = align_menu_->addAction(tr("Vertical Center"), [this]() {
         alignSelectedNodes("verticalCenter");
     });
+    align_menu_->addSeparator();
+    distribute_horizontal_action_ = align_menu_->addAction(tr("Distribute Horizontally"), [this]() {
+        alignSelectedNodes("horizontalDistribute");
+    });
+    distribute_vertical_action_ = align_menu_->addAction(tr("Distribute Vertically"), [this]() {
+        alignSelectedNodes("verticalDistribute");
+    });
 
     view_menu_->addAction(tr("Reset Workspace"), [this]() {
         showPlaceholderMessage("Workspace docking hooks are reserved for a later step.");
@@ -664,6 +672,7 @@ void MainWindow::refreshUiState()
         context_.documentModule().selectedNode() != nullptr &&
         context_.documentModule().selectedNode()->nodeId != "root");
     const bool canAlign = hasDocument && context_.documentModule().selection().selectedNodeIds.size() > 1;
+    const bool canDistribute = hasDocument && context_.documentModule().selection().selectedNodeIds.size() > 2;
     align_menu_->setEnabled(canAlign);
     align_left_action_->setEnabled(canAlign);
     align_right_action_->setEnabled(canAlign);
@@ -671,6 +680,8 @@ void MainWindow::refreshUiState()
     align_bottom_action_->setEnabled(canAlign);
     align_horizontal_center_action_->setEnabled(canAlign);
     align_vertical_center_action_->setEnabled(canAlign);
+    distribute_horizontal_action_->setEnabled(canDistribute);
+    distribute_vertical_action_->setEnabled(canDistribute);
     hierarchy_dock_->setEnabled(hasDocument);
     inspector_dock_->setEnabled(hasDocument);
     resource_dock_->setEnabled(hasProject && context_.projectModule().resourceRootAvailable());
@@ -1184,6 +1195,51 @@ void MainWindow::alignSelectedNodes(const QString &mode)
     const double targetCenterX = (minLeft + maxRight) * 0.5;
     const double targetCenterY = (minBottom + maxTop) * 0.5;
     QVector<NodePositionChange> changes;
+
+    if (mode == "horizontalDistribute" || mode == "verticalDistribute") {
+        if (nodes.size() < 3) {
+            statusBar()->showMessage(tr("Select at least three non-root nodes to distribute."), 3000);
+            return;
+        }
+
+        if (mode == "horizontalDistribute") {
+            std::sort(nodes.begin(), nodes.end(), [](const AlignNode &left, const AlignNode &right) {
+                return left.left < right.left;
+            });
+
+            double totalWidth = 0.0;
+            for (const AlignNode &node : nodes) {
+                totalWidth += node.width;
+            }
+
+            const double gap = (maxRight - minLeft - totalWidth) / (nodes.size() - 1);
+            double cursor = minLeft;
+            for (const AlignNode &node : nodes) {
+                changes.push_back(NodePositionChange{node.nodeId, cursor + node.anchorX * node.width, node.y});
+                cursor += node.width + gap;
+            }
+        } else {
+            std::sort(nodes.begin(), nodes.end(), [](const AlignNode &left, const AlignNode &right) {
+                return left.bottom < right.bottom;
+            });
+
+            double totalHeight = 0.0;
+            for (const AlignNode &node : nodes) {
+                totalHeight += node.height;
+            }
+
+            const double gap = (maxTop - minBottom - totalHeight) / (nodes.size() - 1);
+            double cursor = minBottom;
+            for (const AlignNode &node : nodes) {
+                changes.push_back(NodePositionChange{node.nodeId, node.x, cursor + node.anchorY * node.height});
+                cursor += node.height + gap;
+            }
+        }
+
+        handleDocumentResult(context_.commandModule().moveNodes(changes), tr("Distribute Nodes Failed"));
+        return;
+    }
+
     for (const AlignNode &node : nodes) {
         NodePositionChange change;
         change.nodeId = node.nodeId;
