@@ -880,6 +880,172 @@ void MainWindow::updateInspectorPanel()
         return;
     }
 
+    const QStringList selectedNodeIds = context_.documentModule().selection().selectedNodeIds;
+    if (selectedNodeIds.size() > 1) {
+        const NodeModel *rootNode = context_.documentModule().rootNodeModel();
+        QVector<const NodeModel *> selectedNodes;
+        QStringList editableNodeIds;
+        for (const QString &nodeId : selectedNodeIds) {
+            const NodeModel *node = rootNode != nullptr ? findNodeById(*rootNode, nodeId) : nullptr;
+            if (node == nullptr || node->nodeId == "root") {
+                continue;
+            }
+            selectedNodes.push_back(node);
+            editableNodeIds.push_back(node->nodeId);
+        }
+
+        if (selectedNodes.isEmpty()) {
+            inspector_form_layout_->addRow(tr("State"), new QLabel(tr("No editable nodes selected."), inspector_content_));
+            return;
+        }
+
+        auto *stateLabel = new QLabel(tr("%1 nodes selected").arg(selectedNodes.size()), inspector_content_);
+
+        QString typeLabel = selectedNodes.first()->type;
+        for (const NodeModel *node : selectedNodes) {
+            if (node->type != typeLabel) {
+                typeLabel = tr("Mixed");
+                break;
+            }
+        }
+
+        auto *visibleCheck = new QCheckBox(inspector_content_);
+        visibleCheck->setTristate(true);
+        bool firstVisible = selectedNodes.first()->visible;
+        bool mixedVisible = false;
+        for (const NodeModel *node : selectedNodes) {
+            mixedVisible = mixedVisible || node->visible != firstVisible;
+        }
+        visibleCheck->setCheckState(mixedVisible ? Qt::PartiallyChecked : (firstVisible ? Qt::Checked : Qt::Unchecked));
+        connect(visibleCheck, &QCheckBox::checkStateChanged, this, [this, editableNodeIds](Qt::CheckState state) {
+            if (state == Qt::PartiallyChecked) {
+                return;
+            }
+            handleDocumentResult(
+                context_.commandModule().setNodesVisible(editableNodeIds, state == Qt::Checked),
+                tr("Update Visibility Failed"));
+        });
+
+        auto *opacitySpin = new QSpinBox(inspector_content_);
+        opacitySpin->setRange(0, 255);
+        opacitySpin->setKeyboardTracking(false);
+        opacitySpin->setValue(selectedNode->opacity);
+        connect(opacitySpin, &QSpinBox::valueChanged, this, [this, editableNodeIds](int value) {
+            handleDocumentResult(
+                context_.commandModule().setNodesOpacity(editableNodeIds, value),
+                tr("Update Opacity Failed"));
+        });
+
+        auto *tagSpin = new QSpinBox(inspector_content_);
+        tagSpin->setRange(-999999999, 999999999);
+        tagSpin->setKeyboardTracking(false);
+        tagSpin->setValue(selectedNode->tag);
+        connect(tagSpin, &QSpinBox::valueChanged, this, [this, editableNodeIds](int value) {
+            handleDocumentResult(
+                context_.commandModule().setNodesTag(editableNodeIds, value),
+                tr("Update Tag Failed"));
+        });
+
+        auto *zOrderSpin = new QSpinBox(inspector_content_);
+        zOrderSpin->setRange(-999999999, 999999999);
+        zOrderSpin->setKeyboardTracking(false);
+        zOrderSpin->setValue(selectedNode->zOrder);
+        connect(zOrderSpin, &QSpinBox::valueChanged, this, [this, editableNodeIds](int value) {
+            handleDocumentResult(
+                context_.commandModule().setNodesZOrder(editableNodeIds, value),
+                tr("Update Z Order Failed"));
+        });
+
+        auto makeDoubleSpin = [this](double value) {
+            auto *spin = new QDoubleSpinBox(inspector_content_);
+            spin->setRange(-999999.0, 999999.0);
+            spin->setDecimals(3);
+            spin->setKeyboardTracking(false);
+            spin->setValue(value);
+            return spin;
+        };
+
+        auto *xSpin = makeDoubleSpin(selectedNode->x);
+        connect(xSpin, &QDoubleSpinBox::valueChanged, this, [this, editableNodeIds](double value) {
+            QVector<NodePositionChange> changes;
+            const NodeModel *rootNode = context_.documentModule().rootNodeModel();
+            for (const QString &nodeId : editableNodeIds) {
+                const NodeModel *node = rootNode != nullptr ? findNodeById(*rootNode, nodeId) : nullptr;
+                if (node != nullptr) {
+                    changes.push_back(NodePositionChange{nodeId, value, node->y});
+                }
+            }
+            handleDocumentResult(context_.commandModule().moveNodes(changes), tr("Update Position X Failed"));
+        });
+
+        auto *ySpin = makeDoubleSpin(selectedNode->y);
+        connect(ySpin, &QDoubleSpinBox::valueChanged, this, [this, editableNodeIds](double value) {
+            QVector<NodePositionChange> changes;
+            const NodeModel *rootNode = context_.documentModule().rootNodeModel();
+            for (const QString &nodeId : editableNodeIds) {
+                const NodeModel *node = rootNode != nullptr ? findNodeById(*rootNode, nodeId) : nullptr;
+                if (node != nullptr) {
+                    changes.push_back(NodePositionChange{nodeId, node->x, value});
+                }
+            }
+            handleDocumentResult(context_.commandModule().moveNodes(changes), tr("Update Position Y Failed"));
+        });
+
+        auto *scaleXSpin = makeDoubleSpin(selectedNode->scaleX);
+        connect(scaleXSpin, &QDoubleSpinBox::valueChanged, this, [this, editableNodeIds](double value) {
+            handleDocumentResult(context_.commandModule().setNodesScaleX(editableNodeIds, value), tr("Update Scale X Failed"));
+        });
+
+        auto *scaleYSpin = makeDoubleSpin(selectedNode->scaleY);
+        connect(scaleYSpin, &QDoubleSpinBox::valueChanged, this, [this, editableNodeIds](double value) {
+            handleDocumentResult(context_.commandModule().setNodesScaleY(editableNodeIds, value), tr("Update Scale Y Failed"));
+        });
+
+        auto *rotationSpin = makeDoubleSpin(selectedNode->rotation);
+        connect(rotationSpin, &QDoubleSpinBox::valueChanged, this, [this, editableNodeIds](double value) {
+            handleDocumentResult(context_.commandModule().setNodesRotation(editableNodeIds, value), tr("Update Rotation Failed"));
+        });
+
+        auto *widthSpin = makeDoubleSpin(selectedNode->width);
+        connect(widthSpin, &QDoubleSpinBox::valueChanged, this, [this, editableNodeIds](double value) {
+            handleDocumentResult(context_.commandModule().setNodesWidth(editableNodeIds, value), tr("Update Width Failed"));
+        });
+
+        auto *heightSpin = makeDoubleSpin(selectedNode->height);
+        connect(heightSpin, &QDoubleSpinBox::valueChanged, this, [this, editableNodeIds](double value) {
+            handleDocumentResult(context_.commandModule().setNodesHeight(editableNodeIds, value), tr("Update Height Failed"));
+        });
+
+        auto *anchorXSpin = makeDoubleSpin(selectedNode->anchorX);
+        anchorXSpin->setRange(-999.0, 999.0);
+        connect(anchorXSpin, &QDoubleSpinBox::valueChanged, this, [this, editableNodeIds](double value) {
+            handleDocumentResult(context_.commandModule().setNodesAnchorX(editableNodeIds, value), tr("Update Anchor X Failed"));
+        });
+
+        auto *anchorYSpin = makeDoubleSpin(selectedNode->anchorY);
+        anchorYSpin->setRange(-999.0, 999.0);
+        connect(anchorYSpin, &QDoubleSpinBox::valueChanged, this, [this, editableNodeIds](double value) {
+            handleDocumentResult(context_.commandModule().setNodesAnchorY(editableNodeIds, value), tr("Update Anchor Y Failed"));
+        });
+
+        inspector_form_layout_->addRow(tr("State"), stateLabel);
+        inspector_form_layout_->addRow(tr("Type"), new QLabel(typeLabel, inspector_content_));
+        inspector_form_layout_->addRow(tr("Tag"), tagSpin);
+        inspector_form_layout_->addRow(tr("Z Order"), zOrderSpin);
+        inspector_form_layout_->addRow(tr("X"), xSpin);
+        inspector_form_layout_->addRow(tr("Y"), ySpin);
+        inspector_form_layout_->addRow(tr("Scale X"), scaleXSpin);
+        inspector_form_layout_->addRow(tr("Scale Y"), scaleYSpin);
+        inspector_form_layout_->addRow(tr("Rotation"), rotationSpin);
+        inspector_form_layout_->addRow(tr("Width"), widthSpin);
+        inspector_form_layout_->addRow(tr("Height"), heightSpin);
+        inspector_form_layout_->addRow(tr("Anchor X"), anchorXSpin);
+        inspector_form_layout_->addRow(tr("Anchor Y"), anchorYSpin);
+        inspector_form_layout_->addRow(tr("Visible"), visibleCheck);
+        inspector_form_layout_->addRow(tr("Opacity"), opacitySpin);
+        return;
+    }
+
     auto *nameEdit = new QLineEdit(selectedNode->name, inspector_content_);
     connect(nameEdit, &QLineEdit::editingFinished, this, [this, nameEdit, nodeId = selectedNode->nodeId]() {
         handleDocumentResult(

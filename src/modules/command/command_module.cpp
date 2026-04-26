@@ -488,54 +488,22 @@ DocumentOperationResult CommandModule::setDesignResolution(int width, int height
 
 DocumentOperationResult CommandModule::setNodeTag(const QString &nodeId, int tag)
 {
-    const NodeModel *node = findNodeById(nodeId);
-    if (node == nullptr) {
-        return makeFailureResult(QString("Node not found: %1").arg(nodeId));
-    }
+    return setIntProperty(EditorCommand::Type::SetTag, nodeId, tag);
+}
 
-    if (node->tag == tag) {
-        return makeSuccessResult("Node tag unchanged.");
-    }
-
-    EditorCommand command;
-    command.type = EditorCommand::Type::SetTag;
-    command.nodeId = nodeId;
-    command.oldInt = node->tag;
-    command.newInt = tag;
-
-    const DocumentOperationResult result = document_module_.setNodeTag(nodeId, tag);
-    if (result.success) {
-        undo_stack_.push_back(command);
-        redo_stack_.clear();
-    }
-
-    return result;
+DocumentOperationResult CommandModule::setNodesTag(const QStringList &nodeIds, int tag)
+{
+    return setIntPropertyForNodes(EditorCommand::Type::SetTag, nodeIds, tag);
 }
 
 DocumentOperationResult CommandModule::setNodeZOrder(const QString &nodeId, int zOrder)
 {
-    const NodeModel *node = findNodeById(nodeId);
-    if (node == nullptr) {
-        return makeFailureResult(QString("Node not found: %1").arg(nodeId));
-    }
+    return setIntProperty(EditorCommand::Type::SetZOrder, nodeId, zOrder);
+}
 
-    if (node->zOrder == zOrder) {
-        return makeSuccessResult("Node zOrder unchanged.");
-    }
-
-    EditorCommand command;
-    command.type = EditorCommand::Type::SetZOrder;
-    command.nodeId = nodeId;
-    command.oldInt = node->zOrder;
-    command.newInt = zOrder;
-
-    const DocumentOperationResult result = document_module_.setNodeZOrder(nodeId, zOrder);
-    if (result.success) {
-        undo_stack_.push_back(command);
-        redo_stack_.clear();
-    }
-
-    return result;
+DocumentOperationResult CommandModule::setNodesZOrder(const QStringList &nodeIds, int zOrder)
+{
+    return setIntPropertyForNodes(EditorCommand::Type::SetZOrder, nodeIds, zOrder);
 }
 
 DocumentOperationResult CommandModule::setNodeCustomData(const QString &nodeId, const QJsonObject &customData)
@@ -567,54 +535,22 @@ DocumentOperationResult CommandModule::setNodeCustomData(const QString &nodeId, 
 
 DocumentOperationResult CommandModule::setNodeVisible(const QString &nodeId, bool visible)
 {
-    const NodeModel *node = findNodeById(nodeId);
-    if (node == nullptr) {
-        return makeFailureResult(QString("Node not found: %1").arg(nodeId));
-    }
+    return setBoolProperty(EditorCommand::Type::SetVisible, nodeId, visible);
+}
 
-    if (node->visible == visible) {
-        return makeSuccessResult("Node visibility unchanged.");
-    }
-
-    EditorCommand command;
-    command.type = EditorCommand::Type::SetVisible;
-    command.nodeId = nodeId;
-    command.oldVisible = node->visible;
-    command.newVisible = visible;
-
-    const DocumentOperationResult result = document_module_.setNodeVisible(nodeId, visible);
-    if (result.success) {
-        undo_stack_.push_back(command);
-        redo_stack_.clear();
-    }
-
-    return result;
+DocumentOperationResult CommandModule::setNodesVisible(const QStringList &nodeIds, bool visible)
+{
+    return setBoolPropertyForNodes(EditorCommand::Type::SetVisible, nodeIds, visible);
 }
 
 DocumentOperationResult CommandModule::setNodeOpacity(const QString &nodeId, int opacity)
 {
-    const NodeModel *node = findNodeById(nodeId);
-    if (node == nullptr) {
-        return makeFailureResult(QString("Node not found: %1").arg(nodeId));
-    }
+    return setIntProperty(EditorCommand::Type::SetOpacity, nodeId, opacity);
+}
 
-    if (node->opacity == opacity) {
-        return makeSuccessResult("Node opacity unchanged.");
-    }
-
-    EditorCommand command;
-    command.type = EditorCommand::Type::SetOpacity;
-    command.nodeId = nodeId;
-    command.oldOpacity = node->opacity;
-    command.newOpacity = opacity;
-
-    const DocumentOperationResult result = document_module_.setNodeOpacity(nodeId, opacity);
-    if (result.success) {
-        undo_stack_.push_back(command);
-        redo_stack_.clear();
-    }
-
-    return result;
+DocumentOperationResult CommandModule::setNodesOpacity(const QStringList &nodeIds, int opacity)
+{
+    return setIntPropertyForNodes(EditorCommand::Type::SetOpacity, nodeIds, opacity);
 }
 
 DocumentOperationResult CommandModule::setNodeScaleX(const QString &nodeId, double scaleX)
@@ -622,9 +558,19 @@ DocumentOperationResult CommandModule::setNodeScaleX(const QString &nodeId, doub
     return setDoubleProperty(EditorCommand::Type::SetScaleX, nodeId, scaleX);
 }
 
+DocumentOperationResult CommandModule::setNodesScaleX(const QStringList &nodeIds, double scaleX)
+{
+    return setDoublePropertyForNodes(EditorCommand::Type::SetScaleX, nodeIds, scaleX);
+}
+
 DocumentOperationResult CommandModule::setNodeScaleY(const QString &nodeId, double scaleY)
 {
     return setDoubleProperty(EditorCommand::Type::SetScaleY, nodeId, scaleY);
+}
+
+DocumentOperationResult CommandModule::setNodesScaleY(const QStringList &nodeIds, double scaleY)
+{
+    return setDoublePropertyForNodes(EditorCommand::Type::SetScaleY, nodeIds, scaleY);
 }
 
 DocumentOperationResult CommandModule::setNodeRotation(const QString &nodeId, double rotation)
@@ -632,9 +578,19 @@ DocumentOperationResult CommandModule::setNodeRotation(const QString &nodeId, do
     return setDoubleProperty(EditorCommand::Type::SetRotation, nodeId, rotation);
 }
 
+DocumentOperationResult CommandModule::setNodesRotation(const QStringList &nodeIds, double rotation)
+{
+    return setDoublePropertyForNodes(EditorCommand::Type::SetRotation, nodeIds, rotation);
+}
+
 DocumentOperationResult CommandModule::setNodeWidth(const QString &nodeId, double width)
 {
     return setDoubleProperty(EditorCommand::Type::SetWidth, nodeId, width);
+}
+
+DocumentOperationResult CommandModule::setNodesWidth(const QStringList &nodeIds, double width)
+{
+    return setDoublePropertyForNodes(EditorCommand::Type::SetWidth, nodeIds, width);
 }
 
 DocumentOperationResult CommandModule::setNodeHeight(const QString &nodeId, double height)
@@ -642,14 +598,29 @@ DocumentOperationResult CommandModule::setNodeHeight(const QString &nodeId, doub
     return setDoubleProperty(EditorCommand::Type::SetHeight, nodeId, height);
 }
 
+DocumentOperationResult CommandModule::setNodesHeight(const QStringList &nodeIds, double height)
+{
+    return setDoublePropertyForNodes(EditorCommand::Type::SetHeight, nodeIds, height);
+}
+
 DocumentOperationResult CommandModule::setNodeAnchorX(const QString &nodeId, double anchorX)
 {
     return setDoubleProperty(EditorCommand::Type::SetAnchorX, nodeId, anchorX);
 }
 
+DocumentOperationResult CommandModule::setNodesAnchorX(const QStringList &nodeIds, double anchorX)
+{
+    return setDoublePropertyForNodes(EditorCommand::Type::SetAnchorX, nodeIds, anchorX);
+}
+
 DocumentOperationResult CommandModule::setNodeAnchorY(const QString &nodeId, double anchorY)
 {
     return setDoubleProperty(EditorCommand::Type::SetAnchorY, nodeId, anchorY);
+}
+
+DocumentOperationResult CommandModule::setNodesAnchorY(const QStringList &nodeIds, double anchorY)
+{
+    return setDoublePropertyForNodes(EditorCommand::Type::SetAnchorY, nodeIds, anchorY);
 }
 
 DocumentOperationResult CommandModule::undo()
@@ -702,6 +673,39 @@ DocumentOperationResult CommandModule::undo()
         result = document_module_.setNodeVisible(command.nodeId, command.oldVisible);
     } else if (command.type == EditorCommand::Type::SetOpacity) {
         result = document_module_.setNodeOpacity(command.nodeId, command.oldOpacity);
+    } else if (command.type == EditorCommand::Type::SetBatchInt) {
+        result = makeSuccessResult("Undo.");
+        for (int i = 0; i < command.nodeIds.size(); ++i) {
+            result = applyIntProperty(command.propertyType, command.nodeIds.at(i), command.oldInts.at(i));
+            if (!result.success) {
+                break;
+            }
+        }
+        if (result.success) {
+            document_module_.selectNodes(command.selectedNodeIds, command.primaryNodeId);
+        }
+    } else if (command.type == EditorCommand::Type::SetBatchBool) {
+        result = makeSuccessResult("Undo.");
+        for (int i = 0; i < command.nodeIds.size(); ++i) {
+            result = applyBoolProperty(command.propertyType, command.nodeIds.at(i), command.oldBools.at(i));
+            if (!result.success) {
+                break;
+            }
+        }
+        if (result.success) {
+            document_module_.selectNodes(command.selectedNodeIds, command.primaryNodeId);
+        }
+    } else if (command.type == EditorCommand::Type::SetBatchDouble) {
+        result = makeSuccessResult("Undo.");
+        for (int i = 0; i < command.nodeIds.size(); ++i) {
+            result = applyDoubleProperty(command.propertyType, command.nodeIds.at(i), command.oldDoubles.at(i));
+            if (!result.success) {
+                break;
+            }
+        }
+        if (result.success) {
+            document_module_.selectNodes(command.selectedNodeIds, command.primaryNodeId);
+        }
     } else {
         result = applyDoubleProperty(command.type, command.nodeId, command.oldDouble);
     }
@@ -764,6 +768,39 @@ DocumentOperationResult CommandModule::redo()
         result = document_module_.setNodeVisible(command.nodeId, command.newVisible);
     } else if (command.type == EditorCommand::Type::SetOpacity) {
         result = document_module_.setNodeOpacity(command.nodeId, command.newOpacity);
+    } else if (command.type == EditorCommand::Type::SetBatchInt) {
+        result = makeSuccessResult("Redo.");
+        for (int i = 0; i < command.nodeIds.size(); ++i) {
+            result = applyIntProperty(command.propertyType, command.nodeIds.at(i), command.newInts.at(i));
+            if (!result.success) {
+                break;
+            }
+        }
+        if (result.success) {
+            document_module_.selectNodes(command.selectedNodeIds, command.primaryNodeId);
+        }
+    } else if (command.type == EditorCommand::Type::SetBatchBool) {
+        result = makeSuccessResult("Redo.");
+        for (int i = 0; i < command.nodeIds.size(); ++i) {
+            result = applyBoolProperty(command.propertyType, command.nodeIds.at(i), command.newBools.at(i));
+            if (!result.success) {
+                break;
+            }
+        }
+        if (result.success) {
+            document_module_.selectNodes(command.selectedNodeIds, command.primaryNodeId);
+        }
+    } else if (command.type == EditorCommand::Type::SetBatchDouble) {
+        result = makeSuccessResult("Redo.");
+        for (int i = 0; i < command.nodeIds.size(); ++i) {
+            result = applyDoubleProperty(command.propertyType, command.nodeIds.at(i), command.newDoubles.at(i));
+            if (!result.success) {
+                break;
+            }
+        }
+        if (result.success) {
+            document_module_.selectNodes(command.selectedNodeIds, command.primaryNodeId);
+        }
     } else {
         result = applyDoubleProperty(command.type, command.nodeId, command.newDouble);
     }
@@ -792,6 +829,202 @@ void CommandModule::clear()
     redo_stack_.clear();
 }
 
+DocumentOperationResult CommandModule::setIntProperty(EditorCommand::Type type, const QString &nodeId, int value)
+{
+    const NodeModel *node = findNodeById(nodeId);
+    if (node == nullptr) {
+        return makeFailureResult(QString("Node not found: %1").arg(nodeId));
+    }
+
+    const int oldValue = intPropertyValue(type, *node);
+    if (oldValue == value) {
+        return makeSuccessResult("Node property unchanged.");
+    }
+
+    EditorCommand command;
+    command.type = type;
+    command.nodeId = nodeId;
+    command.oldInt = oldValue;
+    command.newInt = value;
+    if (type == EditorCommand::Type::SetOpacity) {
+        command.oldOpacity = oldValue;
+        command.newOpacity = value;
+    }
+
+    const DocumentOperationResult result = applyIntProperty(type, nodeId, value);
+    if (result.success) {
+        undo_stack_.push_back(command);
+        redo_stack_.clear();
+    }
+
+    return result;
+}
+
+DocumentOperationResult CommandModule::setIntPropertyForNodes(
+    EditorCommand::Type type,
+    const QStringList &nodeIds,
+    int value)
+{
+    EditorCommand command;
+    command.type = EditorCommand::Type::SetBatchInt;
+    command.propertyType = type;
+    command.selectedNodeIds = document_module_.selection().selectedNodeIds;
+    command.primaryNodeId = document_module_.selection().primaryNodeId;
+
+    for (const QString &nodeId : nodeIds) {
+        const NodeModel *node = findNodeById(nodeId);
+        if (node == nullptr || node->nodeId == "root") {
+            continue;
+        }
+
+        const int oldValue = intPropertyValue(type, *node);
+        if (oldValue == value) {
+            continue;
+        }
+
+        command.nodeIds.push_back(nodeId);
+        command.oldInts.push_back(oldValue);
+        command.newInts.push_back(value);
+    }
+
+    if (command.nodeIds.isEmpty()) {
+        return makeSuccessResult("Node properties unchanged.");
+    }
+
+    DocumentOperationResult result = makeSuccessResult("Node properties updated.");
+    for (int i = 0; i < command.nodeIds.size(); ++i) {
+        result = applyIntProperty(type, command.nodeIds.at(i), command.newInts.at(i));
+        if (!result.success) {
+            return result;
+        }
+    }
+
+    document_module_.selectNodes(command.selectedNodeIds, command.primaryNodeId);
+    undo_stack_.push_back(command);
+    redo_stack_.clear();
+    return makeSuccessResult("Node properties updated.");
+}
+
+DocumentOperationResult CommandModule::applyIntProperty(EditorCommand::Type type, const QString &nodeId, int value)
+{
+    if (type == EditorCommand::Type::SetTag) {
+        return document_module_.setNodeTag(nodeId, value);
+    }
+    if (type == EditorCommand::Type::SetZOrder) {
+        return document_module_.setNodeZOrder(nodeId, value);
+    }
+    if (type == EditorCommand::Type::SetOpacity) {
+        return document_module_.setNodeOpacity(nodeId, value);
+    }
+
+    return makeFailureResult("Unsupported int property command.");
+}
+
+int CommandModule::intPropertyValue(EditorCommand::Type type, const NodeModel &node) const
+{
+    if (type == EditorCommand::Type::SetTag) {
+        return node.tag;
+    }
+    if (type == EditorCommand::Type::SetZOrder) {
+        return node.zOrder;
+    }
+    if (type == EditorCommand::Type::SetOpacity) {
+        return node.opacity;
+    }
+
+    return 0;
+}
+
+DocumentOperationResult CommandModule::setBoolProperty(EditorCommand::Type type, const QString &nodeId, bool value)
+{
+    const NodeModel *node = findNodeById(nodeId);
+    if (node == nullptr) {
+        return makeFailureResult(QString("Node not found: %1").arg(nodeId));
+    }
+
+    const bool oldValue = boolPropertyValue(type, *node);
+    if (oldValue == value) {
+        return makeSuccessResult("Node property unchanged.");
+    }
+
+    EditorCommand command;
+    command.type = type;
+    command.nodeId = nodeId;
+    command.oldVisible = oldValue;
+    command.newVisible = value;
+
+    const DocumentOperationResult result = applyBoolProperty(type, nodeId, value);
+    if (result.success) {
+        undo_stack_.push_back(command);
+        redo_stack_.clear();
+    }
+
+    return result;
+}
+
+DocumentOperationResult CommandModule::setBoolPropertyForNodes(
+    EditorCommand::Type type,
+    const QStringList &nodeIds,
+    bool value)
+{
+    EditorCommand command;
+    command.type = EditorCommand::Type::SetBatchBool;
+    command.propertyType = type;
+    command.selectedNodeIds = document_module_.selection().selectedNodeIds;
+    command.primaryNodeId = document_module_.selection().primaryNodeId;
+
+    for (const QString &nodeId : nodeIds) {
+        const NodeModel *node = findNodeById(nodeId);
+        if (node == nullptr || node->nodeId == "root") {
+            continue;
+        }
+
+        const bool oldValue = boolPropertyValue(type, *node);
+        if (oldValue == value) {
+            continue;
+        }
+
+        command.nodeIds.push_back(nodeId);
+        command.oldBools.push_back(oldValue);
+        command.newBools.push_back(value);
+    }
+
+    if (command.nodeIds.isEmpty()) {
+        return makeSuccessResult("Node properties unchanged.");
+    }
+
+    DocumentOperationResult result = makeSuccessResult("Node properties updated.");
+    for (int i = 0; i < command.nodeIds.size(); ++i) {
+        result = applyBoolProperty(type, command.nodeIds.at(i), command.newBools.at(i));
+        if (!result.success) {
+            return result;
+        }
+    }
+
+    document_module_.selectNodes(command.selectedNodeIds, command.primaryNodeId);
+    undo_stack_.push_back(command);
+    redo_stack_.clear();
+    return makeSuccessResult("Node properties updated.");
+}
+
+DocumentOperationResult CommandModule::applyBoolProperty(EditorCommand::Type type, const QString &nodeId, bool value)
+{
+    if (type == EditorCommand::Type::SetVisible) {
+        return document_module_.setNodeVisible(nodeId, value);
+    }
+
+    return makeFailureResult("Unsupported bool property command.");
+}
+
+bool CommandModule::boolPropertyValue(EditorCommand::Type type, const NodeModel &node) const
+{
+    if (type == EditorCommand::Type::SetVisible) {
+        return node.visible;
+    }
+
+    return false;
+}
+
 DocumentOperationResult CommandModule::setDoubleProperty(EditorCommand::Type type, const QString &nodeId, double value)
 {
     const NodeModel *node = findNodeById(nodeId);
@@ -817,6 +1050,51 @@ DocumentOperationResult CommandModule::setDoubleProperty(EditorCommand::Type typ
     }
 
     return result;
+}
+
+DocumentOperationResult CommandModule::setDoublePropertyForNodes(
+    EditorCommand::Type type,
+    const QStringList &nodeIds,
+    double value)
+{
+    EditorCommand command;
+    command.type = EditorCommand::Type::SetBatchDouble;
+    command.propertyType = type;
+    command.selectedNodeIds = document_module_.selection().selectedNodeIds;
+    command.primaryNodeId = document_module_.selection().primaryNodeId;
+
+    for (const QString &nodeId : nodeIds) {
+        const NodeModel *node = findNodeById(nodeId);
+        if (node == nullptr || node->nodeId == "root") {
+            continue;
+        }
+
+        const double oldValue = doublePropertyValue(type, *node);
+        if (oldValue == value) {
+            continue;
+        }
+
+        command.nodeIds.push_back(nodeId);
+        command.oldDoubles.push_back(oldValue);
+        command.newDoubles.push_back(value);
+    }
+
+    if (command.nodeIds.isEmpty()) {
+        return makeSuccessResult("Node properties unchanged.");
+    }
+
+    DocumentOperationResult result = makeSuccessResult("Node properties updated.");
+    for (int i = 0; i < command.nodeIds.size(); ++i) {
+        result = applyDoubleProperty(type, command.nodeIds.at(i), command.newDoubles.at(i));
+        if (!result.success) {
+            return result;
+        }
+    }
+
+    document_module_.selectNodes(command.selectedNodeIds, command.primaryNodeId);
+    undo_stack_.push_back(command);
+    redo_stack_.clear();
+    return makeSuccessResult("Node properties updated.");
 }
 
 DocumentOperationResult CommandModule::applyNodePositions(

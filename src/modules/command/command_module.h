@@ -45,17 +45,28 @@ public:
     DocumentOperationResult replaceResource(const QString &nodeId, const QString &resource);
     DocumentOperationResult setDesignResolution(int width, int height);
     DocumentOperationResult setNodeTag(const QString &nodeId, int tag);
+    DocumentOperationResult setNodesTag(const QStringList &nodeIds, int tag);
     DocumentOperationResult setNodeZOrder(const QString &nodeId, int zOrder);
+    DocumentOperationResult setNodesZOrder(const QStringList &nodeIds, int zOrder);
     DocumentOperationResult setNodeCustomData(const QString &nodeId, const QJsonObject &customData);
     DocumentOperationResult setNodeVisible(const QString &nodeId, bool visible);
+    DocumentOperationResult setNodesVisible(const QStringList &nodeIds, bool visible);
     DocumentOperationResult setNodeOpacity(const QString &nodeId, int opacity);
+    DocumentOperationResult setNodesOpacity(const QStringList &nodeIds, int opacity);
     DocumentOperationResult setNodeScaleX(const QString &nodeId, double scaleX);
+    DocumentOperationResult setNodesScaleX(const QStringList &nodeIds, double scaleX);
     DocumentOperationResult setNodeScaleY(const QString &nodeId, double scaleY);
+    DocumentOperationResult setNodesScaleY(const QStringList &nodeIds, double scaleY);
     DocumentOperationResult setNodeRotation(const QString &nodeId, double rotation);
+    DocumentOperationResult setNodesRotation(const QStringList &nodeIds, double rotation);
     DocumentOperationResult setNodeWidth(const QString &nodeId, double width);
+    DocumentOperationResult setNodesWidth(const QStringList &nodeIds, double width);
     DocumentOperationResult setNodeHeight(const QString &nodeId, double height);
+    DocumentOperationResult setNodesHeight(const QStringList &nodeIds, double height);
     DocumentOperationResult setNodeAnchorX(const QString &nodeId, double anchorX);
+    DocumentOperationResult setNodesAnchorX(const QStringList &nodeIds, double anchorX);
     DocumentOperationResult setNodeAnchorY(const QString &nodeId, double anchorY);
+    DocumentOperationResult setNodesAnchorY(const QStringList &nodeIds, double anchorY);
     DocumentOperationResult undo();
     DocumentOperationResult redo();
     bool canUndo() const;
@@ -91,7 +102,10 @@ private:
             SetWidth,
             SetHeight,
             SetAnchorX,
-            SetAnchorY
+            SetAnchorY,
+            SetBatchInt,
+            SetBatchBool,
+            SetBatchDouble
         };
 
         Type type = Type::AddNode;
@@ -128,9 +142,35 @@ private:
         int newOpacity = 255;
         double oldDouble = 0.0;
         double newDouble = 0.0;
+        Type propertyType = Type::AddNode;
+        QStringList nodeIds;
+        QVector<int> oldInts;
+        QVector<int> newInts;
+        QVector<bool> oldBools;
+        QVector<bool> newBools;
+        QVector<double> oldDoubles;
+        QVector<double> newDoubles;
     };
 
+    DocumentOperationResult setIntProperty(EditorCommand::Type type, const QString &nodeId, int value);
+    DocumentOperationResult setIntPropertyForNodes(
+        EditorCommand::Type type,
+        const QStringList &nodeIds,
+        int value);
+    DocumentOperationResult applyIntProperty(EditorCommand::Type type, const QString &nodeId, int value);
+    int intPropertyValue(EditorCommand::Type type, const NodeModel &node) const;
+    DocumentOperationResult setBoolProperty(EditorCommand::Type type, const QString &nodeId, bool value);
+    DocumentOperationResult setBoolPropertyForNodes(
+        EditorCommand::Type type,
+        const QStringList &nodeIds,
+        bool value);
+    DocumentOperationResult applyBoolProperty(EditorCommand::Type type, const QString &nodeId, bool value);
+    bool boolPropertyValue(EditorCommand::Type type, const NodeModel &node) const;
     DocumentOperationResult setDoubleProperty(EditorCommand::Type type, const QString &nodeId, double value);
+    DocumentOperationResult setDoublePropertyForNodes(
+        EditorCommand::Type type,
+        const QStringList &nodeIds,
+        double value);
     DocumentOperationResult applyNodePositions(
         const QVector<NodePositionChange> &positions,
         const QStringList &selectedNodeIds,
