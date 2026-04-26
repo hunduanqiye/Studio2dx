@@ -25,6 +25,7 @@
 #include <QMenuBar>
 #include <QPushButton>
 #include <QDoubleSpinBox>
+#include <QSettings>
 #include <QSortFilterProxyModel>
 #include <QSpinBox>
 #include <QStatusBar>
@@ -241,6 +242,25 @@ void MainWindow::openProject()
     }
 
     handleProjectResult(context_.projectModule().openProject(directory), tr("Open Project Failed"));
+}
+
+void MainWindow::openRecentProject(const QString &projectRootPath)
+{
+    if (projectRootPath.isEmpty()) {
+        return;
+    }
+
+    if (!QFileInfo(projectRootPath).isDir()) {
+        QSettings settings;
+        QStringList recentProjects = settings.value("recentProjects").toStringList();
+        recentProjects.removeAll(projectRootPath);
+        settings.setValue("recentProjects", recentProjects);
+        refreshRecentProjectsMenu();
+        QMessageBox::warning(this, tr("Open Project Failed"), tr("Recent project path no longer exists."));
+        return;
+    }
+
+    handleProjectResult(context_.projectModule().openProject(projectRootPath), tr("Open Project Failed"));
 }
 
 void MainWindow::editProjectSettings()
@@ -635,6 +655,7 @@ void MainWindow::setupMenus()
 
     new_project_action_ = file_menu_->addAction(tr("New Project"));
     open_project_action_ = file_menu_->addAction(tr("Open Project"));
+    recent_projects_menu_ = file_menu_->addMenu(tr("Recent Projects"));
     project_settings_action_ = file_menu_->addAction(tr("Project Settings"), this, &MainWindow::editProjectSettings);
     file_menu_->addSeparator();
     new_ui_action_ = file_menu_->addAction(tr("New UI"));
@@ -753,6 +774,7 @@ void MainWindow::setupMenus()
     connect(open_ui_action_, &QAction::triggered, this, &MainWindow::openDocument);
     connect(save_action_, &QAction::triggered, this, &MainWindow::saveDocument);
     connect(export_action_, &QAction::triggered, this, &MainWindow::exportDocument);
+    refreshRecentProjectsMenu();
 }
 
 void MainWindow::setupStatusBar()
@@ -1938,11 +1960,51 @@ void MainWindow::handleProjectResult(const ProjectOperationResult &result, const
 
     context_.documentModule().clear();
     context_.commandModule().clear();
+    addRecentProjectPath(context_.projectModule().projectRootPath());
     statusBar()->showMessage(result.message, result.warningOnly ? 8000 : 5000);
     if (result.warningOnly) {
         QMessageBox::warning(this, tr("Project Opened With Warnings"), result.message);
     }
     refreshUiState();
+}
+
+void MainWindow::addRecentProjectPath(const QString &projectRootPath)
+{
+    if (projectRootPath.isEmpty()) {
+        return;
+    }
+
+    const QString absolutePath = QFileInfo(projectRootPath).absoluteFilePath();
+    QSettings settings;
+    QStringList recentProjects = settings.value("recentProjects").toStringList();
+    recentProjects.removeAll(absolutePath);
+    recentProjects.push_front(absolutePath);
+    while (recentProjects.size() > 10) {
+        recentProjects.removeLast();
+    }
+
+    settings.setValue("recentProjects", recentProjects);
+    refreshRecentProjectsMenu();
+}
+
+void MainWindow::refreshRecentProjectsMenu()
+{
+    if (recent_projects_menu_ == nullptr) {
+        return;
+    }
+
+    recent_projects_menu_->clear();
+
+    QSettings settings;
+    const QStringList recentProjects = settings.value("recentProjects").toStringList();
+    for (const QString &projectRootPath : recentProjects) {
+        QAction *action = recent_projects_menu_->addAction(projectRootPath);
+        connect(action, &QAction::triggered, this, [this, projectRootPath]() {
+            openRecentProject(projectRootPath);
+        });
+    }
+
+    recent_projects_menu_->setEnabled(!recentProjects.isEmpty());
 }
 
 void MainWindow::showPlaceholderMessage(const QString &message)

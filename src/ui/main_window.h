@@ -37,6 +37,7 @@ private:
     void exportDocument();
     void createProject();
     void openProject();
+    void openRecentProject(const QString &projectRootPath);
     void editProjectSettings();
     void deleteSelectedNode();
     void copySelectedNode();
@@ -69,6 +70,8 @@ private:
     void onHierarchySelectionChanged();
     void handleDocumentResult(const DocumentOperationResult &result, const QString &failureTitle);
     void handleProjectResult(const ProjectOperationResult &result, const QString &failureTitle);
+    void addRecentProjectPath(const QString &projectRootPath);
+    void refreshRecentProjectsMenu();
     void showPlaceholderMessage(const QString &message);
 
     ApplicationContext &context_;
@@ -94,6 +97,7 @@ private:
     QMenu *view_menu_ = nullptr;
     QMenu *help_menu_ = nullptr;
     QMenu *align_menu_ = nullptr;
+    QMenu *recent_projects_menu_ = nullptr;
     QAction *new_project_action_ = nullptr;
     QAction *open_project_action_ = nullptr;
     QAction *project_settings_action_ = nullptr;
