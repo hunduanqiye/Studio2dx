@@ -20,6 +20,8 @@ public:
     DocumentOperationResult moveNodeX(const QString &nodeId, double x);
     DocumentOperationResult moveNodeY(const QString &nodeId, double y);
     DocumentOperationResult renameNode(const QString &nodeId, const QString &newName);
+    DocumentOperationResult setNodeVisible(const QString &nodeId, bool visible);
+    DocumentOperationResult setNodeOpacity(const QString &nodeId, int opacity);
     DocumentOperationResult undo();
     DocumentOperationResult redo();
     bool canUndo() const;
@@ -34,7 +36,9 @@ private:
             AddNode,
             DeleteNode,
             MoveNode,
-            RenameNode
+            RenameNode,
+            SetVisible,
+            SetOpacity
         };
 
         Type type = Type::AddNode;
@@ -49,6 +53,10 @@ private:
         double newY = 0.0;
         QString oldName;
         QString newName;
+        bool oldVisible = true;
+        bool newVisible = true;
+        int oldOpacity = 255;
+        int newOpacity = 255;
     };
 
     QString parentNodeId(const QString &nodeId) const;

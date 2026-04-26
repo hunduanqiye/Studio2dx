@@ -146,6 +146,58 @@ DocumentOperationResult CommandModule::renameNode(const QString &nodeId, const Q
     return result;
 }
 
+DocumentOperationResult CommandModule::setNodeVisible(const QString &nodeId, bool visible)
+{
+    const NodeModel *node = findNodeById(nodeId);
+    if (node == nullptr) {
+        return makeFailureResult(QString("Node not found: %1").arg(nodeId));
+    }
+
+    if (node->visible == visible) {
+        return makeSuccessResult("Node visibility unchanged.");
+    }
+
+    EditorCommand command;
+    command.type = EditorCommand::Type::SetVisible;
+    command.nodeId = nodeId;
+    command.oldVisible = node->visible;
+    command.newVisible = visible;
+
+    const DocumentOperationResult result = document_module_.setNodeVisible(nodeId, visible);
+    if (result.success) {
+        undo_stack_.push_back(command);
+        redo_stack_.clear();
+    }
+
+    return result;
+}
+
+DocumentOperationResult CommandModule::setNodeOpacity(const QString &nodeId, int opacity)
+{
+    const NodeModel *node = findNodeById(nodeId);
+    if (node == nullptr) {
+        return makeFailureResult(QString("Node not found: %1").arg(nodeId));
+    }
+
+    if (node->opacity == opacity) {
+        return makeSuccessResult("Node opacity unchanged.");
+    }
+
+    EditorCommand command;
+    command.type = EditorCommand::Type::SetOpacity;
+    command.nodeId = nodeId;
+    command.oldOpacity = node->opacity;
+    command.newOpacity = opacity;
+
+    const DocumentOperationResult result = document_module_.setNodeOpacity(nodeId, opacity);
+    if (result.success) {
+        undo_stack_.push_back(command);
+        redo_stack_.clear();
+    }
+
+    return result;
+}
+
 DocumentOperationResult CommandModule::undo()
 {
     if (undo_stack_.isEmpty()) {
@@ -163,8 +215,12 @@ DocumentOperationResult CommandModule::undo()
         }
     } else if (command.type == EditorCommand::Type::MoveNode) {
         result = document_module_.setNodePosition(command.nodeId, command.oldX, command.oldY);
-    } else {
+    } else if (command.type == EditorCommand::Type::RenameNode) {
         result = document_module_.renameNode(command.nodeId, command.oldName);
+    } else if (command.type == EditorCommand::Type::SetVisible) {
+        result = document_module_.setNodeVisible(command.nodeId, command.oldVisible);
+    } else {
+        result = document_module_.setNodeOpacity(command.nodeId, command.oldOpacity);
     }
     if (result.success) {
         redo_stack_.push_back(command);
@@ -192,8 +248,12 @@ DocumentOperationResult CommandModule::redo()
         result = document_module_.deleteNode(command.nodeId);
     } else if (command.type == EditorCommand::Type::MoveNode) {
         result = document_module_.setNodePosition(command.nodeId, command.newX, command.newY);
-    } else {
+    } else if (command.type == EditorCommand::Type::RenameNode) {
         result = document_module_.renameNode(command.nodeId, command.newName);
+    } else if (command.type == EditorCommand::Type::SetVisible) {
+        result = document_module_.setNodeVisible(command.nodeId, command.newVisible);
+    } else {
+        result = document_module_.setNodeOpacity(command.nodeId, command.newOpacity);
     }
     if (result.success) {
         undo_stack_.push_back(command);

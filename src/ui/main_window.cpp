@@ -454,7 +454,7 @@ void MainWindow::updateInspectorPanel()
     visibleCheck->setChecked(selectedNode->visible);
     connect(visibleCheck, &QCheckBox::toggled, this, [this, nodeId = selectedNode->nodeId](bool checked) {
         handleDocumentResult(
-            context_.documentModule().setNodeVisible(nodeId, checked),
+            context_.commandModule().setNodeVisible(nodeId, checked),
             tr("Update Visibility Failed"));
     });
 
@@ -464,7 +464,7 @@ void MainWindow::updateInspectorPanel()
     opacitySpin->setValue(selectedNode->opacity);
     connect(opacitySpin, &QSpinBox::valueChanged, this, [this, nodeId = selectedNode->nodeId](int value) {
         handleDocumentResult(
-            context_.documentModule().setNodeOpacity(nodeId, value),
+            context_.commandModule().setNodeOpacity(nodeId, value),
             tr("Update Opacity Failed"));
     });
 
