@@ -249,6 +249,46 @@ DocumentOperationResult DocumentModule::deleteNode(const QString &nodeId)
     return makeSuccessResult("Node deleted.");
 }
 
+DocumentOperationResult DocumentModule::setNodeBusinessId(const QString &nodeId, const QString &businessId)
+{
+    if (!state_.isOpen) {
+        return makeFailureResult("There is no open document.");
+    }
+
+    const NodeModel *existingNode = findNodeById(state_.rootNodeModel, nodeId);
+    if (existingNode != nullptr && existingNode->id == businessId) {
+        return makeSuccessResult("Node business id unchanged.");
+    }
+
+    if (!setStringFieldInObject(&state_.rootNode, splitNodePath(nodeId), 0, "id", businessId)) {
+        return makeFailureResult(QString("Node not found: %1").arg(nodeId));
+    }
+
+    state_.isDirty = true;
+    rebuildDocumentTree(nodeId);
+    return makeSuccessResult("Node business id updated.");
+}
+
+DocumentOperationResult DocumentModule::setNodeTag(const QString &nodeId, int tag)
+{
+    if (!state_.isOpen) {
+        return makeFailureResult("There is no open document.");
+    }
+
+    const NodeModel *existingNode = findNodeById(state_.rootNodeModel, nodeId);
+    if (existingNode != nullptr && existingNode->tag == tag) {
+        return makeSuccessResult("Node tag unchanged.");
+    }
+
+    if (!setIntFieldInObject(&state_.rootNode, splitNodePath(nodeId), 0, "tag", tag)) {
+        return makeFailureResult(QString("Node not found: %1").arg(nodeId));
+    }
+
+    state_.isDirty = true;
+    rebuildDocumentTree(nodeId);
+    return makeSuccessResult(QString("Node tag set to %1.").arg(tag));
+}
+
 DocumentOperationResult DocumentModule::setNodeVisible(const QString &nodeId, bool visible)
 {
     if (!state_.isOpen) {
@@ -291,6 +331,46 @@ DocumentOperationResult DocumentModule::setNodeOpacity(const QString &nodeId, in
     state_.isDirty = true;
     rebuildDocumentTree(nodeId);
     return makeSuccessResult(QString("Node opacity set to %1.").arg(opacity));
+}
+
+DocumentOperationResult DocumentModule::setNodePositionX(const QString &nodeId, double x)
+{
+    if (!state_.isOpen) {
+        return makeFailureResult("There is no open document.");
+    }
+
+    const NodeModel *existingNode = findNodeById(state_.rootNodeModel, nodeId);
+    if (existingNode != nullptr && existingNode->x == x) {
+        return makeSuccessResult("Node X unchanged.");
+    }
+
+    if (!setTransformDoubleFieldInObject(&state_.rootNode, splitNodePath(nodeId), 0, "x", x)) {
+        return makeFailureResult(QString("Node not found: %1").arg(nodeId));
+    }
+
+    state_.isDirty = true;
+    rebuildDocumentTree(nodeId);
+    return makeSuccessResult(QString("Node X set to %1.").arg(x));
+}
+
+DocumentOperationResult DocumentModule::setNodePositionY(const QString &nodeId, double y)
+{
+    if (!state_.isOpen) {
+        return makeFailureResult("There is no open document.");
+    }
+
+    const NodeModel *existingNode = findNodeById(state_.rootNodeModel, nodeId);
+    if (existingNode != nullptr && existingNode->y == y) {
+        return makeSuccessResult("Node Y unchanged.");
+    }
+
+    if (!setTransformDoubleFieldInObject(&state_.rootNode, splitNodePath(nodeId), 0, "y", y)) {
+        return makeFailureResult(QString("Node not found: %1").arg(nodeId));
+    }
+
+    state_.isDirty = true;
+    rebuildDocumentTree(nodeId);
+    return makeSuccessResult(QString("Node Y set to %1.").arg(y));
 }
 
 bool DocumentModule::selectSingleNode(const QString &nodeId)
@@ -416,6 +496,38 @@ bool DocumentModule::deleteNodeInObject(QJsonObject *nodeObject, const QStringLi
     return true;
 }
 
+bool DocumentModule::setStringFieldInObject(
+    QJsonObject *nodeObject,
+    const QStringList &pathParts,
+    int depth,
+    const QString &fieldName,
+    const QString &value)
+{
+    if (nodeObject == nullptr || depth >= pathParts.size()) {
+        return false;
+    }
+
+    if (depth == pathParts.size() - 1) {
+        nodeObject->insert(fieldName, value);
+        return true;
+    }
+
+    const int childIndex = pathParts.at(depth + 1).toInt();
+    QJsonArray children = nodeObject->value("children").toArray();
+    if (childIndex < 0 || childIndex >= children.size() || !children.at(childIndex).isObject()) {
+        return false;
+    }
+
+    QJsonObject childObject = children.at(childIndex).toObject();
+    if (!setStringFieldInObject(&childObject, pathParts, depth + 1, fieldName, value)) {
+        return false;
+    }
+
+    children[childIndex] = childObject;
+    nodeObject->insert("children", children);
+    return true;
+}
+
 bool DocumentModule::setBoolFieldInObject(
     QJsonObject *nodeObject,
     const QStringList &pathParts,
@@ -472,6 +584,40 @@ bool DocumentModule::setIntFieldInObject(
 
     QJsonObject childObject = children.at(childIndex).toObject();
     if (!setIntFieldInObject(&childObject, pathParts, depth + 1, fieldName, value)) {
+        return false;
+    }
+
+    children[childIndex] = childObject;
+    nodeObject->insert("children", children);
+    return true;
+}
+
+bool DocumentModule::setTransformDoubleFieldInObject(
+    QJsonObject *nodeObject,
+    const QStringList &pathParts,
+    int depth,
+    const QString &fieldName,
+    double value)
+{
+    if (nodeObject == nullptr || depth >= pathParts.size()) {
+        return false;
+    }
+
+    if (depth == pathParts.size() - 1) {
+        QJsonObject transform = nodeObject->value("transform").toObject();
+        transform.insert(fieldName, value);
+        nodeObject->insert("transform", transform);
+        return true;
+    }
+
+    const int childIndex = pathParts.at(depth + 1).toInt();
+    QJsonArray children = nodeObject->value("children").toArray();
+    if (childIndex < 0 || childIndex >= children.size() || !children.at(childIndex).isObject()) {
+        return false;
+    }
+
+    QJsonObject childObject = children.at(childIndex).toObject();
+    if (!setTransformDoubleFieldInObject(&childObject, pathParts, depth + 1, fieldName, value)) {
         return false;
     }
 

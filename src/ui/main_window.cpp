@@ -17,6 +17,7 @@
 #include <QMenu>
 #include <QMenuBar>
 #include <QPushButton>
+#include <QDoubleSpinBox>
 #include <QSpinBox>
 #include <QStatusBar>
 #include <QStringList>
@@ -447,11 +448,52 @@ void MainWindow::updateInspectorPanel()
             tr("Update Opacity Failed"));
     });
 
+    auto *idEdit = new QLineEdit(selectedNode->id, inspector_content_);
+    connect(idEdit, &QLineEdit::editingFinished, this, [this, idEdit, nodeId = selectedNode->nodeId]() {
+        handleDocumentResult(
+            context_.documentModule().setNodeBusinessId(nodeId, idEdit->text()),
+            tr("Update Business ID Failed"));
+    });
+
+    auto *tagSpin = new QSpinBox(inspector_content_);
+    tagSpin->setRange(-999999999, 999999999);
+    tagSpin->setKeyboardTracking(false);
+    tagSpin->setValue(selectedNode->tag);
+    connect(tagSpin, &QSpinBox::valueChanged, this, [this, nodeId = selectedNode->nodeId](int value) {
+        handleDocumentResult(
+            context_.documentModule().setNodeTag(nodeId, value),
+            tr("Update Tag Failed"));
+    });
+
+    auto *xSpin = new QDoubleSpinBox(inspector_content_);
+    xSpin->setRange(-999999.0, 999999.0);
+    xSpin->setDecimals(2);
+    xSpin->setKeyboardTracking(false);
+    xSpin->setValue(selectedNode->x);
+    connect(xSpin, &QDoubleSpinBox::valueChanged, this, [this, nodeId = selectedNode->nodeId](double value) {
+        handleDocumentResult(
+            context_.documentModule().setNodePositionX(nodeId, value),
+            tr("Update Position X Failed"));
+    });
+
+    auto *ySpin = new QDoubleSpinBox(inspector_content_);
+    ySpin->setRange(-999999.0, 999999.0);
+    ySpin->setDecimals(2);
+    ySpin->setKeyboardTracking(false);
+    ySpin->setValue(selectedNode->y);
+    connect(ySpin, &QDoubleSpinBox::valueChanged, this, [this, nodeId = selectedNode->nodeId](double value) {
+        handleDocumentResult(
+            context_.documentModule().setNodePositionY(nodeId, value),
+            tr("Update Position Y Failed"));
+    });
+
     inspector_form_layout_->addRow(tr("Name"), nameEdit);
     inspector_form_layout_->addRow(tr("Type"), new QLabel(selectedNode->type, inspector_content_));
     inspector_form_layout_->addRow(tr("Node ID"), new QLabel(selectedNode->nodeId, inspector_content_));
-    inspector_form_layout_->addRow(tr("Business ID"), new QLabel(selectedNode->id, inspector_content_));
-    inspector_form_layout_->addRow(tr("Tag"), new QLabel(QString::number(selectedNode->tag), inspector_content_));
+    inspector_form_layout_->addRow(tr("Business ID"), idEdit);
+    inspector_form_layout_->addRow(tr("Tag"), tagSpin);
+    inspector_form_layout_->addRow(tr("X"), xSpin);
+    inspector_form_layout_->addRow(tr("Y"), ySpin);
     inspector_form_layout_->addRow(tr("Visible"), visibleCheck);
     inspector_form_layout_->addRow(tr("Opacity"), opacitySpin);
     inspector_form_layout_->addRow(

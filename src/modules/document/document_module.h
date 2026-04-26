@@ -31,8 +31,12 @@ public:
     DocumentOperationResult addChildNode(const QString &parentNodeId, const QString &type);
     DocumentOperationResult renameNode(const QString &nodeId, const QString &newName);
     DocumentOperationResult deleteNode(const QString &nodeId);
+    DocumentOperationResult setNodeBusinessId(const QString &nodeId, const QString &businessId);
+    DocumentOperationResult setNodeTag(const QString &nodeId, int tag);
     DocumentOperationResult setNodeVisible(const QString &nodeId, bool visible);
     DocumentOperationResult setNodeOpacity(const QString &nodeId, int opacity);
+    DocumentOperationResult setNodePositionX(const QString &nodeId, double x);
+    DocumentOperationResult setNodePositionY(const QString &nodeId, double y);
 
     bool selectSingleNode(const QString &nodeId);
     void clearSelection();
@@ -43,8 +47,15 @@ private:
     bool renameNodeInObject(QJsonObject *nodeObject, const QStringList &pathParts, int depth, const QString &newName);
     bool addChildNodeInObject(QJsonObject *nodeObject, const QStringList &pathParts, int depth, const QJsonObject &childObject);
     bool deleteNodeInObject(QJsonObject *nodeObject, const QStringList &pathParts, int depth);
+    bool setStringFieldInObject(QJsonObject *nodeObject, const QStringList &pathParts, int depth, const QString &fieldName, const QString &value);
     bool setBoolFieldInObject(QJsonObject *nodeObject, const QStringList &pathParts, int depth, const QString &fieldName, bool value);
     bool setIntFieldInObject(QJsonObject *nodeObject, const QStringList &pathParts, int depth, const QString &fieldName, int value);
+    bool setTransformDoubleFieldInObject(
+        QJsonObject *nodeObject,
+        const QStringList &pathParts,
+        int depth,
+        const QString &fieldName,
+        double value);
     int childCountAtNode(const QJsonObject &nodeObject, const QStringList &pathParts, int depth) const;
     QString parentNodeId(const QString &nodeId) const;
     QString rebuildDocumentTree(const QString &preferredSelectionNodeId = QString());

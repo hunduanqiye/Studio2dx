@@ -12,6 +12,9 @@ NodeModel buildNode(const QJsonObject &object, const QString &nodeId)
     model.name = object.value("name").toString(model.type);
     model.id = object.value("id").toString();
     model.tag = object.value("tag").toInt(0);
+    const QJsonObject transform = object.value("transform").toObject();
+    model.x = transform.value("x").toDouble(0.0);
+    model.y = transform.value("y").toDouble(0.0);
     model.visible = object.value("visible").toBool(true);
     model.opacity = object.value("opacity").toInt(255);
     model.zOrder = object.value("zOrder").toInt(0);
