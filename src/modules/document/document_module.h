@@ -35,6 +35,7 @@ public:
     DocumentOperationResult setNodeTag(const QString &nodeId, int tag);
     DocumentOperationResult setNodeVisible(const QString &nodeId, bool visible);
     DocumentOperationResult setNodeOpacity(const QString &nodeId, int opacity);
+    DocumentOperationResult setNodePosition(const QString &nodeId, double x, double y);
     DocumentOperationResult setNodePositionX(const QString &nodeId, double x);
     DocumentOperationResult setNodePositionY(const QString &nodeId, double y);
     DocumentOperationResult setNodeScaleX(const QString &nodeId, double scaleX);

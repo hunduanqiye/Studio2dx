@@ -27,6 +27,7 @@ public:
     void setSelectionHandlers(
         std::function<void(const QString &nodeId)> selectNodeHandler,
         std::function<void()> clearSelectionHandler);
+    void setMoveNodeHandler(std::function<void(const QString &nodeId, double x, double y)> moveNodeHandler);
     void refresh();
 
 protected:
@@ -44,7 +45,20 @@ private:
         int order = 0;
     };
 
+    struct DragState
+    {
+        QString nodeId;
+        QPointF pressScreenPosition;
+        QPointF currentScreenPosition;
+        QPointF startNodePosition;
+        QPointF previewNodePosition;
+        QTransform parentContentToWorld;
+        bool hasCandidate = false;
+        bool dragging = false;
+    };
+
     QTransform worldToScreenTransform() const;
+    QTransform screenToWorldTransform() const;
     QRectF designScreenRect() const;
     QVector<HitRegion> buildHitRegions() const;
     void collectHitRegions(
@@ -67,11 +81,22 @@ private:
         const QPolygonF &polygon,
         const QTransform &contentToWorld) const;
     QTransform nodeContentToWorld(const NodeModel &node, const QTransform &parentContentToWorld) const;
+    QTransform nodeContentToWorld(
+        const NodeModel &node,
+        const QTransform &parentContentToWorld,
+        const QPointF &positionOverride) const;
+    bool parentContentToWorldForNode(
+        const NodeModel &node,
+        const QString &nodeId,
+        const QTransform &parentContentToWorld,
+        QTransform *result) const;
+    const NodeModel *findNodeById(const NodeModel &node, const QString &nodeId) const;
     QPolygonF nodeScreenPolygon(const NodeModel &node, const QTransform &contentToWorld) const;
     QRectF nodeScreenBounds(const NodeModel &node, const QPolygonF &polygon, const QTransform &contentToWorld) const;
     QString resourcePathForNode(const NodeModel &node) const;
     QString textForNode(const NodeModel &node) const;
     QString hitTest(const QPoint &screenPosition) const;
+    QPointF dragPreviewPosition(const QPointF &screenPosition) const;
 
     DocumentModule *document_module_ = nullptr;
     QString resource_root_path_;
@@ -79,6 +104,8 @@ private:
     QPointF pan_;
     bool panning_ = false;
     QPointF last_mouse_position_;
+    DragState drag_;
     std::function<void(const QString &nodeId)> select_node_handler_;
     std::function<void()> clear_selection_handler_;
+    std::function<void(const QString &nodeId, double x, double y)> move_node_handler_;
 };

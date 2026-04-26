@@ -204,6 +204,9 @@ void MainWindow::setupCentralCanvas()
             context_.documentModule().clearSelection();
             refreshUiState();
         });
+    canvas_view_->setMoveNodeHandler([this](const QString &nodeId, double x, double y) {
+        handleDocumentResult(context_.commandModule().moveNode(nodeId, x, y), tr("Move Node Failed"));
+    });
 
     module_summary_label_ = new QLabel(central);
     module_summary_label_->setContentsMargins(10, 6, 10, 6);

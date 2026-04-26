@@ -1,6 +1,9 @@
 #include "app/application_context.h"
 
-ApplicationContext::ApplicationContext() = default;
+ApplicationContext::ApplicationContext()
+    : command_module_(document_module_)
+{
+}
 
 ProjectModule &ApplicationContext::projectModule()
 {
@@ -20,4 +23,14 @@ DocumentModule &ApplicationContext::documentModule()
 const DocumentModule &ApplicationContext::documentModule() const
 {
     return document_module_;
+}
+
+CommandModule &ApplicationContext::commandModule()
+{
+    return command_module_;
+}
+
+const CommandModule &ApplicationContext::commandModule() const
+{
+    return command_module_;
 }

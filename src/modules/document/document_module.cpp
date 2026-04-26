@@ -333,6 +333,31 @@ DocumentOperationResult DocumentModule::setNodeOpacity(const QString &nodeId, in
     return makeSuccessResult(QString("Node opacity set to %1.").arg(opacity));
 }
 
+DocumentOperationResult DocumentModule::setNodePosition(const QString &nodeId, double x, double y)
+{
+    if (!state_.isOpen) {
+        return makeFailureResult("There is no open document.");
+    }
+
+    const NodeModel *existingNode = findNodeById(state_.rootNodeModel, nodeId);
+    if (existingNode != nullptr && existingNode->x == x && existingNode->y == y) {
+        return makeSuccessResult("Node position unchanged.");
+    }
+
+    const QStringList pathParts = splitNodePath(nodeId);
+    if (!setTransformDoubleFieldInObject(&state_.rootNode, pathParts, 0, "x", x)) {
+        return makeFailureResult(QString("Node not found: %1").arg(nodeId));
+    }
+
+    if (!setTransformDoubleFieldInObject(&state_.rootNode, pathParts, 0, "y", y)) {
+        return makeFailureResult(QString("Node not found: %1").arg(nodeId));
+    }
+
+    state_.isDirty = true;
+    rebuildDocumentTree(nodeId);
+    return makeSuccessResult(QString("Node position set to %1, %2.").arg(x).arg(y));
+}
+
 DocumentOperationResult DocumentModule::setNodePositionX(const QString &nodeId, double x)
 {
     if (!state_.isOpen) {

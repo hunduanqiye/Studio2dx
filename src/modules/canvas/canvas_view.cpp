@@ -22,6 +22,7 @@ namespace
 constexpr double kMinimumZoom = 0.1;
 constexpr double kMaximumZoom = 4.0;
 constexpr double kFallbackNodeSize = 24.0;
+constexpr double kDragThreshold = 4.0;
 
 QColor colorFromObject(const QJsonObject &object, const QString &fieldName, const QColor &fallback)
 {
@@ -83,6 +84,11 @@ void CanvasView::setSelectionHandlers(
     clear_selection_handler_ = std::move(clearSelectionHandler);
 }
 
+void CanvasView::setMoveNodeHandler(std::function<void(const QString &nodeId, double x, double y)> moveNodeHandler)
+{
+    move_node_handler_ = std::move(moveNodeHandler);
+}
+
 void CanvasView::refresh()
 {
     update();
@@ -92,8 +98,26 @@ void CanvasView::mouseMoveEvent(QMouseEvent *event)
 {
     if (panning_) {
         pan_ += event->position() - last_mouse_position_;
-        last_mouse_position_ = event->position().toPoint();
+        last_mouse_position_ = event->position();
         update();
+        event->accept();
+        return;
+    }
+
+    if (drag_.hasCandidate) {
+        drag_.currentScreenPosition = event->position();
+        if (!drag_.dragging) {
+            const QPointF delta = drag_.currentScreenPosition - drag_.pressScreenPosition;
+            drag_.dragging = delta.manhattanLength() >= kDragThreshold;
+        }
+
+        if (drag_.dragging) {
+            drag_.previewNodePosition = dragPreviewPosition(drag_.currentScreenPosition);
+            update();
+        }
+
+        event->accept();
+        return;
     }
 
     QWidget::mouseMoveEvent(event);
@@ -116,6 +140,24 @@ void CanvasView::mousePressEvent(QMouseEvent *event)
         } else if (nodeId.isEmpty() && clear_selection_handler_) {
             clear_selection_handler_();
         }
+
+        drag_ = DragState{};
+        if (!nodeId.isEmpty() && nodeId != "root" && document_module_ != nullptr && document_module_->hasOpenDocument()) {
+            const NodeModel *rootNode = document_module_->rootNodeModel();
+            const NodeModel *pressedNode = rootNode != nullptr ? findNodeById(*rootNode, nodeId) : nullptr;
+            QTransform parentContentToWorld;
+            if (pressedNode != nullptr &&
+                parentContentToWorldForNode(*rootNode, nodeId, QTransform(), &parentContentToWorld)) {
+                drag_.nodeId = nodeId;
+                drag_.pressScreenPosition = event->position();
+                drag_.currentScreenPosition = event->position();
+                drag_.startNodePosition = QPointF(pressedNode->x, pressedNode->y);
+                drag_.previewNodePosition = drag_.startNodePosition;
+                drag_.parentContentToWorld = parentContentToWorld;
+                drag_.hasCandidate = true;
+            }
+        }
+
         event->accept();
         return;
     }
@@ -128,6 +170,17 @@ void CanvasView::mouseReleaseEvent(QMouseEvent *event)
     if (event->button() == Qt::MiddleButton && panning_) {
         panning_ = false;
         unsetCursor();
+        event->accept();
+        return;
+    }
+
+    if (event->button() == Qt::LeftButton && drag_.hasCandidate) {
+        if (drag_.dragging && move_node_handler_) {
+            const QPointF finalPosition = dragPreviewPosition(event->position());
+            move_node_handler_(drag_.nodeId, finalPosition.x(), finalPosition.y());
+        }
+        drag_ = DragState{};
+        update();
         event->accept();
         return;
     }
@@ -166,6 +219,11 @@ QTransform CanvasView::worldToScreenTransform() const
     return transform;
 }
 
+QTransform CanvasView::screenToWorldTransform() const
+{
+    return worldToScreenTransform().inverted();
+}
+
 QRectF CanvasView::designScreenRect() const
 {
     const int designWidth = document_module_ != nullptr ? document_module_->designWidth() : 1280;
@@ -200,7 +258,10 @@ void CanvasView::collectHitRegions(
         return;
     }
 
-    const QTransform contentToWorld = nodeContentToWorld(node, parentContentToWorld);
+    const QTransform contentToWorld =
+        drag_.dragging && drag_.nodeId == node.nodeId
+            ? nodeContentToWorld(node, parentContentToWorld, drag_.previewNodePosition)
+            : nodeContentToWorld(node, parentContentToWorld);
     if (node.nodeId != "root") {
         HitRegion region;
         region.nodeId = node.nodeId;
@@ -382,12 +443,61 @@ void CanvasView::drawSelection(
 
 QTransform CanvasView::nodeContentToWorld(const NodeModel &node, const QTransform &parentContentToWorld) const
 {
+    return nodeContentToWorld(node, parentContentToWorld, QPointF(node.x, node.y));
+}
+
+QTransform CanvasView::nodeContentToWorld(
+    const NodeModel &node,
+    const QTransform &parentContentToWorld,
+    const QPointF &positionOverride) const
+{
     QTransform local;
-    local.translate(node.x, node.y);
+    local.translate(positionOverride.x(), positionOverride.y());
     local.rotate(node.rotation);
     local.scale(node.scaleX, node.scaleY);
     local.translate(-node.anchorX * node.width, -node.anchorY * node.height);
     return parentContentToWorld * local;
+}
+
+bool CanvasView::parentContentToWorldForNode(
+    const NodeModel &node,
+    const QString &nodeId,
+    const QTransform &parentContentToWorld,
+    QTransform *result) const
+{
+    if (result == nullptr) {
+        return false;
+    }
+
+    if (node.nodeId == nodeId) {
+        *result = parentContentToWorld;
+        return true;
+    }
+
+    const QTransform contentToWorld = nodeContentToWorld(node, parentContentToWorld);
+    for (const NodeModel &child : node.children) {
+        if (parentContentToWorldForNode(child, nodeId, contentToWorld, result)) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+const NodeModel *CanvasView::findNodeById(const NodeModel &node, const QString &nodeId) const
+{
+    if (node.nodeId == nodeId) {
+        return &node;
+    }
+
+    for (const NodeModel &child : node.children) {
+        const NodeModel *match = findNodeById(child, nodeId);
+        if (match != nullptr) {
+            return match;
+        }
+    }
+
+    return nullptr;
 }
 
 QPolygonF CanvasView::nodeScreenPolygon(const NodeModel &node, const QTransform &contentToWorld) const
@@ -455,4 +565,15 @@ QString CanvasView::hitTest(const QPoint &screenPosition) const
     }
 
     return QString();
+}
+
+QPointF CanvasView::dragPreviewPosition(const QPointF &screenPosition) const
+{
+    const QTransform screenToWorld = screenToWorldTransform();
+    const QPointF pressWorld = screenToWorld.map(drag_.pressScreenPosition);
+    const QPointF currentWorld = screenToWorld.map(screenPosition);
+    const QTransform worldToParentContent = drag_.parentContentToWorld.inverted();
+    const QPointF pressParent = worldToParentContent.map(pressWorld);
+    const QPointF currentParent = worldToParentContent.map(currentWorld);
+    return drag_.startNodePosition + (currentParent - pressParent);
 }
