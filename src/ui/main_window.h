@@ -108,6 +108,12 @@ private:
     QAction *align_vertical_center_action_ = nullptr;
     QAction *distribute_horizontal_action_ = nullptr;
     QAction *distribute_vertical_action_ = nullptr;
+    QAction *parent_align_left_action_ = nullptr;
+    QAction *parent_align_right_action_ = nullptr;
+    QAction *parent_align_top_action_ = nullptr;
+    QAction *parent_align_bottom_action_ = nullptr;
+    QAction *parent_align_horizontal_center_action_ = nullptr;
+    QAction *parent_align_vertical_center_action_ = nullptr;
     QJsonObject copied_node_;
     bool has_copied_node_ = false;
 };

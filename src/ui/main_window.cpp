@@ -177,6 +177,22 @@ const NodeModel *findNodeById(const NodeModel &node, const QString &nodeId)
 
     return nullptr;
 }
+
+const NodeModel *findParentNodeById(const NodeModel &node, const QString &nodeId)
+{
+    for (const NodeModel &child : node.children) {
+        if (child.nodeId == nodeId) {
+            return &node;
+        }
+
+        const NodeModel *match = findParentNodeById(child, nodeId);
+        if (match != nullptr) {
+            return match;
+        }
+    }
+
+    return nullptr;
+}
 }
 
 void MainWindow::openDocument()
@@ -421,6 +437,25 @@ void MainWindow::setupMenus()
     });
     distribute_vertical_action_ = align_menu_->addAction(tr("Distribute Vertically"), [this]() {
         alignSelectedNodes("verticalDistribute");
+    });
+    align_menu_->addSeparator();
+    parent_align_left_action_ = align_menu_->addAction(tr("Parent Left"), [this]() {
+        alignSelectedNodes("parentLeft");
+    });
+    parent_align_right_action_ = align_menu_->addAction(tr("Parent Right"), [this]() {
+        alignSelectedNodes("parentRight");
+    });
+    parent_align_top_action_ = align_menu_->addAction(tr("Parent Top"), [this]() {
+        alignSelectedNodes("parentTop");
+    });
+    parent_align_bottom_action_ = align_menu_->addAction(tr("Parent Bottom"), [this]() {
+        alignSelectedNodes("parentBottom");
+    });
+    parent_align_horizontal_center_action_ = align_menu_->addAction(tr("Parent Horizontal Center"), [this]() {
+        alignSelectedNodes("parentHorizontalCenter");
+    });
+    parent_align_vertical_center_action_ = align_menu_->addAction(tr("Parent Vertical Center"), [this]() {
+        alignSelectedNodes("parentVerticalCenter");
     });
 
     view_menu_->addAction(tr("Reset Workspace"), [this]() {
@@ -673,7 +708,11 @@ void MainWindow::refreshUiState()
         context_.documentModule().selectedNode()->nodeId != "root");
     const bool canAlign = hasDocument && context_.documentModule().selection().selectedNodeIds.size() > 1;
     const bool canDistribute = hasDocument && context_.documentModule().selection().selectedNodeIds.size() > 2;
-    align_menu_->setEnabled(canAlign);
+    const bool canParentAlign =
+        hasDocument &&
+        context_.documentModule().selectedNode() != nullptr &&
+        context_.documentModule().selectedNode()->nodeId != "root";
+    align_menu_->setEnabled(canAlign || canParentAlign);
     align_left_action_->setEnabled(canAlign);
     align_right_action_->setEnabled(canAlign);
     align_top_action_->setEnabled(canAlign);
@@ -682,6 +721,12 @@ void MainWindow::refreshUiState()
     align_vertical_center_action_->setEnabled(canAlign);
     distribute_horizontal_action_->setEnabled(canDistribute);
     distribute_vertical_action_->setEnabled(canDistribute);
+    parent_align_left_action_->setEnabled(canParentAlign);
+    parent_align_right_action_->setEnabled(canParentAlign);
+    parent_align_top_action_->setEnabled(canParentAlign);
+    parent_align_bottom_action_->setEnabled(canParentAlign);
+    parent_align_horizontal_center_action_->setEnabled(canParentAlign);
+    parent_align_vertical_center_action_->setEnabled(canParentAlign);
     hierarchy_dock_->setEnabled(hasDocument);
     inspector_dock_->setEnabled(hasDocument);
     resource_dock_->setEnabled(hasProject && context_.projectModule().resourceRootAvailable());
@@ -1150,12 +1195,20 @@ void MainWindow::alignSelectedNodes(const QString &mode)
         double top = 0.0;
         double centerX = 0.0;
         double centerY = 0.0;
+        double parentWidth = 0.0;
+        double parentHeight = 0.0;
     };
 
+    const bool parentAlignMode = mode.startsWith("parent");
     QVector<AlignNode> nodes;
     for (const QString &nodeId : context_.documentModule().selection().selectedNodeIds) {
         const NodeModel *node = findNodeById(*rootNode, nodeId);
         if (node == nullptr || node->nodeId == "root") {
+            continue;
+        }
+
+        const NodeModel *parentNode = parentAlignMode ? findParentNodeById(*rootNode, nodeId) : nullptr;
+        if (parentAlignMode && parentNode == nullptr) {
             continue;
         }
 
@@ -1165,6 +1218,10 @@ void MainWindow::alignSelectedNodes(const QString &mode)
         alignNode.y = node->y;
         alignNode.width = std::abs(node->width * node->scaleX);
         alignNode.height = std::abs(node->height * node->scaleY);
+        if (parentNode != nullptr) {
+            alignNode.parentWidth = std::abs(parentNode->width);
+            alignNode.parentHeight = std::abs(parentNode->height);
+        }
         alignNode.anchorX = node->anchorX;
         alignNode.anchorY = node->anchorY;
         alignNode.left = alignNode.x - alignNode.anchorX * alignNode.width;
@@ -1176,7 +1233,12 @@ void MainWindow::alignSelectedNodes(const QString &mode)
         nodes.push_back(alignNode);
     }
 
-    if (nodes.size() < 2) {
+    if (parentAlignMode && nodes.isEmpty()) {
+        statusBar()->showMessage(tr("Select at least one non-root node to align to parent."), 3000);
+        return;
+    }
+
+    if (!parentAlignMode && nodes.size() < 2) {
         statusBar()->showMessage(tr("Select at least two non-root nodes to align."), 3000);
         return;
     }
@@ -1195,6 +1257,36 @@ void MainWindow::alignSelectedNodes(const QString &mode)
     const double targetCenterX = (minLeft + maxRight) * 0.5;
     const double targetCenterY = (minBottom + maxTop) * 0.5;
     QVector<NodePositionChange> changes;
+
+    if (parentAlignMode) {
+        for (const AlignNode &node : nodes) {
+            NodePositionChange change;
+            change.nodeId = node.nodeId;
+            change.x = node.x;
+            change.y = node.y;
+
+            if (mode == "parentLeft") {
+                change.x = node.anchorX * node.width;
+            } else if (mode == "parentRight") {
+                change.x = node.parentWidth - (1.0 - node.anchorX) * node.width;
+            } else if (mode == "parentHorizontalCenter") {
+                change.x = node.parentWidth * 0.5 - (0.5 - node.anchorX) * node.width;
+            } else if (mode == "parentTop") {
+                change.y = node.parentHeight - (1.0 - node.anchorY) * node.height;
+            } else if (mode == "parentBottom") {
+                change.y = node.anchorY * node.height;
+            } else if (mode == "parentVerticalCenter") {
+                change.y = node.parentHeight * 0.5 - (0.5 - node.anchorY) * node.height;
+            } else {
+                return;
+            }
+
+            changes.push_back(change);
+        }
+
+        handleDocumentResult(context_.commandModule().moveNodes(changes), tr("Align Nodes To Parent Failed"));
+        return;
+    }
 
     if (mode == "horizontalDistribute" || mode == "verticalDistribute") {
         if (nodes.size() < 3) {
