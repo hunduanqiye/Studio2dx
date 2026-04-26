@@ -907,6 +907,10 @@ void MainWindow::setupHierarchyDock()
     buttonRow->addWidget(delete_node_button_);
     buttonRow->addStretch();
 
+    hierarchy_search_edit_ = new QLineEdit(container);
+    hierarchy_search_edit_->setPlaceholderText(tr("Search nodes"));
+    connect(hierarchy_search_edit_, &QLineEdit::textChanged, this, &MainWindow::applyHierarchyFilter);
+
     auto *hierarchyTree = new HierarchyTreeWidget(container);
     hierarchy_tree_ = hierarchyTree;
     hierarchy_tree_->setHeaderLabels({tr("Node"), tr("Type")});
@@ -922,6 +926,7 @@ void MainWindow::setupHierarchyDock()
     connect(hierarchy_tree_, &QTreeWidget::itemSelectionChanged, this, &MainWindow::onHierarchySelectionChanged);
 
     layout->addLayout(buttonRow);
+    layout->addWidget(hierarchy_search_edit_);
     layout->addWidget(hierarchy_tree_);
     hierarchy_dock_->setWidget(container);
     addDockWidget(Qt::LeftDockWidgetArea, hierarchy_dock_);
@@ -1098,6 +1103,7 @@ void MainWindow::populateHierarchyTree()
     }
 
     hierarchy_tree_->blockSignals(false);
+    applyHierarchyFilter();
 }
 
 void MainWindow::populateHierarchyTreeItem(QTreeWidgetItem *parentItem, const NodeModel &node)
@@ -1110,6 +1116,40 @@ void MainWindow::populateHierarchyTreeItem(QTreeWidgetItem *parentItem, const No
         auto *childItem = new QTreeWidgetItem(parentItem);
         populateHierarchyTreeItem(childItem, child);
     }
+}
+
+void MainWindow::applyHierarchyFilter()
+{
+    if (hierarchy_tree_ == nullptr || hierarchy_search_edit_ == nullptr) {
+        return;
+    }
+
+    const QString filterText = hierarchy_search_edit_->text().trimmed();
+    for (int i = 0; i < hierarchy_tree_->topLevelItemCount(); ++i) {
+        applyHierarchyFilterToItem(hierarchy_tree_->topLevelItem(i), filterText);
+    }
+}
+
+bool MainWindow::applyHierarchyFilterToItem(QTreeWidgetItem *item, const QString &filterText)
+{
+    if (item == nullptr) {
+        return false;
+    }
+
+    bool childMatched = false;
+    for (int i = 0; i < item->childCount(); ++i) {
+        childMatched = applyHierarchyFilterToItem(item->child(i), filterText) || childMatched;
+    }
+
+    const QString nodeText = QString("%1 %2 %3")
+                                 .arg(item->text(0), item->text(1), item->data(0, Qt::UserRole).toString());
+    const bool selfMatched = filterText.isEmpty() || nodeText.contains(filterText, Qt::CaseInsensitive);
+    const bool matched = selfMatched || childMatched;
+    item->setHidden(!matched);
+    if (!filterText.isEmpty() && childMatched) {
+        item->setExpanded(true);
+    }
+    return matched;
 }
 
 void MainWindow::syncHierarchySelection()

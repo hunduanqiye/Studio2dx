@@ -58,6 +58,8 @@ private:
     bool isPathInsideDirectory(const QString &filePath, const QString &directoryPath) const;
     void populateHierarchyTree();
     void populateHierarchyTreeItem(QTreeWidgetItem *parentItem, const struct NodeModel &node);
+    void applyHierarchyFilter();
+    bool applyHierarchyFilterToItem(QTreeWidgetItem *item, const QString &filterText);
     void syncHierarchySelection();
     void updateInspectorPanel();
     void updateModuleSummary();
@@ -81,6 +83,7 @@ private:
     QDockWidget *inspector_dock_ = nullptr;
     QDockWidget *resource_dock_ = nullptr;
     QTreeWidget *hierarchy_tree_ = nullptr;
+    QLineEdit *hierarchy_search_edit_ = nullptr;
     QTreeView *resource_tree_ = nullptr;
     QFileSystemModel *resource_model_ = nullptr;
     QSortFilterProxyModel *resource_filter_model_ = nullptr;
