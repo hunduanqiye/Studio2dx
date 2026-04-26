@@ -258,9 +258,12 @@ void MainWindow::setupHierarchyDock()
         }
 
         DocumentModule &documentModule = context_.documentModule();
-        handleDocumentResult(
-            documentModule.addChildNode(hierarchyParentNodeId(documentModule), type),
-            tr("Add Node Failed"));
+        const DocumentOperationResult result =
+            documentModule.addChildNode(hierarchyParentNodeId(documentModule), type);
+        if (result.success) {
+            context_.commandModule().clear();
+        }
+        handleDocumentResult(result, tr("Add Node Failed"));
     });
 
     connect(rename_node_button_, &QPushButton::clicked, this, [this]() {
@@ -299,9 +302,11 @@ void MainWindow::setupHierarchyDock()
             return;
         }
 
-        handleDocumentResult(
-            context_.documentModule().deleteNode(selectedNode->nodeId),
-            tr("Delete Node Failed"));
+        const DocumentOperationResult result = context_.documentModule().deleteNode(selectedNode->nodeId);
+        if (result.success) {
+            context_.commandModule().clear();
+        }
+        handleDocumentResult(result, tr("Delete Node Failed"));
     });
 
     buttonRow->addWidget(add_node_button_);
