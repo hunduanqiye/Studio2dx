@@ -27,6 +27,24 @@ CommandModule::CommandModule(DocumentModule &documentModule)
 {
 }
 
+DocumentOperationResult CommandModule::addChildNode(const QString &parentNodeId, const QString &type)
+{
+    const DocumentOperationResult result = document_module_.addChildNode(parentNodeId, type);
+    if (!result.success) {
+        return result;
+    }
+
+    EditorCommand command;
+    command.type = EditorCommand::Type::AddNode;
+    command.parentNodeId = parentNodeId;
+    command.nodeType = type;
+    command.nodeId = document_module_.selection().primaryNodeId;
+
+    undo_stack_.push_back(command);
+    redo_stack_.clear();
+    return result;
+}
+
 DocumentOperationResult CommandModule::moveNode(const QString &nodeId, double x, double y)
 {
     const NodeModel *node = findNodeById(nodeId);
@@ -109,7 +127,9 @@ DocumentOperationResult CommandModule::undo()
 
     const EditorCommand command = undo_stack_.takeLast();
     DocumentOperationResult result;
-    if (command.type == EditorCommand::Type::MoveNode) {
+    if (command.type == EditorCommand::Type::AddNode) {
+        result = document_module_.deleteNode(command.nodeId);
+    } else if (command.type == EditorCommand::Type::MoveNode) {
         result = document_module_.setNodePosition(command.nodeId, command.oldX, command.oldY);
     } else {
         result = document_module_.renameNode(command.nodeId, command.oldName);
@@ -129,9 +149,14 @@ DocumentOperationResult CommandModule::redo()
         return makeFailureResult("There is no command to redo.");
     }
 
-    const EditorCommand command = redo_stack_.takeLast();
+    EditorCommand command = redo_stack_.takeLast();
     DocumentOperationResult result;
-    if (command.type == EditorCommand::Type::MoveNode) {
+    if (command.type == EditorCommand::Type::AddNode) {
+        result = document_module_.addChildNode(command.parentNodeId, command.nodeType);
+        if (result.success) {
+            command.nodeId = document_module_.selection().primaryNodeId;
+        }
+    } else if (command.type == EditorCommand::Type::MoveNode) {
         result = document_module_.setNodePosition(command.nodeId, command.newX, command.newY);
     } else {
         result = document_module_.renameNode(command.nodeId, command.newName);

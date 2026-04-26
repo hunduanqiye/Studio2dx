@@ -282,12 +282,9 @@ void MainWindow::setupHierarchyDock()
         }
 
         DocumentModule &documentModule = context_.documentModule();
-        const DocumentOperationResult result =
-            documentModule.addChildNode(hierarchyParentNodeId(documentModule), type);
-        if (result.success) {
-            context_.commandModule().clear();
-        }
-        handleDocumentResult(result, tr("Add Node Failed"));
+        handleDocumentResult(
+            context_.commandModule().addChildNode(hierarchyParentNodeId(documentModule), type),
+            tr("Add Node Failed"));
     });
 
     connect(rename_node_button_, &QPushButton::clicked, this, [this]() {

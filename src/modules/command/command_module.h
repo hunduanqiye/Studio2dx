@@ -13,6 +13,7 @@ class CommandModule
 public:
     explicit CommandModule(DocumentModule &documentModule);
 
+    DocumentOperationResult addChildNode(const QString &parentNodeId, const QString &type);
     DocumentOperationResult moveNode(const QString &nodeId, double x, double y);
     DocumentOperationResult moveNodeX(const QString &nodeId, double x);
     DocumentOperationResult moveNodeY(const QString &nodeId, double y);
@@ -28,12 +29,15 @@ private:
     {
         enum class Type
         {
+            AddNode,
             MoveNode,
             RenameNode
         };
 
-        Type type = Type::MoveNode;
+        Type type = Type::AddNode;
         QString nodeId;
+        QString parentNodeId;
+        QString nodeType;
         double oldX = 0.0;
         double oldY = 0.0;
         double newX = 0.0;
