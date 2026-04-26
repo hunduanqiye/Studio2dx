@@ -3,6 +3,7 @@
 #include <QPoint>
 #include <QPointF>
 #include <QPolygonF>
+#include <QLineF>
 #include <QString>
 #include <QStringList>
 #include <QTransform>
@@ -100,6 +101,7 @@ private:
         const QPolygonF &polygon,
         const QTransform &contentToWorld) const;
     void drawBoxSelection(QPainter *painter) const;
+    void drawSnapLines(QPainter *painter) const;
     QTransform nodeContentToWorld(const NodeModel &node, const QTransform &parentContentToWorld) const;
     QTransform nodeContentToWorld(
         const NodeModel &node,
@@ -111,6 +113,7 @@ private:
         const QTransform &parentContentToWorld,
         QTransform *result) const;
     const NodeModel *findNodeById(const NodeModel &node, const QString &nodeId) const;
+    const NodeModel *findParentNodeById(const NodeModel &node, const QString &nodeId) const;
     QPolygonF nodeScreenPolygon(const NodeModel &node, const QTransform &contentToWorld) const;
     QRectF nodeScreenBounds(const NodeModel &node, const QPolygonF &polygon, const QTransform &contentToWorld) const;
     QString resourcePathForNode(const NodeModel &node) const;
@@ -119,6 +122,7 @@ private:
     QRectF boxSelectionRect() const;
     QStringList nodeIdsInScreenRect(const QRectF &selectionRect) const;
     QPointF dragPreviewPosition(const QPointF &screenPosition) const;
+    QPointF snappedDragPreviewPosition(const QPointF &previewPosition);
     QPointF screenToDesignPosition(const QPointF &screenPosition) const;
     QString resourcePathFromDrop(const QDropEvent &event) const;
     bool isSupportedImageResource(const QString &path) const;
@@ -131,6 +135,7 @@ private:
     QPointF last_mouse_position_;
     DragState drag_;
     BoxSelectionState box_selection_;
+    QVector<QLineF> snap_lines_;
     std::function<void(const QString &nodeId, bool toggleSelection)> select_node_handler_;
     std::function<void(const QStringList &nodeIds, const QString &primaryNodeId)> select_nodes_handler_;
     std::function<void()> clear_selection_handler_;
