@@ -939,6 +939,7 @@ void MainWindow::setupHierarchyDock()
 
     add_node_button_ = new QPushButton(tr("Add"), container);
     rename_node_button_ = new QPushButton(tr("Rename"), container);
+    toggle_visibility_button_ = new QPushButton(tr("Hide"), container);
     delete_node_button_ = new QPushButton(tr("Delete"), container);
 
     connect(add_node_button_, &QPushButton::clicked, this, [this]() {
@@ -983,9 +984,20 @@ void MainWindow::setupHierarchyDock()
     });
 
     connect(delete_node_button_, &QPushButton::clicked, this, &MainWindow::deleteSelectedNode);
+    connect(toggle_visibility_button_, &QPushButton::clicked, this, [this]() {
+        const NodeModel *selectedNode = context_.documentModule().selectedNode();
+        if (selectedNode == nullptr || selectedNode->nodeId == "root") {
+            return;
+        }
+
+        handleDocumentResult(
+            context_.commandModule().setNodeVisible(selectedNode->nodeId, !selectedNode->visible),
+            tr("Update Visibility Failed"));
+    });
 
     buttonRow->addWidget(add_node_button_);
     buttonRow->addWidget(rename_node_button_);
+    buttonRow->addWidget(toggle_visibility_button_);
     buttonRow->addWidget(delete_node_button_);
     buttonRow->addStretch();
 
@@ -1165,6 +1177,13 @@ void MainWindow::refreshUiState()
         context_.projectModule().resourceRootAvailable());
     add_node_button_->setEnabled(hasDocument);
     rename_node_button_->setEnabled(hasDocument && context_.documentModule().selectedNode() != nullptr);
+    toggle_visibility_button_->setEnabled(
+        hasDocument &&
+        context_.documentModule().selectedNode() != nullptr &&
+        context_.documentModule().selectedNode()->nodeId != "root");
+    if (context_.documentModule().selectedNode() != nullptr) {
+        toggle_visibility_button_->setText(context_.documentModule().selectedNode()->visible ? tr("Hide") : tr("Show"));
+    }
     delete_node_button_->setEnabled(
         hasDocument &&
         context_.documentModule().selectedNode() != nullptr &&
@@ -2428,7 +2447,12 @@ void MainWindow::onHierarchySelectionChanged()
     const QString primaryNodeId =
         currentItem != nullptr ? currentItem->data(0, Qt::UserRole).toString() : selectedNodeIds.back();
     if (context_.documentModule().selectNodes(selectedNodeIds, primaryNodeId)) {
+        const NodeModel *selectedNode = context_.documentModule().selectedNode();
         rename_node_button_->setEnabled(true);
+        toggle_visibility_button_->setEnabled(primaryNodeId != "root");
+        if (selectedNode != nullptr) {
+            toggle_visibility_button_->setText(selectedNode->visible ? tr("Hide") : tr("Show"));
+        }
         delete_node_button_->setEnabled(primaryNodeId != "root");
         delete_action_->setEnabled(primaryNodeId != "root");
         updateInspectorPanel();
