@@ -29,6 +29,35 @@ QStringList splitNodePath(const QString &nodeId)
 {
     return nodeId.split('/', Qt::SkipEmptyParts);
 }
+
+QString joinNodePath(const QStringList &pathParts)
+{
+    return pathParts.join('/');
+}
+
+QString adjustNodeIdAfterRemoving(const QString &removedNodeId, const QString &nodeId)
+{
+    const QStringList removedParts = splitNodePath(removedNodeId);
+    QStringList nodeParts = splitNodePath(nodeId);
+    const int removedIndexDepth = removedParts.size() - 1;
+    if (removedIndexDepth <= 0 || nodeParts.size() <= removedIndexDepth) {
+        return nodeId;
+    }
+
+    for (int i = 0; i < removedIndexDepth; ++i) {
+        if (nodeParts.at(i) != removedParts.at(i)) {
+            return nodeId;
+        }
+    }
+
+    const int removedIndex = removedParts.at(removedIndexDepth).toInt();
+    const int nodeIndex = nodeParts.at(removedIndexDepth).toInt();
+    if (nodeIndex > removedIndex) {
+        nodeParts[removedIndexDepth] = QString::number(nodeIndex - 1);
+    }
+
+    return joinNodePath(nodeParts);
+}
 }
 
 DocumentModule::DocumentModule() = default;
@@ -244,6 +273,85 @@ DocumentOperationResult DocumentModule::insertChildNode(
     state_.isDirty = true;
     rebuildDocumentTree(QString("%1/%2").arg(targetParentId).arg(insertIndex));
     return makeSuccessResult("Node inserted.");
+}
+
+DocumentOperationResult DocumentModule::moveNodeToParent(
+    const QString &nodeId,
+    const QString &targetParentNodeId,
+    int targetIndex)
+{
+    if (!state_.isOpen) {
+        return makeFailureResult("There is no open document.");
+    }
+
+    if (nodeId == state_.rootNodeModel.nodeId) {
+        return makeFailureResult("Moving the root node is not allowed.");
+    }
+
+    const NodeModel *sourceNode = findNodeById(state_.rootNodeModel, nodeId);
+    if (sourceNode == nullptr) {
+        return makeFailureResult(QString("Node not found: %1").arg(nodeId));
+    }
+
+    QString targetParentId = targetParentNodeId;
+    if (targetParentId.isEmpty()) {
+        targetParentId = state_.rootNodeModel.nodeId;
+    }
+
+    if (!nodeExists(targetParentId)) {
+        return makeFailureResult(QString("Target parent node not found: %1").arg(targetParentId));
+    }
+
+    if (targetParentId == nodeId || targetParentId.startsWith(nodeId + '/')) {
+        return makeFailureResult("Cannot move a node under itself or one of its descendants.");
+    }
+
+    const QString sourceParentId = parentNodeId(nodeId);
+    const int sourceIndex = splitNodePath(nodeId).last().toInt();
+    const int targetChildCount = childCountAtNode(state_.rootNode, splitNodePath(targetParentId), 0);
+    if (sourceParentId.isEmpty() || sourceIndex < 0 || targetChildCount < 0) {
+        return makeFailureResult("Invalid node move target.");
+    }
+
+    int insertIndex = targetIndex;
+    if (insertIndex < 0) {
+        insertIndex = 0;
+    } else if (insertIndex > targetChildCount) {
+        insertIndex = targetChildCount;
+    }
+
+    if (sourceParentId == targetParentId && insertIndex > sourceIndex) {
+        --insertIndex;
+    }
+
+    if (sourceParentId == targetParentId && insertIndex == sourceIndex) {
+        return makeSuccessResult("Node hierarchy unchanged.");
+    }
+
+    const QJsonObject movedObject = sourceNode->rawObject;
+    QJsonObject nextRoot = state_.rootNode;
+    if (!deleteNodeInObject(&nextRoot, splitNodePath(nodeId), 0)) {
+        return makeFailureResult(QString("Failed to remove node: %1").arg(nodeId));
+    }
+
+    const QString adjustedTargetParentId = adjustNodeIdAfterRemoving(nodeId, targetParentId);
+    const int adjustedChildCount = childCountAtNode(nextRoot, splitNodePath(adjustedTargetParentId), 0);
+    if (adjustedChildCount < 0) {
+        return makeFailureResult(QString("Target parent node not found: %1").arg(targetParentId));
+    }
+
+    if (insertIndex > adjustedChildCount) {
+        insertIndex = adjustedChildCount;
+    }
+
+    if (!insertChildNodeInObject(&nextRoot, splitNodePath(adjustedTargetParentId), 0, insertIndex, movedObject)) {
+        return makeFailureResult(QString("Failed to insert node under: %1").arg(targetParentId));
+    }
+
+    state_.rootNode = nextRoot;
+    state_.isDirty = true;
+    rebuildDocumentTree(QString("%1/%2").arg(adjustedTargetParentId).arg(insertIndex));
+    return makeSuccessResult("Node hierarchy updated.");
 }
 
 DocumentOperationResult DocumentModule::renameNode(const QString &nodeId, const QString &newName)

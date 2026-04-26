@@ -1,9 +1,11 @@
 #include "ui/main_window.h"
 
 #include <QAction>
+#include <QAbstractItemView>
 #include <QDialog>
 #include <QDir>
 #include <QDockWidget>
+#include <QDropEvent>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QFileSystemModel>
@@ -32,6 +34,8 @@
 #include <QTreeView>
 #include <QVBoxLayout>
 #include <QWidget>
+
+#include <functional>
 
 #include "app/application_context.h"
 #include "modules/canvas/canvas_view.h"
@@ -93,6 +97,65 @@ QString hierarchyParentNodeId(DocumentModule &documentModule)
     const NodeModel *rootNode = documentModule.rootNodeModel();
     return rootNode != nullptr ? rootNode->nodeId : QString();
 }
+
+class HierarchyTreeWidget : public QTreeWidget
+{
+public:
+    explicit HierarchyTreeWidget(QWidget *parent = nullptr)
+        : QTreeWidget(parent)
+    {
+    }
+
+    void setMoveNodeHandler(std::function<void(const QString &sourceNodeId, const QString &targetParentNodeId, int targetIndex)> handler)
+    {
+        move_node_handler_ = std::move(handler);
+    }
+
+protected:
+    void dropEvent(QDropEvent *event) override
+    {
+        if (!move_node_handler_) {
+            event->ignore();
+            return;
+        }
+
+        const QList<QTreeWidgetItem *> selected = selectedItems();
+        if (selected.size() != 1) {
+            event->ignore();
+            return;
+        }
+
+        QTreeWidgetItem *sourceItem = selected.first();
+        QTreeWidgetItem *targetItem = itemAt(event->position().toPoint());
+        if (sourceItem == nullptr || targetItem == nullptr) {
+            move_node_handler_(sourceItem->data(0, Qt::UserRole).toString(), "root", 999999999);
+            event->acceptProposedAction();
+            return;
+        }
+
+        QString targetParentNodeId;
+        int targetIndex = 999999999;
+        const auto position = dropIndicatorPosition();
+        if (position == QAbstractItemView::OnItem) {
+            targetParentNodeId = targetItem->data(0, Qt::UserRole).toString();
+            targetIndex = targetItem->childCount();
+        } else {
+            QTreeWidgetItem *parentItem = targetItem->parent();
+            targetParentNodeId =
+                parentItem != nullptr ? parentItem->data(0, Qt::UserRole).toString() : QStringLiteral("root");
+            targetIndex = parentItem != nullptr ? parentItem->indexOfChild(targetItem) : indexOfTopLevelItem(targetItem);
+            if (position == QAbstractItemView::BelowItem) {
+                ++targetIndex;
+            }
+        }
+
+        move_node_handler_(sourceItem->data(0, Qt::UserRole).toString(), targetParentNodeId, targetIndex);
+        event->acceptProposedAction();
+    }
+
+private:
+    std::function<void(const QString &sourceNodeId, const QString &targetParentNodeId, int targetIndex)> move_node_handler_;
+};
 }
 
 void MainWindow::openDocument()
@@ -451,9 +514,18 @@ void MainWindow::setupHierarchyDock()
     buttonRow->addWidget(delete_node_button_);
     buttonRow->addStretch();
 
-    hierarchy_tree_ = new QTreeWidget(container);
+    auto *hierarchyTree = new HierarchyTreeWidget(container);
+    hierarchy_tree_ = hierarchyTree;
     hierarchy_tree_->setHeaderLabels({tr("Node"), tr("Type")});
     hierarchy_tree_->setSelectionMode(QAbstractItemView::ExtendedSelection);
+    hierarchy_tree_->setDragEnabled(true);
+    hierarchy_tree_->setAcceptDrops(true);
+    hierarchy_tree_->setDropIndicatorShown(true);
+    hierarchy_tree_->setDragDropMode(QAbstractItemView::DragDrop);
+    hierarchy_tree_->setDefaultDropAction(Qt::MoveAction);
+    hierarchyTree->setMoveNodeHandler([this](const QString &sourceNodeId, const QString &targetParentNodeId, int targetIndex) {
+        moveHierarchyNode(sourceNodeId, targetParentNodeId, targetIndex);
+    });
     connect(hierarchy_tree_, &QTreeWidget::itemSelectionChanged, this, &MainWindow::onHierarchySelectionChanged);
 
     layout->addLayout(buttonRow);
@@ -959,6 +1031,17 @@ void MainWindow::applySelectedResourceToSelectedNode()
     handleDocumentResult(
         context_.commandModule().replaceResource(selectedNode->nodeId, relativePath),
         tr("Apply Resource Failed"));
+}
+
+void MainWindow::moveHierarchyNode(const QString &sourceNodeId, const QString &targetParentNodeId, int targetIndex)
+{
+    if (sourceNodeId.isEmpty()) {
+        return;
+    }
+
+    handleDocumentResult(
+        context_.commandModule().moveNodeToParent(sourceNodeId, targetParentNodeId, targetIndex),
+        tr("Move Node Failed"));
 }
 
 void MainWindow::updateModuleSummary()

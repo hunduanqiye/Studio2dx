@@ -55,6 +55,7 @@ private:
     void updateModuleSummary();
     void updateResourcePanel();
     void applySelectedResourceToSelectedNode();
+    void moveHierarchyNode(const QString &sourceNodeId, const QString &targetParentNodeId, int targetIndex);
     void updateWindowTitle();
     void onHierarchySelectionChanged();
     void handleDocumentResult(const DocumentOperationResult &result, const QString &failureTitle);

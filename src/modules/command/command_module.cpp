@@ -135,6 +135,39 @@ DocumentOperationResult CommandModule::deleteNode(const QString &nodeId)
     return result;
 }
 
+DocumentOperationResult CommandModule::moveNodeToParent(
+    const QString &nodeId,
+    const QString &targetParentNodeId,
+    int targetIndex)
+{
+    if (nodeId == "root") {
+        return makeFailureResult("Moving the root node is not allowed.");
+    }
+
+    const NodeModel *node = findNodeById(nodeId);
+    if (node == nullptr) {
+        return makeFailureResult(QString("Node not found: %1").arg(nodeId));
+    }
+
+    EditorCommand command;
+    command.type = EditorCommand::Type::MoveNodeHierarchy;
+    command.nodeId = nodeId;
+    command.oldParentNodeId = parentNodeId(nodeId);
+    command.oldChildIndex = childIndex(nodeId);
+    command.newParentNodeId = targetParentNodeId;
+    command.newChildIndex = targetIndex;
+
+    const DocumentOperationResult result =
+        document_module_.moveNodeToParent(nodeId, targetParentNodeId, targetIndex);
+    if (result.success && result.message != "Node hierarchy unchanged.") {
+        command.nodeId = document_module_.selection().primaryNodeId;
+        undo_stack_.push_back(command);
+        redo_stack_.clear();
+    }
+
+    return result;
+}
+
 DocumentOperationResult CommandModule::moveNode(const QString &nodeId, double x, double y)
 {
     const NodeModel *node = findNodeById(nodeId);
@@ -594,6 +627,11 @@ DocumentOperationResult CommandModule::undo()
         if (result.success) {
             command.nodeId = document_module_.selection().primaryNodeId;
         }
+    } else if (command.type == EditorCommand::Type::MoveNodeHierarchy) {
+        result = document_module_.moveNodeToParent(command.nodeId, command.oldParentNodeId, command.oldChildIndex);
+        if (result.success) {
+            command.nodeId = document_module_.selection().primaryNodeId;
+        }
     } else if (command.type == EditorCommand::Type::MoveNode) {
         result = document_module_.setNodePosition(command.nodeId, command.oldX, command.oldY);
     } else if (command.type == EditorCommand::Type::RenameNode) {
@@ -649,6 +687,11 @@ DocumentOperationResult CommandModule::redo()
         }
     } else if (command.type == EditorCommand::Type::DeleteNode) {
         result = document_module_.deleteNode(command.nodeId);
+    } else if (command.type == EditorCommand::Type::MoveNodeHierarchy) {
+        result = document_module_.moveNodeToParent(command.nodeId, command.newParentNodeId, command.newChildIndex);
+        if (result.success) {
+            command.nodeId = document_module_.selection().primaryNodeId;
+        }
     } else if (command.type == EditorCommand::Type::MoveNode) {
         result = document_module_.setNodePosition(command.nodeId, command.newX, command.newY);
     } else if (command.type == EditorCommand::Type::RenameNode) {

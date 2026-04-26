@@ -33,6 +33,7 @@ public:
 
     DocumentOperationResult addChildNode(const QString &parentNodeId, const QString &type);
     DocumentOperationResult insertChildNode(const QString &parentNodeId, int index, const QJsonObject &childObject);
+    DocumentOperationResult moveNodeToParent(const QString &nodeId, const QString &targetParentNodeId, int targetIndex);
     DocumentOperationResult renameNode(const QString &nodeId, const QString &newName);
     DocumentOperationResult deleteNode(const QString &nodeId);
     DocumentOperationResult setNodeBusinessId(const QString &nodeId, const QString &businessId);
