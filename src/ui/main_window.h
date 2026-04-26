@@ -49,6 +49,7 @@ private:
     void updateInspectorPanel();
     void updateModuleSummary();
     void updateResourcePanel();
+    void applySelectedResourceToSelectedNode();
     void updateWindowTitle();
     void onHierarchySelectionChanged();
     void handleDocumentResult(const DocumentOperationResult &result, const QString &failureTitle);
@@ -66,6 +67,7 @@ private:
     QFileSystemModel *resource_model_ = nullptr;
     QSortFilterProxyModel *resource_filter_model_ = nullptr;
     QLineEdit *resource_search_edit_ = nullptr;
+    QPushButton *apply_resource_button_ = nullptr;
     QWidget *inspector_content_ = nullptr;
     QFormLayout *inspector_form_layout_ = nullptr;
     QPushButton *add_node_button_ = nullptr;

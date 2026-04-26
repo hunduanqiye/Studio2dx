@@ -76,6 +76,12 @@ void MainWindow::createDocument()
 
 namespace
 {
+bool isSupportedImageResourcePath(const QString &path)
+{
+    const QString suffix = QFileInfo(path).suffix().toLower();
+    return suffix == "png" || suffix == "jpg" || suffix == "jpeg" || suffix == "bmp" || suffix == "webp";
+}
+
 QString hierarchyParentNodeId(DocumentModule &documentModule)
 {
     const NodeModel *selectedNode = documentModule.selectedNode();
@@ -367,6 +373,9 @@ void MainWindow::setupResourceDock()
     auto *refreshButton = new QPushButton(tr("Refresh"), container);
     connect(refreshButton, &QPushButton::clicked, this, &MainWindow::updateResourcePanel);
 
+    apply_resource_button_ = new QPushButton(tr("Apply to Selected"), container);
+    connect(apply_resource_button_, &QPushButton::clicked, this, &MainWindow::applySelectedResourceToSelectedNode);
+
     resource_search_edit_ = new QLineEdit(container);
     resource_search_edit_->setPlaceholderText(tr("Search resources"));
 
@@ -391,6 +400,7 @@ void MainWindow::setupResourceDock()
     resource_tree_->setDragEnabled(true);
 
     layout->addWidget(refreshButton);
+    layout->addWidget(apply_resource_button_);
     layout->addWidget(resource_search_edit_);
     layout->addWidget(resource_tree_);
     resource_dock_->setWidget(container);
@@ -419,6 +429,11 @@ void MainWindow::refreshUiState()
     hierarchy_dock_->setEnabled(hasDocument);
     inspector_dock_->setEnabled(hasDocument);
     resource_dock_->setEnabled(hasProject && context_.projectModule().resourceRootAvailable());
+    apply_resource_button_->setEnabled(
+        hasDocument &&
+        hasProject &&
+        context_.projectModule().resourceRootAvailable() &&
+        context_.documentModule().selectedNode() != nullptr);
     add_node_button_->setEnabled(hasDocument);
     rename_node_button_->setEnabled(hasDocument && context_.documentModule().selectedNode() != nullptr);
     delete_node_button_->setEnabled(
@@ -785,6 +800,44 @@ void MainWindow::updateResourcePanel()
     for (int column = 1; column < resource_model_->columnCount(); ++column) {
         resource_tree_->hideColumn(column);
     }
+}
+
+void MainWindow::applySelectedResourceToSelectedNode()
+{
+    if (resource_tree_ == nullptr || resource_filter_model_ == nullptr || resource_model_ == nullptr) {
+        return;
+    }
+
+    const NodeModel *selectedNode = context_.documentModule().selectedNode();
+    if (selectedNode == nullptr) {
+        return;
+    }
+
+    const QModelIndex proxyIndex = resource_tree_->currentIndex();
+    if (!proxyIndex.isValid()) {
+        QMessageBox::warning(this, tr("Apply Resource Failed"), tr("Select an image resource first."));
+        return;
+    }
+
+    const QModelIndex sourceIndex = resource_filter_model_->mapToSource(proxyIndex);
+    const QString absolutePath = resource_model_->filePath(sourceIndex);
+    if (!isSupportedImageResourcePath(absolutePath)) {
+        QMessageBox::warning(this, tr("Apply Resource Failed"), tr("Selected resource is not a supported image."));
+        return;
+    }
+
+    const QDir resourceRoot(context_.projectModule().resourceRootPath());
+    QString relativePath = resourceRoot.relativeFilePath(QFileInfo(absolutePath).absoluteFilePath());
+    if (relativePath.startsWith("../") || relativePath == "..") {
+        QMessageBox::warning(this, tr("Apply Resource Failed"), tr("Selected resource is outside resourceRoot."));
+        return;
+    }
+
+    relativePath = QDir::cleanPath(relativePath);
+    relativePath.replace('\\', '/');
+    handleDocumentResult(
+        context_.commandModule().replaceResource(selectedNode->nodeId, relativePath),
+        tr("Apply Resource Failed"));
 }
 
 void MainWindow::updateModuleSummary()
