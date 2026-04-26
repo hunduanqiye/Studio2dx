@@ -19,6 +19,7 @@
 #include <QMenuBar>
 #include <QPushButton>
 #include <QDoubleSpinBox>
+#include <QSortFilterProxyModel>
 #include <QSpinBox>
 #include <QStatusBar>
 #include <QStringList>
@@ -351,16 +352,30 @@ void MainWindow::setupResourceDock()
     auto *refreshButton = new QPushButton(tr("Refresh"), container);
     connect(refreshButton, &QPushButton::clicked, this, &MainWindow::updateResourcePanel);
 
+    resource_search_edit_ = new QLineEdit(container);
+    resource_search_edit_->setPlaceholderText(tr("Search resources"));
+
     resource_model_ = new QFileSystemModel(resource_dock_);
     resource_model_->setFilter(QDir::AllDirs | QDir::Files | QDir::NoDotAndDotDot);
 
+    resource_filter_model_ = new QSortFilterProxyModel(resource_dock_);
+    resource_filter_model_->setSourceModel(resource_model_);
+    resource_filter_model_->setFilterCaseSensitivity(Qt::CaseInsensitive);
+    resource_filter_model_->setFilterKeyColumn(0);
+    resource_filter_model_->setRecursiveFilteringEnabled(true);
+    connect(resource_search_edit_, &QLineEdit::textChanged, this, [this](const QString &text) {
+        resource_filter_model_->setFilterFixedString(text);
+        updateResourcePanel();
+    });
+
     resource_tree_ = new QTreeView(container);
-    resource_tree_->setModel(resource_model_);
+    resource_tree_->setModel(resource_filter_model_);
     resource_tree_->setHeaderHidden(false);
     resource_tree_->setSelectionMode(QAbstractItemView::SingleSelection);
     resource_tree_->setEditTriggers(QAbstractItemView::NoEditTriggers);
 
     layout->addWidget(refreshButton);
+    layout->addWidget(resource_search_edit_);
     layout->addWidget(resource_tree_);
     resource_dock_->setWidget(container);
     addDockWidget(Qt::LeftDockWidgetArea, resource_dock_);
@@ -691,7 +706,7 @@ void MainWindow::updateInspectorPanel()
 
 void MainWindow::updateResourcePanel()
 {
-    if (resource_model_ == nullptr || resource_tree_ == nullptr) {
+    if (resource_model_ == nullptr || resource_filter_model_ == nullptr || resource_tree_ == nullptr) {
         return;
     }
 
@@ -701,8 +716,9 @@ void MainWindow::updateResourcePanel()
         return;
     }
 
-    const QModelIndex rootIndex = resource_model_->setRootPath(project.resourceRootPath());
-    resource_tree_->setRootIndex(rootIndex);
+    const QModelIndex sourceRootIndex = resource_model_->setRootPath(project.resourceRootPath());
+    const QModelIndex proxyRootIndex = resource_filter_model_->mapFromSource(sourceRootIndex);
+    resource_tree_->setRootIndex(proxyRootIndex);
     for (int column = 1; column < resource_model_->columnCount(); ++column) {
         resource_tree_->hideColumn(column);
     }
