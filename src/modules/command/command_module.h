@@ -2,12 +2,20 @@
 
 #include <QJsonObject>
 #include <QString>
+#include <QStringList>
 #include <QVector>
 
 #include "modules/document/document_operation_result.h"
 
 class DocumentModule;
 struct NodeModel;
+
+struct NodePositionChange
+{
+    QString nodeId;
+    double x = 0.0;
+    double y = 0.0;
+};
 
 class CommandModule
 {
@@ -24,6 +32,7 @@ public:
     DocumentOperationResult deleteNode(const QString &nodeId);
     DocumentOperationResult moveNodeToParent(const QString &nodeId, const QString &targetParentNodeId, int targetIndex);
     DocumentOperationResult moveNode(const QString &nodeId, double x, double y);
+    DocumentOperationResult moveNodes(const QVector<NodePositionChange> &changes);
     DocumentOperationResult moveNodeX(const QString &nodeId, double x);
     DocumentOperationResult moveNodeY(const QString &nodeId, double y);
     DocumentOperationResult renameNode(const QString &nodeId, const QString &newName);
@@ -62,6 +71,7 @@ private:
             DeleteNode,
             MoveNodeHierarchy,
             MoveNode,
+            MoveNodes,
             RenameNode,
             SetBusinessId,
             SetNodeText,
@@ -96,6 +106,10 @@ private:
         QJsonObject nodeObject;
         QJsonObject oldObject;
         QJsonObject newObject;
+        QVector<NodePositionChange> oldPositions;
+        QVector<NodePositionChange> newPositions;
+        QStringList selectedNodeIds;
+        QString primaryNodeId;
         double oldX = 0.0;
         double oldY = 0.0;
         double newX = 0.0;
@@ -117,6 +131,10 @@ private:
     };
 
     DocumentOperationResult setDoubleProperty(EditorCommand::Type type, const QString &nodeId, double value);
+    DocumentOperationResult applyNodePositions(
+        const QVector<NodePositionChange> &positions,
+        const QStringList &selectedNodeIds,
+        const QString &primaryNodeId);
     DocumentOperationResult applyDoubleProperty(EditorCommand::Type type, const QString &nodeId, double value);
     double doublePropertyValue(EditorCommand::Type type, const NodeModel &node) const;
     QString parentNodeId(const QString &nodeId) const;

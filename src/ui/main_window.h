@@ -59,6 +59,7 @@ private:
     void applySelectedResourceToSelectedNode();
     void autoSaveDocument();
     void moveHierarchyNode(const QString &sourceNodeId, const QString &targetParentNodeId, int targetIndex);
+    void alignSelectedNodes(const QString &mode);
     void updateWindowTitle();
     void onHierarchySelectionChanged();
     void handleDocumentResult(const DocumentOperationResult &result, const QString &failureTitle);
@@ -87,6 +88,7 @@ private:
     QMenu *edit_menu_ = nullptr;
     QMenu *view_menu_ = nullptr;
     QMenu *help_menu_ = nullptr;
+    QMenu *align_menu_ = nullptr;
     QAction *new_project_action_ = nullptr;
     QAction *open_project_action_ = nullptr;
     QAction *new_ui_action_ = nullptr;
@@ -98,6 +100,12 @@ private:
     QAction *copy_action_ = nullptr;
     QAction *paste_action_ = nullptr;
     QAction *delete_action_ = nullptr;
+    QAction *align_left_action_ = nullptr;
+    QAction *align_right_action_ = nullptr;
+    QAction *align_top_action_ = nullptr;
+    QAction *align_bottom_action_ = nullptr;
+    QAction *align_horizontal_center_action_ = nullptr;
+    QAction *align_vertical_center_action_ = nullptr;
     QJsonObject copied_node_;
     bool has_copied_node_ = false;
 };

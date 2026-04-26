@@ -36,7 +36,9 @@
 #include <QVBoxLayout>
 #include <QWidget>
 
+#include <cmath>
 #include <functional>
+#include <limits>
 
 #include "app/application_context.h"
 #include "modules/canvas/canvas_view.h"
@@ -158,6 +160,22 @@ protected:
 private:
     std::function<void(const QString &sourceNodeId, const QString &targetParentNodeId, int targetIndex)> move_node_handler_;
 };
+
+const NodeModel *findNodeById(const NodeModel &node, const QString &nodeId)
+{
+    if (node.nodeId == nodeId) {
+        return &node;
+    }
+
+    for (const NodeModel &child : node.children) {
+        const NodeModel *match = findNodeById(child, nodeId);
+        if (match != nullptr) {
+            return match;
+        }
+    }
+
+    return nullptr;
+}
 }
 
 void MainWindow::openDocument()
@@ -376,6 +394,26 @@ void MainWindow::setupMenus()
     paste_action_->setShortcut(QKeySequence::Paste);
     delete_action_ = edit_menu_->addAction(tr("Delete"), this, &MainWindow::deleteSelectedNode);
     delete_action_->setShortcut(QKeySequence::Delete);
+    edit_menu_->addSeparator();
+    align_menu_ = edit_menu_->addMenu(tr("Align"));
+    align_left_action_ = align_menu_->addAction(tr("Left"), [this]() {
+        alignSelectedNodes("left");
+    });
+    align_right_action_ = align_menu_->addAction(tr("Right"), [this]() {
+        alignSelectedNodes("right");
+    });
+    align_top_action_ = align_menu_->addAction(tr("Top"), [this]() {
+        alignSelectedNodes("top");
+    });
+    align_bottom_action_ = align_menu_->addAction(tr("Bottom"), [this]() {
+        alignSelectedNodes("bottom");
+    });
+    align_horizontal_center_action_ = align_menu_->addAction(tr("Horizontal Center"), [this]() {
+        alignSelectedNodes("horizontalCenter");
+    });
+    align_vertical_center_action_ = align_menu_->addAction(tr("Vertical Center"), [this]() {
+        alignSelectedNodes("verticalCenter");
+    });
 
     view_menu_->addAction(tr("Reset Workspace"), [this]() {
         showPlaceholderMessage("Workspace docking hooks are reserved for a later step.");
@@ -625,6 +663,14 @@ void MainWindow::refreshUiState()
         hasDocument &&
         context_.documentModule().selectedNode() != nullptr &&
         context_.documentModule().selectedNode()->nodeId != "root");
+    const bool canAlign = hasDocument && context_.documentModule().selection().selectedNodeIds.size() > 1;
+    align_menu_->setEnabled(canAlign);
+    align_left_action_->setEnabled(canAlign);
+    align_right_action_->setEnabled(canAlign);
+    align_top_action_->setEnabled(canAlign);
+    align_bottom_action_->setEnabled(canAlign);
+    align_horizontal_center_action_->setEnabled(canAlign);
+    align_vertical_center_action_->setEnabled(canAlign);
     hierarchy_dock_->setEnabled(hasDocument);
     inspector_dock_->setEnabled(hasDocument);
     resource_dock_->setEnabled(hasProject && context_.projectModule().resourceRootAvailable());
@@ -1069,6 +1115,101 @@ void MainWindow::moveHierarchyNode(const QString &sourceNodeId, const QString &t
     handleDocumentResult(
         context_.commandModule().moveNodeToParent(sourceNodeId, targetParentNodeId, targetIndex),
         tr("Move Node Failed"));
+}
+
+void MainWindow::alignSelectedNodes(const QString &mode)
+{
+    const NodeModel *rootNode = context_.documentModule().rootNodeModel();
+    if (rootNode == nullptr) {
+        return;
+    }
+
+    struct AlignNode
+    {
+        QString nodeId;
+        double x = 0.0;
+        double y = 0.0;
+        double width = 0.0;
+        double height = 0.0;
+        double anchorX = 0.5;
+        double anchorY = 0.5;
+        double left = 0.0;
+        double right = 0.0;
+        double bottom = 0.0;
+        double top = 0.0;
+        double centerX = 0.0;
+        double centerY = 0.0;
+    };
+
+    QVector<AlignNode> nodes;
+    for (const QString &nodeId : context_.documentModule().selection().selectedNodeIds) {
+        const NodeModel *node = findNodeById(*rootNode, nodeId);
+        if (node == nullptr || node->nodeId == "root") {
+            continue;
+        }
+
+        AlignNode alignNode;
+        alignNode.nodeId = node->nodeId;
+        alignNode.x = node->x;
+        alignNode.y = node->y;
+        alignNode.width = std::abs(node->width * node->scaleX);
+        alignNode.height = std::abs(node->height * node->scaleY);
+        alignNode.anchorX = node->anchorX;
+        alignNode.anchorY = node->anchorY;
+        alignNode.left = alignNode.x - alignNode.anchorX * alignNode.width;
+        alignNode.right = alignNode.left + alignNode.width;
+        alignNode.bottom = alignNode.y - alignNode.anchorY * alignNode.height;
+        alignNode.top = alignNode.bottom + alignNode.height;
+        alignNode.centerX = (alignNode.left + alignNode.right) * 0.5;
+        alignNode.centerY = (alignNode.bottom + alignNode.top) * 0.5;
+        nodes.push_back(alignNode);
+    }
+
+    if (nodes.size() < 2) {
+        statusBar()->showMessage(tr("Select at least two non-root nodes to align."), 3000);
+        return;
+    }
+
+    double minLeft = std::numeric_limits<double>::max();
+    double maxRight = std::numeric_limits<double>::lowest();
+    double minBottom = std::numeric_limits<double>::max();
+    double maxTop = std::numeric_limits<double>::lowest();
+    for (const AlignNode &node : nodes) {
+        minLeft = std::min(minLeft, node.left);
+        maxRight = std::max(maxRight, node.right);
+        minBottom = std::min(minBottom, node.bottom);
+        maxTop = std::max(maxTop, node.top);
+    }
+
+    const double targetCenterX = (minLeft + maxRight) * 0.5;
+    const double targetCenterY = (minBottom + maxTop) * 0.5;
+    QVector<NodePositionChange> changes;
+    for (const AlignNode &node : nodes) {
+        NodePositionChange change;
+        change.nodeId = node.nodeId;
+        change.x = node.x;
+        change.y = node.y;
+
+        if (mode == "left") {
+            change.x = minLeft + node.anchorX * node.width;
+        } else if (mode == "right") {
+            change.x = maxRight - (1.0 - node.anchorX) * node.width;
+        } else if (mode == "horizontalCenter") {
+            change.x = targetCenterX - (0.5 - node.anchorX) * node.width;
+        } else if (mode == "top") {
+            change.y = maxTop - (1.0 - node.anchorY) * node.height;
+        } else if (mode == "bottom") {
+            change.y = minBottom + node.anchorY * node.height;
+        } else if (mode == "verticalCenter") {
+            change.y = targetCenterY - (0.5 - node.anchorY) * node.height;
+        } else {
+            return;
+        }
+
+        changes.push_back(change);
+    }
+
+    handleDocumentResult(context_.commandModule().moveNodes(changes), tr("Align Nodes Failed"));
 }
 
 void MainWindow::updateModuleSummary()

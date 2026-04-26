@@ -196,6 +196,46 @@ DocumentOperationResult CommandModule::moveNode(const QString &nodeId, double x,
     return result;
 }
 
+DocumentOperationResult CommandModule::moveNodes(const QVector<NodePositionChange> &changes)
+{
+    if (changes.isEmpty()) {
+        return makeSuccessResult("Node positions unchanged.");
+    }
+
+    EditorCommand command;
+    command.type = EditorCommand::Type::MoveNodes;
+    command.selectedNodeIds = document_module_.selection().selectedNodeIds;
+    command.primaryNodeId = document_module_.selection().primaryNodeId;
+
+    for (const NodePositionChange &change : changes) {
+        const NodeModel *node = findNodeById(change.nodeId);
+        if (node == nullptr) {
+            return makeFailureResult(QString("Node not found: %1").arg(change.nodeId));
+        }
+
+        if (node->x == change.x && node->y == change.y) {
+            continue;
+        }
+
+        command.oldPositions.push_back(NodePositionChange{change.nodeId, node->x, node->y});
+        command.newPositions.push_back(change);
+    }
+
+    if (command.newPositions.isEmpty()) {
+        return makeSuccessResult("Node positions unchanged.");
+    }
+
+    const DocumentOperationResult result =
+        applyNodePositions(command.newPositions, command.selectedNodeIds, command.primaryNodeId);
+    if (result.success) {
+        undo_stack_.push_back(command);
+        redo_stack_.clear();
+        return makeSuccessResult("Node positions updated.");
+    }
+
+    return result;
+}
+
 DocumentOperationResult CommandModule::moveNodeX(const QString &nodeId, double x)
 {
     const NodeModel *node = findNodeById(nodeId);
@@ -634,6 +674,8 @@ DocumentOperationResult CommandModule::undo()
         }
     } else if (command.type == EditorCommand::Type::MoveNode) {
         result = document_module_.setNodePosition(command.nodeId, command.oldX, command.oldY);
+    } else if (command.type == EditorCommand::Type::MoveNodes) {
+        result = applyNodePositions(command.oldPositions, command.selectedNodeIds, command.primaryNodeId);
     } else if (command.type == EditorCommand::Type::RenameNode) {
         result = document_module_.renameNode(command.nodeId, command.oldName);
     } else if (command.type == EditorCommand::Type::SetBusinessId) {
@@ -694,6 +736,8 @@ DocumentOperationResult CommandModule::redo()
         }
     } else if (command.type == EditorCommand::Type::MoveNode) {
         result = document_module_.setNodePosition(command.nodeId, command.newX, command.newY);
+    } else if (command.type == EditorCommand::Type::MoveNodes) {
+        result = applyNodePositions(command.newPositions, command.selectedNodeIds, command.primaryNodeId);
     } else if (command.type == EditorCommand::Type::RenameNode) {
         result = document_module_.renameNode(command.nodeId, command.newName);
     } else if (command.type == EditorCommand::Type::SetBusinessId) {
@@ -773,6 +817,26 @@ DocumentOperationResult CommandModule::setDoubleProperty(EditorCommand::Type typ
     }
 
     return result;
+}
+
+DocumentOperationResult CommandModule::applyNodePositions(
+    const QVector<NodePositionChange> &positions,
+    const QStringList &selectedNodeIds,
+    const QString &primaryNodeId)
+{
+    for (const NodePositionChange &position : positions) {
+        const DocumentOperationResult result =
+            document_module_.setNodePosition(position.nodeId, position.x, position.y);
+        if (!result.success) {
+            return result;
+        }
+    }
+
+    if (!selectedNodeIds.isEmpty()) {
+        document_module_.selectNodes(selectedNodeIds, primaryNodeId);
+    }
+
+    return makeSuccessResult("Node positions updated.");
 }
 
 DocumentOperationResult CommandModule::applyDoubleProperty(EditorCommand::Type type, const QString &nodeId, double value)
