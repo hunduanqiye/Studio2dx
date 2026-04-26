@@ -197,6 +197,11 @@ DocumentOperationResult DocumentModule::renameNode(const QString &nodeId, const 
         return makeFailureResult("Node name cannot be empty.");
     }
 
+    const NodeModel *existingNode = findNodeById(state_.rootNodeModel, nodeId);
+    if (existingNode != nullptr && existingNode->name == trimmedName) {
+        return makeSuccessResult("Node name unchanged.");
+    }
+
     if (!renameNodeInObject(&state_.rootNode, splitNodePath(nodeId), 0, trimmedName)) {
         return makeFailureResult(QString("Node not found: %1").arg(nodeId));
     }
@@ -242,6 +247,50 @@ DocumentOperationResult DocumentModule::deleteNode(const QString &nodeId)
     state_.isDirty = true;
     rebuildDocumentTree(nextSelection);
     return makeSuccessResult("Node deleted.");
+}
+
+DocumentOperationResult DocumentModule::setNodeVisible(const QString &nodeId, bool visible)
+{
+    if (!state_.isOpen) {
+        return makeFailureResult("There is no open document.");
+    }
+
+    const NodeModel *existingNode = findNodeById(state_.rootNodeModel, nodeId);
+    if (existingNode != nullptr && existingNode->visible == visible) {
+        return makeSuccessResult("Node visibility unchanged.");
+    }
+
+    if (!setBoolFieldInObject(&state_.rootNode, splitNodePath(nodeId), 0, "visible", visible)) {
+        return makeFailureResult(QString("Node not found: %1").arg(nodeId));
+    }
+
+    state_.isDirty = true;
+    rebuildDocumentTree(nodeId);
+    return makeSuccessResult(QString("Node visibility set to %1.").arg(visible ? "true" : "false"));
+}
+
+DocumentOperationResult DocumentModule::setNodeOpacity(const QString &nodeId, int opacity)
+{
+    if (!state_.isOpen) {
+        return makeFailureResult("There is no open document.");
+    }
+
+    if (opacity < 0 || opacity > 255) {
+        return makeFailureResult("Opacity must be in the range 0-255.");
+    }
+
+    const NodeModel *existingNode = findNodeById(state_.rootNodeModel, nodeId);
+    if (existingNode != nullptr && existingNode->opacity == opacity) {
+        return makeSuccessResult("Node opacity unchanged.");
+    }
+
+    if (!setIntFieldInObject(&state_.rootNode, splitNodePath(nodeId), 0, "opacity", opacity)) {
+        return makeFailureResult(QString("Node not found: %1").arg(nodeId));
+    }
+
+    state_.isDirty = true;
+    rebuildDocumentTree(nodeId);
+    return makeSuccessResult(QString("Node opacity set to %1.").arg(opacity));
 }
 
 bool DocumentModule::selectSingleNode(const QString &nodeId)
@@ -359,6 +408,70 @@ bool DocumentModule::deleteNodeInObject(QJsonObject *nodeObject, const QStringLi
 
     QJsonObject childObject = children.at(childIndex).toObject();
     if (!deleteNodeInObject(&childObject, pathParts, depth + 1)) {
+        return false;
+    }
+
+    children[childIndex] = childObject;
+    nodeObject->insert("children", children);
+    return true;
+}
+
+bool DocumentModule::setBoolFieldInObject(
+    QJsonObject *nodeObject,
+    const QStringList &pathParts,
+    int depth,
+    const QString &fieldName,
+    bool value)
+{
+    if (nodeObject == nullptr || depth >= pathParts.size()) {
+        return false;
+    }
+
+    if (depth == pathParts.size() - 1) {
+        nodeObject->insert(fieldName, value);
+        return true;
+    }
+
+    const int childIndex = pathParts.at(depth + 1).toInt();
+    QJsonArray children = nodeObject->value("children").toArray();
+    if (childIndex < 0 || childIndex >= children.size() || !children.at(childIndex).isObject()) {
+        return false;
+    }
+
+    QJsonObject childObject = children.at(childIndex).toObject();
+    if (!setBoolFieldInObject(&childObject, pathParts, depth + 1, fieldName, value)) {
+        return false;
+    }
+
+    children[childIndex] = childObject;
+    nodeObject->insert("children", children);
+    return true;
+}
+
+bool DocumentModule::setIntFieldInObject(
+    QJsonObject *nodeObject,
+    const QStringList &pathParts,
+    int depth,
+    const QString &fieldName,
+    int value)
+{
+    if (nodeObject == nullptr || depth >= pathParts.size()) {
+        return false;
+    }
+
+    if (depth == pathParts.size() - 1) {
+        nodeObject->insert(fieldName, value);
+        return true;
+    }
+
+    const int childIndex = pathParts.at(depth + 1).toInt();
+    QJsonArray children = nodeObject->value("children").toArray();
+    if (childIndex < 0 || childIndex >= children.size() || !children.at(childIndex).isObject()) {
+        return false;
+    }
+
+    QJsonObject childObject = children.at(childIndex).toObject();
+    if (!setIntFieldInObject(&childObject, pathParts, depth + 1, fieldName, value)) {
         return false;
     }
 

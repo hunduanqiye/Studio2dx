@@ -31,6 +31,8 @@ public:
     DocumentOperationResult addChildNode(const QString &parentNodeId, const QString &type);
     DocumentOperationResult renameNode(const QString &nodeId, const QString &newName);
     DocumentOperationResult deleteNode(const QString &nodeId);
+    DocumentOperationResult setNodeVisible(const QString &nodeId, bool visible);
+    DocumentOperationResult setNodeOpacity(const QString &nodeId, int opacity);
 
     bool selectSingleNode(const QString &nodeId);
     void clearSelection();
@@ -41,6 +43,8 @@ private:
     bool renameNodeInObject(QJsonObject *nodeObject, const QStringList &pathParts, int depth, const QString &newName);
     bool addChildNodeInObject(QJsonObject *nodeObject, const QStringList &pathParts, int depth, const QJsonObject &childObject);
     bool deleteNodeInObject(QJsonObject *nodeObject, const QStringList &pathParts, int depth);
+    bool setBoolFieldInObject(QJsonObject *nodeObject, const QStringList &pathParts, int depth, const QString &fieldName, bool value);
+    bool setIntFieldInObject(QJsonObject *nodeObject, const QStringList &pathParts, int depth, const QString &fieldName, int value);
     int childCountAtNode(const QJsonObject &nodeObject, const QStringList &pathParts, int depth) const;
     QString parentNodeId(const QString &nodeId) const;
     QString rebuildDocumentTree(const QString &preferredSelectionNodeId = QString());

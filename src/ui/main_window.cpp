@@ -8,6 +8,7 @@
 #include <QFormLayout>
 #include <QFrame>
 #include <QFont>
+#include <QCheckBox>
 #include <QHBoxLayout>
 #include <QInputDialog>
 #include <QLabel>
@@ -16,6 +17,7 @@
 #include <QMenu>
 #include <QMenuBar>
 #include <QPushButton>
+#include <QSpinBox>
 #include <QStatusBar>
 #include <QStringList>
 #include <QTreeWidget>
@@ -420,15 +422,38 @@ void MainWindow::updateInspectorPanel()
         return;
     }
 
-    inspector_form_layout_->addRow(tr("Name"), new QLabel(selectedNode->name, inspector_content_));
+    auto *nameEdit = new QLineEdit(selectedNode->name, inspector_content_);
+    connect(nameEdit, &QLineEdit::editingFinished, this, [this, nameEdit, nodeId = selectedNode->nodeId]() {
+        handleDocumentResult(
+            context_.documentModule().renameNode(nodeId, nameEdit->text()),
+            tr("Rename Node Failed"));
+    });
+
+    auto *visibleCheck = new QCheckBox(inspector_content_);
+    visibleCheck->setChecked(selectedNode->visible);
+    connect(visibleCheck, &QCheckBox::toggled, this, [this, nodeId = selectedNode->nodeId](bool checked) {
+        handleDocumentResult(
+            context_.documentModule().setNodeVisible(nodeId, checked),
+            tr("Update Visibility Failed"));
+    });
+
+    auto *opacitySpin = new QSpinBox(inspector_content_);
+    opacitySpin->setRange(0, 255);
+    opacitySpin->setKeyboardTracking(false);
+    opacitySpin->setValue(selectedNode->opacity);
+    connect(opacitySpin, &QSpinBox::valueChanged, this, [this, nodeId = selectedNode->nodeId](int value) {
+        handleDocumentResult(
+            context_.documentModule().setNodeOpacity(nodeId, value),
+            tr("Update Opacity Failed"));
+    });
+
+    inspector_form_layout_->addRow(tr("Name"), nameEdit);
     inspector_form_layout_->addRow(tr("Type"), new QLabel(selectedNode->type, inspector_content_));
     inspector_form_layout_->addRow(tr("Node ID"), new QLabel(selectedNode->nodeId, inspector_content_));
     inspector_form_layout_->addRow(tr("Business ID"), new QLabel(selectedNode->id, inspector_content_));
     inspector_form_layout_->addRow(tr("Tag"), new QLabel(QString::number(selectedNode->tag), inspector_content_));
-    inspector_form_layout_->addRow(
-        tr("Visible"), new QLabel(selectedNode->visible ? tr("true") : tr("false"), inspector_content_));
-    inspector_form_layout_->addRow(
-        tr("Opacity"), new QLabel(QString::number(selectedNode->opacity), inspector_content_));
+    inspector_form_layout_->addRow(tr("Visible"), visibleCheck);
+    inspector_form_layout_->addRow(tr("Opacity"), opacitySpin);
     inspector_form_layout_->addRow(
         tr("Children"), new QLabel(QString::number(selectedNode->children.size()), inspector_content_));
 }
