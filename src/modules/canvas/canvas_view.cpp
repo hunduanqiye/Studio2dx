@@ -28,6 +28,7 @@ constexpr double kMaximumZoom = 4.0;
 constexpr double kFallbackNodeSize = 24.0;
 constexpr double kDragThreshold = 4.0;
 constexpr double kSnapThresholdScreen = 8.0;
+constexpr double kFitViewportMargin = 48.0;
 
 QColor colorFromObject(const QJsonObject &object, const QString &fieldName, const QColor &fallback)
 {
@@ -104,6 +105,17 @@ void CanvasView::setResourceRootPath(const QString &resourceRootPath)
 {
     resource_root_path_ = resourceRootPath;
     update();
+}
+
+void CanvasView::setFitMode(FitMode fitMode)
+{
+    fit_mode_ = fitMode;
+    update();
+}
+
+CanvasView::FitMode CanvasView::fitMode() const
+{
+    return fit_mode_;
 }
 
 void CanvasView::setSelectionHandlers(
@@ -333,6 +345,7 @@ void CanvasView::paintEvent(QPaintEvent *event)
 void CanvasView::wheelEvent(QWheelEvent *event)
 {
     const double zoomFactor = event->angleDelta().y() > 0 ? 1.1 : 0.9;
+    fit_mode_ = FitMode::Free;
     zoom_ = std::clamp(zoom_ * zoomFactor, kMinimumZoom, kMaximumZoom);
     update();
     event->accept();
@@ -345,7 +358,8 @@ QTransform CanvasView::worldToScreenTransform() const
 
     QTransform transform;
     transform.translate(width() * 0.5 + pan_.x(), height() * 0.5 + pan_.y());
-    transform.scale(zoom_, -zoom_);
+    const double currentZoom = effectiveZoom();
+    transform.scale(currentZoom, -currentZoom);
     transform.translate(-designWidth * 0.5, -designHeight * 0.5);
     return transform;
 }
@@ -353,6 +367,33 @@ QTransform CanvasView::worldToScreenTransform() const
 QTransform CanvasView::screenToWorldTransform() const
 {
     return worldToScreenTransform().inverted();
+}
+
+double CanvasView::effectiveZoom() const
+{
+    if (fit_mode_ == FitMode::Free) {
+        return zoom_;
+    }
+
+    const int designWidth = document_module_ != nullptr ? document_module_->designWidth() : 1280;
+    const int designHeight = document_module_ != nullptr ? document_module_->designHeight() : 720;
+    if (designWidth <= 0 || designHeight <= 0) {
+        return zoom_;
+    }
+
+    const double availableWidth = std::max(1.0, width() - kFitViewportMargin * 2.0);
+    const double availableHeight = std::max(1.0, height() - kFitViewportMargin * 2.0);
+    const double fitWidthZoom = availableWidth / designWidth;
+    const double fitHeightZoom = availableHeight / designHeight;
+
+    if (fit_mode_ == FitMode::FitWidth) {
+        return std::clamp(fitWidthZoom, kMinimumZoom, kMaximumZoom);
+    }
+    if (fit_mode_ == FitMode::FitHeight) {
+        return std::clamp(fitHeightZoom, kMinimumZoom, kMaximumZoom);
+    }
+
+    return std::clamp(std::min(fitWidthZoom, fitHeightZoom), kMinimumZoom, kMaximumZoom);
 }
 
 QRectF CanvasView::designScreenRect() const
@@ -430,7 +471,7 @@ void CanvasView::drawDesignBackground(QPainter *painter) const
     painter->fillRect(designRect, QColor(246, 248, 250));
 
     painter->setPen(QPen(QColor(216, 222, 230), 1.0));
-    const double gridStep = 64.0 * zoom_;
+    const double gridStep = 64.0 * effectiveZoom();
     if (gridStep >= 8.0) {
         for (double x = designRect.left(); x <= designRect.right(); x += gridStep) {
             painter->drawLine(QPointF(x, designRect.top()), QPointF(x, designRect.bottom()));
@@ -530,7 +571,7 @@ void CanvasView::drawNodeLabel(QPainter *painter, const NodeModel &node, const Q
         textColor.setAlpha(std::clamp(node.opacity, 0, 255));
         QFont font = painter->font();
         const int modelFontSize = node.rawObject.value(node.type == "Button" ? "titleFontSize" : "fontSize").toInt(14);
-        font.setPointSizeF(std::clamp(modelFontSize * zoom_, 7.0, 24.0));
+        font.setPointSizeF(std::clamp(modelFontSize * effectiveZoom(), 7.0, 24.0));
         painter->setFont(font);
         painter->setPen(textColor);
         painter->drawText(bounds.adjusted(4, 2, -4, -2), Qt::AlignCenter | Qt::TextWordWrap, nodeText);
@@ -806,7 +847,7 @@ QPointF CanvasView::snappedDragPreviewPosition(const QPointF &previewPosition)
         return previewPosition;
     }
 
-    const double threshold = kSnapThresholdScreen / std::max(zoom_, kMinimumZoom);
+    const double threshold = kSnapThresholdScreen / std::max(effectiveZoom(), kMinimumZoom);
     const NodeBounds draggedBounds = boundsForNode(*draggedNode, previewPosition);
     double bestDeltaX = std::numeric_limits<double>::max();
     double bestDeltaY = std::numeric_limits<double>::max();

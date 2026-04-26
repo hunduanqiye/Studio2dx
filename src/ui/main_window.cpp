@@ -2,6 +2,7 @@
 
 #include <QAction>
 #include <QAbstractItemView>
+#include <QActionGroup>
 #include <QDialog>
 #include <QDir>
 #include <QDockWidget>
@@ -371,6 +372,24 @@ void MainWindow::setDesignResolution()
         tr("Update Design Resolution Failed"));
 }
 
+void MainWindow::switchOrientation()
+{
+    if (!context_.documentModule().hasOpenDocument()) {
+        return;
+    }
+
+    const int width = context_.documentModule().designWidth();
+    const int height = context_.documentModule().designHeight();
+    if (width == height) {
+        statusBar()->showMessage(tr("Square design resolution has no alternate orientation."), 3000);
+        return;
+    }
+
+    handleDocumentResult(
+        context_.commandModule().setDesignResolution(height, width),
+        tr("Switch Orientation Failed"));
+}
+
 void MainWindow::setupWindow()
 {
     resize(1280, 800);
@@ -462,6 +481,28 @@ void MainWindow::setupMenus()
         showPlaceholderMessage("Workspace docking hooks are reserved for a later step.");
     });
     view_menu_->addAction(tr("Design Resolution"), this, &MainWindow::setDesignResolution);
+    switch_orientation_action_ = view_menu_->addAction(tr("Switch Orientation"), this, &MainWindow::switchOrientation);
+    view_menu_->addSeparator();
+
+    auto *fitModeGroup = new QActionGroup(this);
+    fitModeGroup->setExclusive(true);
+    fit_free_action_ = view_menu_->addAction(tr("Free Zoom"), [this]() {
+        canvas_view_->setFitMode(CanvasView::FitMode::Free);
+    });
+    fit_window_action_ = view_menu_->addAction(tr("Fit Window"), [this]() {
+        canvas_view_->setFitMode(CanvasView::FitMode::FitWindow);
+    });
+    fit_width_action_ = view_menu_->addAction(tr("Fit Width"), [this]() {
+        canvas_view_->setFitMode(CanvasView::FitMode::FitWidth);
+    });
+    fit_height_action_ = view_menu_->addAction(tr("Fit Height"), [this]() {
+        canvas_view_->setFitMode(CanvasView::FitMode::FitHeight);
+    });
+    for (QAction *action : {fit_free_action_, fit_window_action_, fit_width_action_, fit_height_action_}) {
+        action->setCheckable(true);
+        fitModeGroup->addAction(action);
+    }
+    fit_free_action_->setChecked(true);
 
     help_menu_->addAction(tr("About"), [this]() {
         showPlaceholderMessage("CocosEditor skeleton is running. Core editor features come next.");
@@ -706,6 +747,11 @@ void MainWindow::refreshUiState()
         hasDocument &&
         context_.documentModule().selectedNode() != nullptr &&
         context_.documentModule().selectedNode()->nodeId != "root");
+    switch_orientation_action_->setEnabled(hasDocument);
+    fit_free_action_->setEnabled(hasDocument);
+    fit_window_action_->setEnabled(hasDocument);
+    fit_width_action_->setEnabled(hasDocument);
+    fit_height_action_->setEnabled(hasDocument);
     const bool canAlign = hasDocument && context_.documentModule().selection().selectedNodeIds.size() > 1;
     const bool canDistribute = hasDocument && context_.documentModule().selection().selectedNodeIds.size() > 2;
     const bool canParentAlign =

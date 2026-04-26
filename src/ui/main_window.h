@@ -39,6 +39,7 @@ private:
     void copySelectedNode();
     void pasteNode();
     void setDesignResolution();
+    void switchOrientation();
     void setupWindow();
     void setupMenus();
     void setupStatusBar();
@@ -100,6 +101,11 @@ private:
     QAction *copy_action_ = nullptr;
     QAction *paste_action_ = nullptr;
     QAction *delete_action_ = nullptr;
+    QAction *fit_free_action_ = nullptr;
+    QAction *fit_window_action_ = nullptr;
+    QAction *fit_width_action_ = nullptr;
+    QAction *fit_height_action_ = nullptr;
+    QAction *switch_orientation_action_ = nullptr;
     QAction *align_left_action_ = nullptr;
     QAction *align_right_action_ = nullptr;
     QAction *align_top_action_ = nullptr;

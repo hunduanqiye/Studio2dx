@@ -24,10 +24,20 @@ struct NodeModel;
 class CanvasView : public QWidget
 {
 public:
+    enum class FitMode
+    {
+        Free,
+        FitWindow,
+        FitWidth,
+        FitHeight
+    };
+
     explicit CanvasView(QWidget *parent = nullptr);
 
     void setDocumentModule(DocumentModule *documentModule);
     void setResourceRootPath(const QString &resourceRootPath);
+    void setFitMode(FitMode fitMode);
+    FitMode fitMode() const;
     void setSelectionHandlers(
         std::function<void(const QString &nodeId, bool toggleSelection)> selectNodeHandler,
         std::function<void(const QStringList &nodeIds, const QString &primaryNodeId)> selectNodesHandler,
@@ -79,6 +89,7 @@ private:
 
     QTransform worldToScreenTransform() const;
     QTransform screenToWorldTransform() const;
+    double effectiveZoom() const;
     QRectF designScreenRect() const;
     QVector<HitRegion> buildHitRegions() const;
     void collectHitRegions(
@@ -130,6 +141,7 @@ private:
     DocumentModule *document_module_ = nullptr;
     QString resource_root_path_;
     double zoom_ = 0.75;
+    FitMode fit_mode_ = FitMode::Free;
     QPointF pan_;
     bool panning_ = false;
     QPointF last_mouse_position_;
