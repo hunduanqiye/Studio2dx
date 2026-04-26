@@ -25,6 +25,7 @@ public:
     int formatVersion() const;
     int designWidth() const;
     int designHeight() const;
+    DocumentOperationResult setDesignResolution(int width, int height);
     QString displayName() const;
     const NodeModel *rootNodeModel() const;
     const NodeModel *selectedNode() const;

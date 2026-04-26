@@ -33,6 +33,7 @@ public:
     DocumentOperationResult setButtonNormalResource(const QString &nodeId, const QString &normalResource);
     DocumentOperationResult setLayoutBackgroundResource(const QString &nodeId, const QString &backgroundResource);
     DocumentOperationResult replaceResource(const QString &nodeId, const QString &resource);
+    DocumentOperationResult setDesignResolution(int width, int height);
     DocumentOperationResult setNodeTag(const QString &nodeId, int tag);
     DocumentOperationResult setNodeZOrder(const QString &nodeId, int zOrder);
     DocumentOperationResult setNodeCustomData(const QString &nodeId, const QJsonObject &customData);
@@ -66,6 +67,7 @@ private:
             SetButtonTitleText,
             SetButtonNormalResource,
             SetLayoutBackgroundResource,
+            SetDesignResolution,
             SetTag,
             SetZOrder,
             SetCustomData,
@@ -98,6 +100,8 @@ private:
         QString newString;
         int oldInt = 0;
         int newInt = 0;
+        int oldInt2 = 0;
+        int newInt2 = 0;
         bool oldVisible = true;
         bool newVisible = true;
         int oldOpacity = 255;

@@ -1,6 +1,7 @@
 #include "ui/main_window.h"
 
 #include <QAction>
+#include <QDialog>
 #include <QDir>
 #include <QDockWidget>
 #include <QFileDialog>
@@ -229,6 +230,47 @@ void MainWindow::pasteNode()
         tr("Paste Node Failed"));
 }
 
+void MainWindow::setDesignResolution()
+{
+    if (!context_.documentModule().hasOpenDocument()) {
+        return;
+    }
+
+    QDialog dialog(this);
+    dialog.setWindowTitle(tr("Design Resolution"));
+    auto *layout = new QFormLayout(&dialog);
+
+    auto *widthSpin = new QSpinBox(&dialog);
+    widthSpin->setRange(1, 100000);
+    widthSpin->setValue(context_.documentModule().designWidth());
+
+    auto *heightSpin = new QSpinBox(&dialog);
+    heightSpin->setRange(1, 100000);
+    heightSpin->setValue(context_.documentModule().designHeight());
+
+    auto *buttonRow = new QHBoxLayout();
+    auto *okButton = new QPushButton(tr("OK"), &dialog);
+    auto *cancelButton = new QPushButton(tr("Cancel"), &dialog);
+    buttonRow->addStretch();
+    buttonRow->addWidget(okButton);
+    buttonRow->addWidget(cancelButton);
+
+    connect(okButton, &QPushButton::clicked, &dialog, &QDialog::accept);
+    connect(cancelButton, &QPushButton::clicked, &dialog, &QDialog::reject);
+
+    layout->addRow(tr("Width"), widthSpin);
+    layout->addRow(tr("Height"), heightSpin);
+    layout->addRow(buttonRow);
+
+    if (dialog.exec() != QDialog::Accepted) {
+        return;
+    }
+
+    handleDocumentResult(
+        context_.commandModule().setDesignResolution(widthSpin->value(), heightSpin->value()),
+        tr("Update Design Resolution Failed"));
+}
+
 void MainWindow::setupWindow()
 {
     resize(1280, 800);
@@ -273,6 +315,7 @@ void MainWindow::setupMenus()
     view_menu_->addAction(tr("Reset Workspace"), [this]() {
         showPlaceholderMessage("Workspace docking hooks are reserved for a later step.");
     });
+    view_menu_->addAction(tr("Design Resolution"), this, &MainWindow::setDesignResolution);
 
     help_menu_->addAction(tr("About"), [this]() {
         showPlaceholderMessage("CocosEditor skeleton is running. Core editor features come next.");

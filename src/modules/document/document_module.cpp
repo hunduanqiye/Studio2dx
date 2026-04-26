@@ -124,6 +124,26 @@ int DocumentModule::designHeight() const
     return state_.designHeight;
 }
 
+DocumentOperationResult DocumentModule::setDesignResolution(int width, int height)
+{
+    if (!state_.isOpen) {
+        return makeFailureResult("There is no open document.");
+    }
+
+    if (width <= 0 || height <= 0) {
+        return makeFailureResult("Design resolution width and height must be positive.");
+    }
+
+    if (state_.designWidth == width && state_.designHeight == height) {
+        return makeSuccessResult("Design resolution unchanged.");
+    }
+
+    state_.designWidth = width;
+    state_.designHeight = height;
+    state_.isDirty = true;
+    return makeSuccessResult(QString("Design resolution set to %1 x %2.").arg(width).arg(height));
+}
+
 QString DocumentModule::displayName() const
 {
     if (!state_.currentFilePath.isEmpty()) {

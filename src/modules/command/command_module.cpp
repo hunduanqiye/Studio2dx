@@ -391,6 +391,28 @@ DocumentOperationResult CommandModule::replaceResource(const QString &nodeId, co
     return makeFailureResult(QString("Node type does not support resource replacement: %1").arg(node->type));
 }
 
+DocumentOperationResult CommandModule::setDesignResolution(int width, int height)
+{
+    if (document_module_.designWidth() == width && document_module_.designHeight() == height) {
+        return makeSuccessResult("Design resolution unchanged.");
+    }
+
+    EditorCommand command;
+    command.type = EditorCommand::Type::SetDesignResolution;
+    command.oldInt = document_module_.designWidth();
+    command.oldInt2 = document_module_.designHeight();
+    command.newInt = width;
+    command.newInt2 = height;
+
+    const DocumentOperationResult result = document_module_.setDesignResolution(width, height);
+    if (result.success) {
+        undo_stack_.push_back(command);
+        redo_stack_.clear();
+    }
+
+    return result;
+}
+
 DocumentOperationResult CommandModule::setNodeTag(const QString &nodeId, int tag)
 {
     const NodeModel *node = findNodeById(nodeId);
@@ -588,6 +610,8 @@ DocumentOperationResult CommandModule::undo()
         result = document_module_.setButtonNormalResource(command.nodeId, command.oldString);
     } else if (command.type == EditorCommand::Type::SetLayoutBackgroundResource) {
         result = document_module_.setLayoutBackgroundResource(command.nodeId, command.oldString);
+    } else if (command.type == EditorCommand::Type::SetDesignResolution) {
+        result = document_module_.setDesignResolution(command.oldInt, command.oldInt2);
     } else if (command.type == EditorCommand::Type::SetTag) {
         result = document_module_.setNodeTag(command.nodeId, command.oldInt);
     } else if (command.type == EditorCommand::Type::SetZOrder) {
@@ -641,6 +665,8 @@ DocumentOperationResult CommandModule::redo()
         result = document_module_.setButtonNormalResource(command.nodeId, command.newString);
     } else if (command.type == EditorCommand::Type::SetLayoutBackgroundResource) {
         result = document_module_.setLayoutBackgroundResource(command.nodeId, command.newString);
+    } else if (command.type == EditorCommand::Type::SetDesignResolution) {
+        result = document_module_.setDesignResolution(command.newInt, command.newInt2);
     } else if (command.type == EditorCommand::Type::SetTag) {
         result = document_module_.setNodeTag(command.nodeId, command.newInt);
     } else if (command.type == EditorCommand::Type::SetZOrder) {

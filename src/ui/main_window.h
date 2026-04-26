@@ -37,6 +37,7 @@ private:
     void deleteSelectedNode();
     void copySelectedNode();
     void pasteNode();
+    void setDesignResolution();
     void setupWindow();
     void setupMenus();
     void setupStatusBar();
