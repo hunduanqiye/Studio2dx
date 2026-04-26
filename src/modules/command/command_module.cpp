@@ -198,6 +198,41 @@ DocumentOperationResult CommandModule::setNodeOpacity(const QString &nodeId, int
     return result;
 }
 
+DocumentOperationResult CommandModule::setNodeScaleX(const QString &nodeId, double scaleX)
+{
+    return setDoubleProperty(EditorCommand::Type::SetScaleX, nodeId, scaleX);
+}
+
+DocumentOperationResult CommandModule::setNodeScaleY(const QString &nodeId, double scaleY)
+{
+    return setDoubleProperty(EditorCommand::Type::SetScaleY, nodeId, scaleY);
+}
+
+DocumentOperationResult CommandModule::setNodeRotation(const QString &nodeId, double rotation)
+{
+    return setDoubleProperty(EditorCommand::Type::SetRotation, nodeId, rotation);
+}
+
+DocumentOperationResult CommandModule::setNodeWidth(const QString &nodeId, double width)
+{
+    return setDoubleProperty(EditorCommand::Type::SetWidth, nodeId, width);
+}
+
+DocumentOperationResult CommandModule::setNodeHeight(const QString &nodeId, double height)
+{
+    return setDoubleProperty(EditorCommand::Type::SetHeight, nodeId, height);
+}
+
+DocumentOperationResult CommandModule::setNodeAnchorX(const QString &nodeId, double anchorX)
+{
+    return setDoubleProperty(EditorCommand::Type::SetAnchorX, nodeId, anchorX);
+}
+
+DocumentOperationResult CommandModule::setNodeAnchorY(const QString &nodeId, double anchorY)
+{
+    return setDoubleProperty(EditorCommand::Type::SetAnchorY, nodeId, anchorY);
+}
+
 DocumentOperationResult CommandModule::undo()
 {
     if (undo_stack_.isEmpty()) {
@@ -219,8 +254,10 @@ DocumentOperationResult CommandModule::undo()
         result = document_module_.renameNode(command.nodeId, command.oldName);
     } else if (command.type == EditorCommand::Type::SetVisible) {
         result = document_module_.setNodeVisible(command.nodeId, command.oldVisible);
-    } else {
+    } else if (command.type == EditorCommand::Type::SetOpacity) {
         result = document_module_.setNodeOpacity(command.nodeId, command.oldOpacity);
+    } else {
+        result = applyDoubleProperty(command.type, command.nodeId, command.oldDouble);
     }
     if (result.success) {
         redo_stack_.push_back(command);
@@ -252,8 +289,10 @@ DocumentOperationResult CommandModule::redo()
         result = document_module_.renameNode(command.nodeId, command.newName);
     } else if (command.type == EditorCommand::Type::SetVisible) {
         result = document_module_.setNodeVisible(command.nodeId, command.newVisible);
-    } else {
+    } else if (command.type == EditorCommand::Type::SetOpacity) {
         result = document_module_.setNodeOpacity(command.nodeId, command.newOpacity);
+    } else {
+        result = applyDoubleProperty(command.type, command.nodeId, command.newDouble);
     }
     if (result.success) {
         undo_stack_.push_back(command);
@@ -278,6 +317,87 @@ void CommandModule::clear()
 {
     undo_stack_.clear();
     redo_stack_.clear();
+}
+
+DocumentOperationResult CommandModule::setDoubleProperty(EditorCommand::Type type, const QString &nodeId, double value)
+{
+    const NodeModel *node = findNodeById(nodeId);
+    if (node == nullptr) {
+        return makeFailureResult(QString("Node not found: %1").arg(nodeId));
+    }
+
+    const double oldValue = doublePropertyValue(type, *node);
+    if (oldValue == value) {
+        return makeSuccessResult("Node property unchanged.");
+    }
+
+    EditorCommand command;
+    command.type = type;
+    command.nodeId = nodeId;
+    command.oldDouble = oldValue;
+    command.newDouble = value;
+
+    const DocumentOperationResult result = applyDoubleProperty(type, nodeId, value);
+    if (result.success) {
+        undo_stack_.push_back(command);
+        redo_stack_.clear();
+    }
+
+    return result;
+}
+
+DocumentOperationResult CommandModule::applyDoubleProperty(EditorCommand::Type type, const QString &nodeId, double value)
+{
+    if (type == EditorCommand::Type::SetScaleX) {
+        return document_module_.setNodeScaleX(nodeId, value);
+    }
+    if (type == EditorCommand::Type::SetScaleY) {
+        return document_module_.setNodeScaleY(nodeId, value);
+    }
+    if (type == EditorCommand::Type::SetRotation) {
+        return document_module_.setNodeRotation(nodeId, value);
+    }
+    if (type == EditorCommand::Type::SetWidth) {
+        return document_module_.setNodeWidth(nodeId, value);
+    }
+    if (type == EditorCommand::Type::SetHeight) {
+        return document_module_.setNodeHeight(nodeId, value);
+    }
+    if (type == EditorCommand::Type::SetAnchorX) {
+        return document_module_.setNodeAnchorX(nodeId, value);
+    }
+    if (type == EditorCommand::Type::SetAnchorY) {
+        return document_module_.setNodeAnchorY(nodeId, value);
+    }
+
+    return makeFailureResult("Unsupported double property command.");
+}
+
+double CommandModule::doublePropertyValue(EditorCommand::Type type, const NodeModel &node) const
+{
+    if (type == EditorCommand::Type::SetScaleX) {
+        return node.scaleX;
+    }
+    if (type == EditorCommand::Type::SetScaleY) {
+        return node.scaleY;
+    }
+    if (type == EditorCommand::Type::SetRotation) {
+        return node.rotation;
+    }
+    if (type == EditorCommand::Type::SetWidth) {
+        return node.width;
+    }
+    if (type == EditorCommand::Type::SetHeight) {
+        return node.height;
+    }
+    if (type == EditorCommand::Type::SetAnchorX) {
+        return node.anchorX;
+    }
+    if (type == EditorCommand::Type::SetAnchorY) {
+        return node.anchorY;
+    }
+
+    return 0.0;
 }
 
 QString CommandModule::parentNodeId(const QString &nodeId) const

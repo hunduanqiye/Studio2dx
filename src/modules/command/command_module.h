@@ -22,6 +22,13 @@ public:
     DocumentOperationResult renameNode(const QString &nodeId, const QString &newName);
     DocumentOperationResult setNodeVisible(const QString &nodeId, bool visible);
     DocumentOperationResult setNodeOpacity(const QString &nodeId, int opacity);
+    DocumentOperationResult setNodeScaleX(const QString &nodeId, double scaleX);
+    DocumentOperationResult setNodeScaleY(const QString &nodeId, double scaleY);
+    DocumentOperationResult setNodeRotation(const QString &nodeId, double rotation);
+    DocumentOperationResult setNodeWidth(const QString &nodeId, double width);
+    DocumentOperationResult setNodeHeight(const QString &nodeId, double height);
+    DocumentOperationResult setNodeAnchorX(const QString &nodeId, double anchorX);
+    DocumentOperationResult setNodeAnchorY(const QString &nodeId, double anchorY);
     DocumentOperationResult undo();
     DocumentOperationResult redo();
     bool canUndo() const;
@@ -38,7 +45,14 @@ private:
             MoveNode,
             RenameNode,
             SetVisible,
-            SetOpacity
+            SetOpacity,
+            SetScaleX,
+            SetScaleY,
+            SetRotation,
+            SetWidth,
+            SetHeight,
+            SetAnchorX,
+            SetAnchorY
         };
 
         Type type = Type::AddNode;
@@ -57,8 +71,13 @@ private:
         bool newVisible = true;
         int oldOpacity = 255;
         int newOpacity = 255;
+        double oldDouble = 0.0;
+        double newDouble = 0.0;
     };
 
+    DocumentOperationResult setDoubleProperty(EditorCommand::Type type, const QString &nodeId, double value);
+    DocumentOperationResult applyDoubleProperty(EditorCommand::Type type, const QString &nodeId, double value);
+    double doublePropertyValue(EditorCommand::Type type, const NodeModel &node) const;
     QString parentNodeId(const QString &nodeId) const;
     int childIndex(const QString &nodeId) const;
     const NodeModel *findNodeById(const QString &nodeId) const;

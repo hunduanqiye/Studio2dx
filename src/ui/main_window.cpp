@@ -514,7 +514,7 @@ void MainWindow::updateInspectorPanel()
     scaleXSpin->setValue(selectedNode->scaleX);
     connect(scaleXSpin, &QDoubleSpinBox::valueChanged, this, [this, nodeId = selectedNode->nodeId](double value) {
         handleDocumentResult(
-            context_.documentModule().setNodeScaleX(nodeId, value),
+            context_.commandModule().setNodeScaleX(nodeId, value),
             tr("Update Scale X Failed"));
     });
 
@@ -525,7 +525,7 @@ void MainWindow::updateInspectorPanel()
     scaleYSpin->setValue(selectedNode->scaleY);
     connect(scaleYSpin, &QDoubleSpinBox::valueChanged, this, [this, nodeId = selectedNode->nodeId](double value) {
         handleDocumentResult(
-            context_.documentModule().setNodeScaleY(nodeId, value),
+            context_.commandModule().setNodeScaleY(nodeId, value),
             tr("Update Scale Y Failed"));
     });
 
@@ -536,7 +536,7 @@ void MainWindow::updateInspectorPanel()
     rotationSpin->setValue(selectedNode->rotation);
     connect(rotationSpin, &QDoubleSpinBox::valueChanged, this, [this, nodeId = selectedNode->nodeId](double value) {
         handleDocumentResult(
-            context_.documentModule().setNodeRotation(nodeId, value),
+            context_.commandModule().setNodeRotation(nodeId, value),
             tr("Update Rotation Failed"));
     });
 
@@ -547,7 +547,7 @@ void MainWindow::updateInspectorPanel()
     widthSpin->setValue(selectedNode->width);
     connect(widthSpin, &QDoubleSpinBox::valueChanged, this, [this, nodeId = selectedNode->nodeId](double value) {
         handleDocumentResult(
-            context_.documentModule().setNodeWidth(nodeId, value),
+            context_.commandModule().setNodeWidth(nodeId, value),
             tr("Update Width Failed"));
     });
 
@@ -558,7 +558,7 @@ void MainWindow::updateInspectorPanel()
     heightSpin->setValue(selectedNode->height);
     connect(heightSpin, &QDoubleSpinBox::valueChanged, this, [this, nodeId = selectedNode->nodeId](double value) {
         handleDocumentResult(
-            context_.documentModule().setNodeHeight(nodeId, value),
+            context_.commandModule().setNodeHeight(nodeId, value),
             tr("Update Height Failed"));
     });
 
@@ -569,7 +569,7 @@ void MainWindow::updateInspectorPanel()
     anchorXSpin->setValue(selectedNode->anchorX);
     connect(anchorXSpin, &QDoubleSpinBox::valueChanged, this, [this, nodeId = selectedNode->nodeId](double value) {
         handleDocumentResult(
-            context_.documentModule().setNodeAnchorX(nodeId, value),
+            context_.commandModule().setNodeAnchorX(nodeId, value),
             tr("Update Anchor X Failed"));
     });
 
@@ -580,7 +580,7 @@ void MainWindow::updateInspectorPanel()
     anchorYSpin->setValue(selectedNode->anchorY);
     connect(anchorYSpin, &QDoubleSpinBox::valueChanged, this, [this, nodeId = selectedNode->nodeId](double value) {
         handleDocumentResult(
-            context_.documentModule().setNodeAnchorY(nodeId, value),
+            context_.commandModule().setNodeAnchorY(nodeId, value),
             tr("Update Anchor Y Failed"));
     });
 
