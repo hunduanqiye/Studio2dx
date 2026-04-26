@@ -487,6 +487,83 @@ void MainWindow::updateInspectorPanel()
             tr("Update Position Y Failed"));
     });
 
+    auto *scaleXSpin = new QDoubleSpinBox(inspector_content_);
+    scaleXSpin->setRange(-9999.0, 9999.0);
+    scaleXSpin->setDecimals(3);
+    scaleXSpin->setKeyboardTracking(false);
+    scaleXSpin->setValue(selectedNode->scaleX);
+    connect(scaleXSpin, &QDoubleSpinBox::valueChanged, this, [this, nodeId = selectedNode->nodeId](double value) {
+        handleDocumentResult(
+            context_.documentModule().setNodeScaleX(nodeId, value),
+            tr("Update Scale X Failed"));
+    });
+
+    auto *scaleYSpin = new QDoubleSpinBox(inspector_content_);
+    scaleYSpin->setRange(-9999.0, 9999.0);
+    scaleYSpin->setDecimals(3);
+    scaleYSpin->setKeyboardTracking(false);
+    scaleYSpin->setValue(selectedNode->scaleY);
+    connect(scaleYSpin, &QDoubleSpinBox::valueChanged, this, [this, nodeId = selectedNode->nodeId](double value) {
+        handleDocumentResult(
+            context_.documentModule().setNodeScaleY(nodeId, value),
+            tr("Update Scale Y Failed"));
+    });
+
+    auto *rotationSpin = new QDoubleSpinBox(inspector_content_);
+    rotationSpin->setRange(-360000.0, 360000.0);
+    rotationSpin->setDecimals(2);
+    rotationSpin->setKeyboardTracking(false);
+    rotationSpin->setValue(selectedNode->rotation);
+    connect(rotationSpin, &QDoubleSpinBox::valueChanged, this, [this, nodeId = selectedNode->nodeId](double value) {
+        handleDocumentResult(
+            context_.documentModule().setNodeRotation(nodeId, value),
+            tr("Update Rotation Failed"));
+    });
+
+    auto *widthSpin = new QDoubleSpinBox(inspector_content_);
+    widthSpin->setRange(-999999.0, 999999.0);
+    widthSpin->setDecimals(2);
+    widthSpin->setKeyboardTracking(false);
+    widthSpin->setValue(selectedNode->width);
+    connect(widthSpin, &QDoubleSpinBox::valueChanged, this, [this, nodeId = selectedNode->nodeId](double value) {
+        handleDocumentResult(
+            context_.documentModule().setNodeWidth(nodeId, value),
+            tr("Update Width Failed"));
+    });
+
+    auto *heightSpin = new QDoubleSpinBox(inspector_content_);
+    heightSpin->setRange(-999999.0, 999999.0);
+    heightSpin->setDecimals(2);
+    heightSpin->setKeyboardTracking(false);
+    heightSpin->setValue(selectedNode->height);
+    connect(heightSpin, &QDoubleSpinBox::valueChanged, this, [this, nodeId = selectedNode->nodeId](double value) {
+        handleDocumentResult(
+            context_.documentModule().setNodeHeight(nodeId, value),
+            tr("Update Height Failed"));
+    });
+
+    auto *anchorXSpin = new QDoubleSpinBox(inspector_content_);
+    anchorXSpin->setRange(-999.0, 999.0);
+    anchorXSpin->setDecimals(3);
+    anchorXSpin->setKeyboardTracking(false);
+    anchorXSpin->setValue(selectedNode->anchorX);
+    connect(anchorXSpin, &QDoubleSpinBox::valueChanged, this, [this, nodeId = selectedNode->nodeId](double value) {
+        handleDocumentResult(
+            context_.documentModule().setNodeAnchorX(nodeId, value),
+            tr("Update Anchor X Failed"));
+    });
+
+    auto *anchorYSpin = new QDoubleSpinBox(inspector_content_);
+    anchorYSpin->setRange(-999.0, 999.0);
+    anchorYSpin->setDecimals(3);
+    anchorYSpin->setKeyboardTracking(false);
+    anchorYSpin->setValue(selectedNode->anchorY);
+    connect(anchorYSpin, &QDoubleSpinBox::valueChanged, this, [this, nodeId = selectedNode->nodeId](double value) {
+        handleDocumentResult(
+            context_.documentModule().setNodeAnchorY(nodeId, value),
+            tr("Update Anchor Y Failed"));
+    });
+
     inspector_form_layout_->addRow(tr("Name"), nameEdit);
     inspector_form_layout_->addRow(tr("Type"), new QLabel(selectedNode->type, inspector_content_));
     inspector_form_layout_->addRow(tr("Node ID"), new QLabel(selectedNode->nodeId, inspector_content_));
@@ -494,6 +571,13 @@ void MainWindow::updateInspectorPanel()
     inspector_form_layout_->addRow(tr("Tag"), tagSpin);
     inspector_form_layout_->addRow(tr("X"), xSpin);
     inspector_form_layout_->addRow(tr("Y"), ySpin);
+    inspector_form_layout_->addRow(tr("Scale X"), scaleXSpin);
+    inspector_form_layout_->addRow(tr("Scale Y"), scaleYSpin);
+    inspector_form_layout_->addRow(tr("Rotation"), rotationSpin);
+    inspector_form_layout_->addRow(tr("Width"), widthSpin);
+    inspector_form_layout_->addRow(tr("Height"), heightSpin);
+    inspector_form_layout_->addRow(tr("Anchor X"), anchorXSpin);
+    inspector_form_layout_->addRow(tr("Anchor Y"), anchorYSpin);
     inspector_form_layout_->addRow(tr("Visible"), visibleCheck);
     inspector_form_layout_->addRow(tr("Opacity"), opacitySpin);
     inspector_form_layout_->addRow(

@@ -373,6 +373,146 @@ DocumentOperationResult DocumentModule::setNodePositionY(const QString &nodeId, 
     return makeSuccessResult(QString("Node Y set to %1.").arg(y));
 }
 
+DocumentOperationResult DocumentModule::setNodeScaleX(const QString &nodeId, double scaleX)
+{
+    if (!state_.isOpen) {
+        return makeFailureResult("There is no open document.");
+    }
+
+    const NodeModel *existingNode = findNodeById(state_.rootNodeModel, nodeId);
+    if (existingNode != nullptr && existingNode->scaleX == scaleX) {
+        return makeSuccessResult("Node scaleX unchanged.");
+    }
+
+    if (!setTransformDoubleFieldInObject(&state_.rootNode, splitNodePath(nodeId), 0, "scaleX", scaleX)) {
+        return makeFailureResult(QString("Node not found: %1").arg(nodeId));
+    }
+
+    state_.isDirty = true;
+    rebuildDocumentTree(nodeId);
+    return makeSuccessResult(QString("Node scaleX set to %1.").arg(scaleX));
+}
+
+DocumentOperationResult DocumentModule::setNodeScaleY(const QString &nodeId, double scaleY)
+{
+    if (!state_.isOpen) {
+        return makeFailureResult("There is no open document.");
+    }
+
+    const NodeModel *existingNode = findNodeById(state_.rootNodeModel, nodeId);
+    if (existingNode != nullptr && existingNode->scaleY == scaleY) {
+        return makeSuccessResult("Node scaleY unchanged.");
+    }
+
+    if (!setTransformDoubleFieldInObject(&state_.rootNode, splitNodePath(nodeId), 0, "scaleY", scaleY)) {
+        return makeFailureResult(QString("Node not found: %1").arg(nodeId));
+    }
+
+    state_.isDirty = true;
+    rebuildDocumentTree(nodeId);
+    return makeSuccessResult(QString("Node scaleY set to %1.").arg(scaleY));
+}
+
+DocumentOperationResult DocumentModule::setNodeRotation(const QString &nodeId, double rotation)
+{
+    if (!state_.isOpen) {
+        return makeFailureResult("There is no open document.");
+    }
+
+    const NodeModel *existingNode = findNodeById(state_.rootNodeModel, nodeId);
+    if (existingNode != nullptr && existingNode->rotation == rotation) {
+        return makeSuccessResult("Node rotation unchanged.");
+    }
+
+    if (!setTransformDoubleFieldInObject(&state_.rootNode, splitNodePath(nodeId), 0, "rotation", rotation)) {
+        return makeFailureResult(QString("Node not found: %1").arg(nodeId));
+    }
+
+    state_.isDirty = true;
+    rebuildDocumentTree(nodeId);
+    return makeSuccessResult(QString("Node rotation set to %1.").arg(rotation));
+}
+
+DocumentOperationResult DocumentModule::setNodeWidth(const QString &nodeId, double width)
+{
+    if (!state_.isOpen) {
+        return makeFailureResult("There is no open document.");
+    }
+
+    const NodeModel *existingNode = findNodeById(state_.rootNodeModel, nodeId);
+    if (existingNode != nullptr && existingNode->width == width) {
+        return makeSuccessResult("Node width unchanged.");
+    }
+
+    if (!setNestedDoubleFieldInObject(&state_.rootNode, splitNodePath(nodeId), 0, "size", "width", width)) {
+        return makeFailureResult(QString("Node not found: %1").arg(nodeId));
+    }
+
+    state_.isDirty = true;
+    rebuildDocumentTree(nodeId);
+    return makeSuccessResult(QString("Node width set to %1.").arg(width));
+}
+
+DocumentOperationResult DocumentModule::setNodeHeight(const QString &nodeId, double height)
+{
+    if (!state_.isOpen) {
+        return makeFailureResult("There is no open document.");
+    }
+
+    const NodeModel *existingNode = findNodeById(state_.rootNodeModel, nodeId);
+    if (existingNode != nullptr && existingNode->height == height) {
+        return makeSuccessResult("Node height unchanged.");
+    }
+
+    if (!setNestedDoubleFieldInObject(&state_.rootNode, splitNodePath(nodeId), 0, "size", "height", height)) {
+        return makeFailureResult(QString("Node not found: %1").arg(nodeId));
+    }
+
+    state_.isDirty = true;
+    rebuildDocumentTree(nodeId);
+    return makeSuccessResult(QString("Node height set to %1.").arg(height));
+}
+
+DocumentOperationResult DocumentModule::setNodeAnchorX(const QString &nodeId, double anchorX)
+{
+    if (!state_.isOpen) {
+        return makeFailureResult("There is no open document.");
+    }
+
+    const NodeModel *existingNode = findNodeById(state_.rootNodeModel, nodeId);
+    if (existingNode != nullptr && existingNode->anchorX == anchorX) {
+        return makeSuccessResult("Node anchorX unchanged.");
+    }
+
+    if (!setNestedDoubleFieldInObject(&state_.rootNode, splitNodePath(nodeId), 0, "anchor", "x", anchorX)) {
+        return makeFailureResult(QString("Node not found: %1").arg(nodeId));
+    }
+
+    state_.isDirty = true;
+    rebuildDocumentTree(nodeId);
+    return makeSuccessResult(QString("Node anchorX set to %1.").arg(anchorX));
+}
+
+DocumentOperationResult DocumentModule::setNodeAnchorY(const QString &nodeId, double anchorY)
+{
+    if (!state_.isOpen) {
+        return makeFailureResult("There is no open document.");
+    }
+
+    const NodeModel *existingNode = findNodeById(state_.rootNodeModel, nodeId);
+    if (existingNode != nullptr && existingNode->anchorY == anchorY) {
+        return makeSuccessResult("Node anchorY unchanged.");
+    }
+
+    if (!setNestedDoubleFieldInObject(&state_.rootNode, splitNodePath(nodeId), 0, "anchor", "y", anchorY)) {
+        return makeFailureResult(QString("Node not found: %1").arg(nodeId));
+    }
+
+    state_.isDirty = true;
+    rebuildDocumentTree(nodeId);
+    return makeSuccessResult(QString("Node anchorY set to %1.").arg(anchorY));
+}
+
 bool DocumentModule::selectSingleNode(const QString &nodeId)
 {
     if (!state_.isOpen) {
@@ -599,14 +739,25 @@ bool DocumentModule::setTransformDoubleFieldInObject(
     const QString &fieldName,
     double value)
 {
+    return setNestedDoubleFieldInObject(nodeObject, pathParts, depth, "transform", fieldName, value);
+}
+
+bool DocumentModule::setNestedDoubleFieldInObject(
+    QJsonObject *nodeObject,
+    const QStringList &pathParts,
+    int depth,
+    const QString &objectFieldName,
+    const QString &fieldName,
+    double value)
+{
     if (nodeObject == nullptr || depth >= pathParts.size()) {
         return false;
     }
 
     if (depth == pathParts.size() - 1) {
-        QJsonObject transform = nodeObject->value("transform").toObject();
-        transform.insert(fieldName, value);
-        nodeObject->insert("transform", transform);
+        QJsonObject nestedObject = nodeObject->value(objectFieldName).toObject();
+        nestedObject.insert(fieldName, value);
+        nodeObject->insert(objectFieldName, nestedObject);
         return true;
     }
 
@@ -617,7 +768,7 @@ bool DocumentModule::setTransformDoubleFieldInObject(
     }
 
     QJsonObject childObject = children.at(childIndex).toObject();
-    if (!setTransformDoubleFieldInObject(&childObject, pathParts, depth + 1, fieldName, value)) {
+    if (!setNestedDoubleFieldInObject(&childObject, pathParts, depth + 1, objectFieldName, fieldName, value)) {
         return false;
     }
 

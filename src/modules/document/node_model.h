@@ -13,6 +13,13 @@ struct NodeModel
     int tag = 0;
     double x = 0.0;
     double y = 0.0;
+    double scaleX = 1.0;
+    double scaleY = 1.0;
+    double rotation = 0.0;
+    double width = 0.0;
+    double height = 0.0;
+    double anchorX = 0.5;
+    double anchorY = 0.5;
     bool visible = true;
     int opacity = 255;
     int zOrder = 0;

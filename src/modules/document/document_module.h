@@ -37,6 +37,13 @@ public:
     DocumentOperationResult setNodeOpacity(const QString &nodeId, int opacity);
     DocumentOperationResult setNodePositionX(const QString &nodeId, double x);
     DocumentOperationResult setNodePositionY(const QString &nodeId, double y);
+    DocumentOperationResult setNodeScaleX(const QString &nodeId, double scaleX);
+    DocumentOperationResult setNodeScaleY(const QString &nodeId, double scaleY);
+    DocumentOperationResult setNodeRotation(const QString &nodeId, double rotation);
+    DocumentOperationResult setNodeWidth(const QString &nodeId, double width);
+    DocumentOperationResult setNodeHeight(const QString &nodeId, double height);
+    DocumentOperationResult setNodeAnchorX(const QString &nodeId, double anchorX);
+    DocumentOperationResult setNodeAnchorY(const QString &nodeId, double anchorY);
 
     bool selectSingleNode(const QString &nodeId);
     void clearSelection();
@@ -54,6 +61,13 @@ private:
         QJsonObject *nodeObject,
         const QStringList &pathParts,
         int depth,
+        const QString &fieldName,
+        double value);
+    bool setNestedDoubleFieldInObject(
+        QJsonObject *nodeObject,
+        const QStringList &pathParts,
+        int depth,
+        const QString &objectFieldName,
         const QString &fieldName,
         double value);
     int childCountAtNode(const QJsonObject &nodeObject, const QStringList &pathParts, int depth) const;
