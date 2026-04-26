@@ -251,6 +251,11 @@ void MainWindow::setupCentralCanvas()
             context_.commandModule().addSpriteNode(parentNodeId, resourcePath, x, y),
             tr("Create Sprite Failed"));
     });
+    canvas_view_->setReplaceResourceHandler([this](const QString &nodeId, const QString &resourcePath) {
+        handleDocumentResult(
+            context_.commandModule().replaceResource(nodeId, resourcePath),
+            tr("Replace Resource Failed"));
+    });
 
     module_summary_label_ = new QLabel(central);
     module_summary_label_->setContentsMargins(10, 6, 10, 6);

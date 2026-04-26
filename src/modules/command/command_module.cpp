@@ -349,6 +349,26 @@ DocumentOperationResult CommandModule::setLayoutBackgroundResource(const QString
     return result;
 }
 
+DocumentOperationResult CommandModule::replaceResource(const QString &nodeId, const QString &resource)
+{
+    const NodeModel *node = findNodeById(nodeId);
+    if (node == nullptr) {
+        return makeFailureResult(QString("Node not found: %1").arg(nodeId));
+    }
+
+    if (node->type == "Sprite" || node->type == "ImageView") {
+        return setNodeResource(nodeId, resource);
+    }
+    if (node->type == "Button") {
+        return setButtonNormalResource(nodeId, resource);
+    }
+    if (node->type == "Layout") {
+        return setLayoutBackgroundResource(nodeId, resource);
+    }
+
+    return makeFailureResult(QString("Node type does not support resource replacement: %1").arg(node->type));
+}
+
 DocumentOperationResult CommandModule::setNodeTag(const QString &nodeId, int tag)
 {
     const NodeModel *node = findNodeById(nodeId);

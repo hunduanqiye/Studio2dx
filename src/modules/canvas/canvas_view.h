@@ -32,6 +32,8 @@ public:
     void setMoveNodeHandler(std::function<void(const QString &nodeId, double x, double y)> moveNodeHandler);
     void setCreateSpriteFromResourceHandler(
         std::function<void(const QString &resourcePath, double x, double y)> createSpriteFromResourceHandler);
+    void setReplaceResourceHandler(
+        std::function<void(const QString &nodeId, const QString &resourcePath)> replaceResourceHandler);
     void refresh();
 
 protected:
@@ -118,4 +120,5 @@ private:
     std::function<void()> clear_selection_handler_;
     std::function<void(const QString &nodeId, double x, double y)> move_node_handler_;
     std::function<void(const QString &resourcePath, double x, double y)> create_sprite_from_resource_handler_;
+    std::function<void(const QString &nodeId, const QString &resourcePath)> replace_resource_handler_;
 };

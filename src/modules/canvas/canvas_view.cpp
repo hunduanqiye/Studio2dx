@@ -97,6 +97,12 @@ void CanvasView::setCreateSpriteFromResourceHandler(
     create_sprite_from_resource_handler_ = std::move(createSpriteFromResourceHandler);
 }
 
+void CanvasView::setReplaceResourceHandler(
+    std::function<void(const QString &nodeId, const QString &resourcePath)> replaceResourceHandler)
+{
+    replace_resource_handler_ = std::move(replaceResourceHandler);
+}
+
 void CanvasView::refresh()
 {
     update();
@@ -115,13 +121,18 @@ void CanvasView::dragEnterEvent(QDragEnterEvent *event)
 void CanvasView::dropEvent(QDropEvent *event)
 {
     const QString resourcePath = resourcePathFromDrop(*event);
-    if (resourcePath.isEmpty() || !create_sprite_from_resource_handler_) {
+    if (resourcePath.isEmpty()) {
         QWidget::dropEvent(event);
         return;
     }
 
-    const QPointF designPosition = screenToDesignPosition(event->position());
-    create_sprite_from_resource_handler_(resourcePath, designPosition.x(), designPosition.y());
+    const QString targetNodeId = hitTest(event->position().toPoint());
+    if (!targetNodeId.isEmpty() && replace_resource_handler_) {
+        replace_resource_handler_(targetNodeId, resourcePath);
+    } else if (targetNodeId.isEmpty() && create_sprite_from_resource_handler_) {
+        const QPointF designPosition = screenToDesignPosition(event->position());
+        create_sprite_from_resource_handler_(resourcePath, designPosition.x(), designPosition.y());
+    }
     event->acceptProposedAction();
 }
 
