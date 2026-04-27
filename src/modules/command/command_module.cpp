@@ -5,6 +5,8 @@
 #include "modules/document/document_module.h"
 #include "modules/document/node_model.h"
 
+#include <cmath>
+
 namespace
 {
 DocumentOperationResult makeFailureResult(const QString &message)
@@ -32,6 +34,11 @@ bool isSupportedImageResourcePath(const QString &path)
 bool isParticlePlistResourcePath(const QString &path)
 {
     return QFileInfo(path).suffix().toLower() == "plist";
+}
+
+bool isValidNodePosition(double x, double y)
+{
+    return std::isfinite(x) && std::isfinite(y);
 }
 }
 
@@ -222,6 +229,10 @@ DocumentOperationResult CommandModule::moveNode(const QString &nodeId, double x,
         return makeFailureResult(QString("Node not found: %1").arg(nodeId));
     }
 
+    if (!isValidNodePosition(x, y)) {
+        return makeFailureResult(QString("Invalid node position for %1.").arg(nodeId));
+    }
+
     if (node->x == x && node->y == y) {
         return makeSuccessResult("Node position unchanged.");
     }
@@ -258,6 +269,10 @@ DocumentOperationResult CommandModule::moveNodes(const QVector<NodePositionChang
         const NodeModel *node = findNodeById(change.nodeId);
         if (node == nullptr) {
             return makeFailureResult(QString("Node not found: %1").arg(change.nodeId));
+        }
+
+        if (!isValidNodePosition(change.x, change.y)) {
+            return makeFailureResult(QString("Invalid node position for %1.").arg(change.nodeId));
         }
 
         if (node->x == change.x && node->y == change.y) {

@@ -29,6 +29,7 @@ constexpr double kFallbackNodeSize = 24.0;
 constexpr double kDragThreshold = 4.0;
 constexpr double kSnapThresholdScreen = 8.0;
 constexpr double kFitViewportMargin = 48.0;
+constexpr double kMaximumNodeCoordinate = 999999.0;
 
 QColor colorFromObject(const QJsonObject &object, const QString &fieldName, const QColor &fallback)
 {
@@ -83,6 +84,30 @@ NodeBounds boundsForNode(const NodeModel &node, const QPointF &position)
     bounds.centerX = (bounds.left + bounds.right) * 0.5;
     bounds.centerY = (bounds.bottom + bounds.top) * 0.5;
     return bounds;
+}
+
+bool isFinitePoint(const QPointF &point)
+{
+    return std::isfinite(point.x()) && std::isfinite(point.y());
+}
+
+bool isReasonableCoordinate(double value)
+{
+    return std::isfinite(value) && std::abs(value) <= kMaximumNodeCoordinate;
+}
+
+bool isReasonablePoint(const QPointF &point)
+{
+    return isReasonableCoordinate(point.x()) && isReasonableCoordinate(point.y());
+}
+
+QPointF sanitizeDraggedPosition(const QPointF &candidate, const QPointF &fallback)
+{
+    if (!isReasonablePoint(candidate)) {
+        return fallback;
+    }
+
+    return candidate;
 }
 }
 
@@ -511,7 +536,9 @@ QTransform CanvasView::worldToScreenTransform() const
 
 QTransform CanvasView::screenToWorldTransform() const
 {
-    return worldToScreenTransform().inverted();
+    bool invertible = false;
+    const QTransform inverted = worldToScreenTransform().inverted(&invertible);
+    return invertible ? inverted : QTransform();
 }
 
 double CanvasView::effectiveZoom() const
@@ -1240,28 +1267,43 @@ QPointF CanvasView::dragPreviewPositionForNode(const QPointF &screenPosition, co
     const QTransform screenToWorld = screenToWorldTransform();
     const QPointF pressWorld = screenToWorld.map(drag_.pressScreenPosition);
     const QPointF currentWorld = screenToWorld.map(screenPosition);
-    const QTransform worldToParentContent = nodeState.parentContentToWorld.inverted();
+    bool invertible = false;
+    const QTransform worldToParentContent = nodeState.parentContentToWorld.inverted(&invertible);
+    if (!invertible) {
+        const QPointF worldFallback = nodeState.startNodePosition + (currentWorld - pressWorld);
+        return sanitizeDraggedPosition(worldFallback, nodeState.startNodePosition);
+    }
+
     const QPointF pressParent = worldToParentContent.map(pressWorld);
     const QPointF currentParent = worldToParentContent.map(currentWorld);
-    return nodeState.startNodePosition + (currentParent - pressParent);
+    const QPointF candidate = nodeState.startNodePosition + (currentParent - pressParent);
+    if (isReasonablePoint(candidate)) {
+        return candidate;
+    }
+
+    // Fallback for near-singular transforms: approximate drag in world space.
+    const QPointF worldFallback = nodeState.startNodePosition + (currentWorld - pressWorld);
+    return sanitizeDraggedPosition(worldFallback, nodeState.startNodePosition);
 }
 
 QPointF CanvasView::snappedDragPreviewPosition(const QPointF &previewPosition)
 {
     snap_lines_.clear();
+    const QPointF sanitizedPreview =
+        sanitizeDraggedPosition(previewPosition, drag_.startNodePosition);
     if (document_module_ == nullptr || !drag_.hasCandidate || drag_.nodeId.isEmpty()) {
-        return previewPosition;
+        return sanitizedPreview;
     }
 
     const NodeModel *rootNode = document_module_->rootNodeModel();
     if (rootNode == nullptr) {
-        return previewPosition;
+        return sanitizedPreview;
     }
 
     const NodeModel *draggedNode = findNodeById(*rootNode, drag_.nodeId);
     const NodeModel *parentNode = findParentNodeById(*rootNode, drag_.nodeId);
     if (draggedNode == nullptr || parentNode == nullptr) {
-        return previewPosition;
+        return sanitizedPreview;
     }
 
     double parentWidth = parentNode->width;
@@ -1272,19 +1314,20 @@ QPointF CanvasView::snappedDragPreviewPosition(const QPointF &previewPosition)
     }
 
     if (parentWidth <= 0.0 || parentHeight <= 0.0) {
-        return previewPosition;
+        return sanitizedPreview;
     }
 
     const double threshold = kSnapThresholdScreen / std::max(effectiveZoom(), kMinimumZoom);
-    const NodeBounds draggedBounds = boundsForNode(*draggedNode, previewPosition);
-    double bestDeltaX = std::numeric_limits<double>::max();
-    double bestDeltaY = std::numeric_limits<double>::max();
+    const NodeBounds draggedBounds = boundsForNode(*draggedNode, sanitizedPreview);
+    double bestDeltaX = std::numeric_limits<double>::quiet_NaN();
+    double bestDeltaY = std::numeric_limits<double>::quiet_NaN();
     double snapLineX = 0.0;
     double snapLineY = 0.0;
 
     auto considerX = [&](double source, double target) {
         const double delta = target - source;
-        if (std::abs(delta) <= threshold && std::abs(delta) < std::abs(bestDeltaX)) {
+        if (std::abs(delta) <= threshold &&
+            (!std::isfinite(bestDeltaX) || std::abs(delta) < std::abs(bestDeltaX))) {
             bestDeltaX = delta;
             snapLineX = target;
         }
@@ -1292,7 +1335,8 @@ QPointF CanvasView::snappedDragPreviewPosition(const QPointF &previewPosition)
 
     auto considerY = [&](double source, double target) {
         const double delta = target - source;
-        if (std::abs(delta) <= threshold && std::abs(delta) < std::abs(bestDeltaY)) {
+        if (std::abs(delta) <= threshold &&
+            (!std::isfinite(bestDeltaY) || std::abs(delta) < std::abs(bestDeltaY))) {
             bestDeltaY = delta;
             snapLineY = target;
         }
@@ -1338,7 +1382,7 @@ QPointF CanvasView::snappedDragPreviewPosition(const QPointF &previewPosition)
         }
     }
 
-    QPointF snappedPosition = previewPosition;
+    QPointF snappedPosition = sanitizedPreview;
     const QTransform parentToScreen = worldToScreenTransform() * drag_.parentContentToWorld;
     if (std::isfinite(bestDeltaX)) {
         snappedPosition.setX(snappedPosition.x() + bestDeltaX);
@@ -1354,7 +1398,7 @@ QPointF CanvasView::snappedDragPreviewPosition(const QPointF &previewPosition)
             parentToScreen.map(QPointF(parentWidth, snapLineY))));
     }
 
-    return snappedPosition;
+    return sanitizeDraggedPosition(snappedPosition, drag_.startNodePosition);
 }
 
 QPointF CanvasView::screenToDesignPosition(const QPointF &screenPosition) const
