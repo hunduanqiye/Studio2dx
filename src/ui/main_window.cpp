@@ -3058,19 +3058,30 @@ void MainWindow::saveWorkspaceLayout() const
 
 void MainWindow::applyDefaultWorkspaceLayout(bool showMessage)
 {
+    for (QDockWidget *dock : {hierarchy_dock_, resource_dock_, inspector_dock_, output_dock_, history_dock_, animation_dock_, component_dock_}) {
+        if (dock == nullptr) {
+            continue;
+        }
+        dock->setFloating(false);
+        removeDockWidget(dock);
+    }
+
     addDockWidget(Qt::LeftDockWidgetArea, hierarchy_dock_);
-    addDockWidget(Qt::LeftDockWidgetArea, resource_dock_);
-    splitDockWidget(hierarchy_dock_, resource_dock_, Qt::Vertical);
     addDockWidget(Qt::RightDockWidgetArea, inspector_dock_);
     addDockWidget(Qt::RightDockWidgetArea, component_dock_);
     tabifyDockWidget(inspector_dock_, component_dock_);
     inspector_dock_->raise();
+    addDockWidget(Qt::BottomDockWidgetArea, resource_dock_);
     addDockWidget(Qt::BottomDockWidgetArea, output_dock_);
     addDockWidget(Qt::BottomDockWidgetArea, history_dock_);
     addDockWidget(Qt::BottomDockWidgetArea, animation_dock_);
-    tabifyDockWidget(output_dock_, history_dock_);
-    tabifyDockWidget(output_dock_, animation_dock_);
-    output_dock_->raise();
+    tabifyDockWidget(resource_dock_, output_dock_);
+    tabifyDockWidget(resource_dock_, history_dock_);
+    tabifyDockWidget(resource_dock_, animation_dock_);
+    resource_dock_->raise();
+
+    resizeDocks(QList<QDockWidget *>{hierarchy_dock_, inspector_dock_}, QList<int>{260, 320}, Qt::Horizontal);
+    resizeDocks(QList<QDockWidget *>{hierarchy_dock_, resource_dock_}, QList<int>{560, 240}, Qt::Vertical);
 
     for (QDockWidget *dock : {hierarchy_dock_, resource_dock_, inspector_dock_, output_dock_, history_dock_, animation_dock_, component_dock_}) {
         dock->show();
