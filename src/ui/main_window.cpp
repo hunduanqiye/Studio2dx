@@ -209,6 +209,21 @@ QJsonObject nodeObjectWithTemplateInstance(
     return nodeObject;
 }
 
+QString workspaceScriptPath(const QString &scriptName)
+{
+    const QStringList candidates = {
+        QDir::current().absoluteFilePath(scriptName),
+        QDir(QCoreApplication::applicationDirPath()).absoluteFilePath(QString("../%1").arg(scriptName)),
+        QDir(QCoreApplication::applicationDirPath()).absoluteFilePath(QString("../../%1").arg(scriptName))};
+    for (const QString &candidate : candidates) {
+        if (QFileInfo::exists(candidate)) {
+            return QFileInfo(candidate).absoluteFilePath();
+        }
+    }
+
+    return QFileInfo(QDir::current().absoluteFilePath(scriptName)).absoluteFilePath();
+}
+
 class HierarchyTreeWidget : public QTreeWidget
 {
 public:
@@ -1221,7 +1236,13 @@ void MainWindow::convertLegacyData()
 
 void MainWindow::openBuildScriptEntry()
 {
-    QDesktopServices::openUrl(QUrl::fromLocalFile(QDir(QCoreApplication::applicationDirPath()).absoluteFilePath("../../build.ps1")));
+    const QString buildScriptPath = workspaceScriptPath("build.ps1");
+    if (!QFileInfo::exists(buildScriptPath)) {
+        QMessageBox::warning(this, tr("Build Script Entry"), tr("build.ps1 was not found."));
+        return;
+    }
+
+    QDesktopServices::openUrl(QUrl::fromLocalFile(buildScriptPath));
 }
 
 void MainWindow::createPackageEntry()

@@ -47,6 +47,7 @@ Second-phase items currently implemented:
 - Resource lock file toggle from resource panel
 - Current document versus saved JSON change comparison
 - Plugin manifest, custom exporter config, and custom dock panel extension entries
+- Build script entry opens the workspace `build.ps1`
 
 Out of scope unless explicitly requested:
 
