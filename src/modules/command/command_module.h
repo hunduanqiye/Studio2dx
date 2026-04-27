@@ -75,8 +75,10 @@ public:
     DocumentOperationResult setNodesAnchorY(const QStringList &nodeIds, double anchorY);
     DocumentOperationResult undo();
     DocumentOperationResult redo();
+    DocumentOperationResult repeatLast();
     bool canUndo() const;
     bool canRedo() const;
+    QStringList historyLabels() const;
     void clear();
 
 private:

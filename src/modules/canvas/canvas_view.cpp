@@ -129,6 +129,39 @@ bool CanvasView::safeAreaPreviewEnabled() const
     return safe_area_preview_enabled_;
 }
 
+void CanvasView::setRulersVisible(bool visible)
+{
+    rulers_visible_ = visible;
+    update();
+}
+
+bool CanvasView::rulersVisible() const
+{
+    return rulers_visible_;
+}
+
+void CanvasView::setReferenceLinesVisible(bool visible)
+{
+    reference_lines_visible_ = visible;
+    update();
+}
+
+bool CanvasView::referenceLinesVisible() const
+{
+    return reference_lines_visible_;
+}
+
+void CanvasView::setParentLinksVisible(bool visible)
+{
+    parent_links_visible_ = visible;
+    update();
+}
+
+bool CanvasView::parentLinksVisible() const
+{
+    return parent_links_visible_;
+}
+
 void CanvasView::setSelectionHandlers(
     std::function<void(const QString &nodeId, bool toggleSelection)> selectNodeHandler,
     std::function<void(const QStringList &nodeIds, const QString &primaryNodeId)> selectNodesHandler,
@@ -148,6 +181,12 @@ void CanvasView::setMoveNodesHandler(
     std::function<void(const QVector<QString> &nodeIds, const QVector<QPointF> &positions)> moveNodesHandler)
 {
     move_nodes_handler_ = std::move(moveNodesHandler);
+}
+
+void CanvasView::setDuplicateNodeHandler(
+    std::function<void(const QString &nodeId, const QPointF &position)> duplicateNodeHandler)
+{
+    duplicate_node_handler_ = std::move(duplicateNodeHandler);
 }
 
 void CanvasView::setCreateSpriteFromResourceHandler(
@@ -350,7 +389,14 @@ void CanvasView::mouseReleaseEvent(QMouseEvent *event)
 
     if (event->button() == Qt::LeftButton && drag_.hasCandidate) {
         if (drag_.dragging) {
-            if (drag_.nodes.size() > 1 && move_nodes_handler_) {
+            const bool duplicateDrag =
+                event->modifiers().testFlag(Qt::AltModifier) &&
+                drag_.nodes.size() <= 1 &&
+                duplicate_node_handler_;
+            if (duplicateDrag) {
+                const QPointF finalPosition = snappedDragPreviewPosition(dragPreviewPosition(event->position()));
+                duplicate_node_handler_(drag_.nodeId, finalPosition);
+            } else if (drag_.nodes.size() > 1 && move_nodes_handler_) {
                 QVector<QString> nodeIds;
                 QVector<QPointF> positions;
                 for (const DragState::NodeState &nodeState : drag_.nodes) {
@@ -415,6 +461,7 @@ void CanvasView::paintEvent(QPaintEvent *event)
     drawDocument(&painter);
     drawSnapLines(&painter);
     drawBoxSelection(&painter);
+    drawRulers(&painter);
 }
 
 void CanvasView::wheelEvent(QWheelEvent *event)
@@ -535,6 +582,7 @@ void CanvasView::drawDocument(QPainter *painter)
     }
 
     drawDesignBackground(painter);
+    drawReferenceLines(painter);
 
     const NodeModel *rootNode = document_module_->rootNodeModel();
     if (rootNode == nullptr) {
@@ -563,6 +611,110 @@ void CanvasView::drawDesignBackground(QPainter *painter) const
     painter->setPen(QPen(QColor(85, 96, 112), 2.0));
     drawSafeAreaPreview(painter, designRect);
     painter->drawRect(designRect);
+}
+
+void CanvasView::drawRulers(QPainter *painter) const
+{
+    if (!rulers_visible_ || document_module_ == nullptr || !document_module_->hasOpenDocument()) {
+        return;
+    }
+
+    const int designWidth = document_module_->designWidth();
+    const int designHeight = document_module_->designHeight();
+    if (designWidth <= 0 || designHeight <= 0) {
+        return;
+    }
+
+    const QRectF designRect = designScreenRect();
+    const QTransform transform = worldToScreenTransform();
+    const double zoom = std::max(effectiveZoom(), kMinimumZoom);
+    double majorStep = 50.0;
+    while (majorStep * zoom < 64.0) {
+        majorStep *= 2.0;
+    }
+    while (majorStep * zoom > 160.0 && majorStep > 10.0) {
+        majorStep *= 0.5;
+    }
+    const double minorStep = majorStep * 0.5;
+
+    painter->save();
+    painter->setRenderHint(QPainter::Antialiasing, false);
+    painter->setFont(QFont(painter->font().family(), 8));
+
+    const QRectF horizontalRuler(designRect.left(), designRect.top() - 22.0, designRect.width(), 22.0);
+    const QRectF verticalRuler(designRect.left() - 42.0, designRect.top(), 42.0, designRect.height());
+    painter->fillRect(horizontalRuler, QColor(245, 247, 250, 232));
+    painter->fillRect(verticalRuler, QColor(245, 247, 250, 232));
+    painter->setPen(QPen(QColor(135, 145, 160), 1.0));
+    painter->drawRect(horizontalRuler);
+    painter->drawRect(verticalRuler);
+
+    auto drawHorizontalTick = [&](double x, bool major) {
+        const double screenX = transform.map(QPointF(x, 0.0)).x();
+        if (screenX < horizontalRuler.left() || screenX > horizontalRuler.right()) {
+            return;
+        }
+        const double tickHeight = major ? 11.0 : 6.0;
+        painter->drawLine(QPointF(screenX, horizontalRuler.bottom()), QPointF(screenX, horizontalRuler.bottom() - tickHeight));
+        if (major) {
+            painter->drawText(QRectF(screenX + 3.0, horizontalRuler.top() + 2.0, 56.0, 14.0), QString::number(static_cast<int>(x)));
+        }
+    };
+
+    auto drawVerticalTick = [&](double y, bool major) {
+        const double screenY = transform.map(QPointF(0.0, y)).y();
+        if (screenY < verticalRuler.top() || screenY > verticalRuler.bottom()) {
+            return;
+        }
+        const double tickWidth = major ? 11.0 : 6.0;
+        painter->drawLine(QPointF(verticalRuler.right(), screenY), QPointF(verticalRuler.right() - tickWidth, screenY));
+        if (major) {
+            painter->drawText(QRectF(verticalRuler.left() + 3.0, screenY - 7.0, 32.0, 14.0), Qt::AlignRight | Qt::AlignVCenter, QString::number(static_cast<int>(y)));
+        }
+    };
+
+    for (double x = 0.0; x <= designWidth; x += minorStep) {
+        drawHorizontalTick(x, std::fmod(x, majorStep) == 0.0);
+    }
+    for (double y = 0.0; y <= designHeight; y += minorStep) {
+        drawVerticalTick(y, std::fmod(y, majorStep) == 0.0);
+    }
+
+    painter->restore();
+}
+
+void CanvasView::drawReferenceLines(QPainter *painter) const
+{
+    if (!reference_lines_visible_ || document_module_ == nullptr || !document_module_->hasOpenDocument()) {
+        return;
+    }
+
+    const double designWidth = document_module_->designWidth();
+    const double designHeight = document_module_->designHeight();
+    if (designWidth <= 0.0 || designHeight <= 0.0) {
+        return;
+    }
+
+    const QTransform transform = worldToScreenTransform();
+    const auto verticalLine = [&](double x) {
+        return QLineF(transform.map(QPointF(x, 0.0)), transform.map(QPointF(x, designHeight)));
+    };
+    const auto horizontalLine = [&](double y) {
+        return QLineF(transform.map(QPointF(0.0, y)), transform.map(QPointF(designWidth, y)));
+    };
+
+    painter->save();
+    painter->setBrush(Qt::NoBrush);
+    painter->setPen(QPen(QColor(78, 149, 224, 150), 1.0, Qt::DashLine));
+    painter->drawLine(verticalLine(designWidth * 0.5));
+    painter->drawLine(horizontalLine(designHeight * 0.5));
+
+    painter->setPen(QPen(QColor(78, 149, 224, 90), 1.0, Qt::DotLine));
+    painter->drawLine(verticalLine(designWidth / 3.0));
+    painter->drawLine(verticalLine(designWidth * 2.0 / 3.0));
+    painter->drawLine(horizontalLine(designHeight / 3.0));
+    painter->drawLine(horizontalLine(designHeight * 2.0 / 3.0));
+    painter->restore();
 }
 
 void CanvasView::drawSafeAreaPreview(QPainter *painter, const QRectF &designRect) const
@@ -626,6 +778,20 @@ void CanvasView::drawNode(
     const QPolygonF polygon = nodeScreenPolygon(node, contentToWorld);
     const QRectF bounds = nodeScreenBounds(node, polygon, contentToWorld);
 
+    if (parent_links_visible_ && node.nodeId != "root") {
+        painter->save();
+        painter->setBrush(Qt::NoBrush);
+        painter->setPen(QPen(QColor(118, 139, 170, 120), 1.0, Qt::DashLine));
+        const QPointF parentOrigin = worldToScreenTransform().map(parentContentToWorld.map(QPointF(0.0, 0.0)));
+        const QPointF childAnchor = worldToScreenTransform().map(parentContentToWorld.map(QPointF(node.x, node.y)));
+        painter->drawLine(parentOrigin, childAnchor);
+        painter->setBrush(QColor(118, 139, 170, 160));
+        painter->setPen(Qt::NoPen);
+        painter->drawEllipse(parentOrigin, 2.5, 2.5);
+        painter->drawEllipse(childAnchor, 2.5, 2.5);
+        painter->restore();
+    }
+
     drawNodeBody(painter, node, polygon, bounds);
     drawNodeLabel(painter, node, bounds);
     drawSelection(painter, node, polygon, contentToWorld);
@@ -648,13 +814,13 @@ void CanvasView::drawNodeBody(QPainter *painter, const NodeModel &node, const QP
     QColor outline(73, 91, 118, alpha);
     QColor fill(229, 235, 242, std::max(44, alpha / 3));
 
-    if (node.type == "Layout") {
+    if (node.type == "Layout" || node.type == "ScrollView" || node.type == "ListView" || node.type == "PageView") {
         fill = QColor(203, 232, 219, std::max(48, alpha / 3));
         outline = QColor(55, 123, 92, alpha);
-    } else if (node.type == "Button") {
+    } else if (node.type == "Button" || node.type == "Slider" || node.type == "CheckBox" || node.type == "LoadingBar") {
         fill = QColor(229, 219, 190, std::max(70, alpha / 2));
         outline = QColor(139, 104, 44, alpha);
-    } else if (node.type == "Label") {
+    } else if (node.type == "Label" || node.type == "TextField" || node.type == "RichText") {
         fill = QColor(255, 255, 255, std::max(20, alpha / 5));
         outline = QColor(84, 96, 118, alpha);
     } else if (node.type == "Sprite" || node.type == "ImageView") {
@@ -679,7 +845,8 @@ void CanvasView::drawNodeBody(QPainter *painter, const NodeModel &node, const QP
         painter->drawPolygon(polygon);
     }
 
-    if ((node.type == "Sprite" || node.type == "ImageView" || node.type == "Button" || node.type == "Layout") &&
+    if ((node.type == "Sprite" || node.type == "ImageView" || node.type == "Button" || node.type == "Layout" ||
+         node.type == "LoadingBar" || node.type == "Slider" || node.type == "CheckBox" || node.type == "ParticleSystem") &&
         pixmap.isNull() && !resourcePath.isEmpty() && bounds.width() >= 80.0 && bounds.height() >= 28.0) {
         painter->setPen(QColor(146, 82, 56));
         painter->drawText(bounds.adjusted(6, 4, -6, -4), Qt::AlignCenter | Qt::TextWordWrap, tr("Missing\n%1").arg(QFileInfo(resourcePath).fileName()));
@@ -897,14 +1064,33 @@ QString CanvasView::resourcePathForNode(const NodeModel &node) const
     if (node.type == "Layout") {
         return node.rawObject.value("backgroundResource").toString();
     }
+    if (node.type == "LoadingBar") {
+        return node.rawObject.value("resource").toString();
+    }
+    if (node.type == "Slider") {
+        return node.rawObject.value("barResource").toString();
+    }
+    if (node.type == "CheckBox") {
+        return node.rawObject.value("backgroundResource").toString();
+    }
+    if (node.type == "ScrollView") {
+        return node.rawObject.value("backgroundResource").toString();
+    }
+    if (node.type == "ParticleSystem") {
+        return node.rawObject.value("textureResource").toString();
+    }
 
     return QString();
 }
 
 QString CanvasView::textForNode(const NodeModel &node) const
 {
-    if (node.type == "Label") {
+    if (node.type == "Label" || node.type == "RichText") {
         return node.rawObject.value("text").toString();
+    }
+    if (node.type == "TextField") {
+        const QString text = node.rawObject.value("text").toString();
+        return text.isEmpty() ? node.rawObject.value("placeholder").toString() : text;
     }
 
     if (node.type == "Button") {

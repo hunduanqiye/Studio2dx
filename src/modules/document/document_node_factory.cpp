@@ -72,12 +72,27 @@ QJsonObject createBaseNode(const QString &type, const QString &name)
 
 QStringList DocumentNodeFactory::supportedNodeTypes()
 {
-    return {"Node", "Sprite", "ImageView", "Button", "Label", "Layout"};
+    return {
+        "Node",
+        "Sprite",
+        "ImageView",
+        "Button",
+        "Label",
+        "Layout",
+        "ScrollView",
+        "ListView",
+        "PageView",
+        "LoadingBar",
+        "Slider",
+        "CheckBox",
+        "TextField",
+        "RichText",
+        "ParticleSystem"};
 }
 
 bool DocumentNodeFactory::isSupportedNodeType(const QString &type)
 {
-    return supportedNodeTypes().contains(type);
+    return supportedNodeTypes().contains(type) || type.startsWith("Custom:");
 }
 
 QJsonObject DocumentNodeFactory::createNode(const QString &type)
@@ -119,6 +134,73 @@ QJsonObject DocumentNodeFactory::createNode(const QString &type)
         object.insert("backgroundCapInsets", createInsetsObject());
         object.insert("layoutType", "absolute");
         object.insert("padding", createInsetsObject());
+    } else if (type == "ScrollView") {
+        object.insert("size", createSizeObject(300, 300));
+        object.insert("innerSize", createSizeObject(300, 600));
+        object.insert("direction", "vertical");
+        object.insert("bounceEnabled", false);
+        object.insert("scrollBarEnabled", true);
+        object.insert("clippingEnabled", true);
+        object.insert("backgroundResource", "");
+    } else if (type == "ListView") {
+        object.insert("size", createSizeObject(300, 300));
+        object.insert("direction", "vertical");
+        object.insert("gravity", "center");
+        object.insert("itemMargin", 0);
+        object.insert("bounceEnabled", false);
+        object.insert("scrollBarEnabled", true);
+        object.insert("clippingEnabled", true);
+    } else if (type == "PageView") {
+        object.insert("size", createSizeObject(300, 300));
+        object.insert("direction", "horizontal");
+        object.insert("pageIndex", 0);
+        object.insert("bounceEnabled", false);
+        object.insert("indicatorEnabled", false);
+    } else if (type == "LoadingBar") {
+        object.insert("size", createSizeObject(200, 24));
+        object.insert("resource", "");
+        object.insert("percent", 100);
+        object.insert("direction", "leftToRight");
+        object.insert("scale9Enabled", false);
+        object.insert("capInsets", createInsetsObject());
+        object.insert("color", createColorObject());
+    } else if (type == "Slider") {
+        object.insert("size", createSizeObject(240, 32));
+        object.insert("barResource", "");
+        object.insert("progressResource", "");
+        object.insert("thumbResource", "");
+        object.insert("percent", 50);
+        object.insert("scale9Enabled", false);
+        object.insert("capInsets", createInsetsObject());
+    } else if (type == "CheckBox") {
+        object.insert("size", createSizeObject(32, 32));
+        object.insert("backgroundResource", "");
+        object.insert("backgroundSelectedResource", "");
+        object.insert("crossResource", "");
+        object.insert("backgroundDisabledResource", "");
+        object.insert("crossDisabledResource", "");
+        object.insert("selected", false);
+    } else if (type == "TextField") {
+        object.insert("size", createSizeObject(240, 40));
+        object.insert("text", "");
+        object.insert("placeholder", "Input");
+        object.insert("fontName", "");
+        object.insert("fontSize", 24);
+        object.insert("color", createColorObject());
+        object.insert("maxLengthEnabled", false);
+        object.insert("maxLength", 0);
+        object.insert("passwordEnabled", false);
+    } else if (type == "RichText") {
+        object.insert("size", createSizeObject(300, 80));
+        object.insert("text", "RichText");
+        object.insert("fontName", "");
+        object.insert("fontSize", 24);
+        object.insert("color", createColorObject());
+    } else if (type == "ParticleSystem") {
+        object.insert("size", createSizeObject(120, 120));
+        object.insert("plistResource", "");
+        object.insert("textureResource", "");
+        object.insert("autoRemoveOnFinish", false);
     }
 
     return object;

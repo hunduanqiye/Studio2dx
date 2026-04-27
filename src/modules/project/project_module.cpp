@@ -2,8 +2,12 @@
 
 #include <QDir>
 #include <QFileInfo>
+#include <QFile>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QStringList>
 
+#include "modules/document/document_storage.h"
 #include "modules/project/project_config.h"
 #include "modules/project/project_config_store.h"
 
@@ -36,6 +40,34 @@ bool isValidRelativeProjectPath(const QString &path)
            path != ".." &&
            !path.startsWith("../") &&
            !path.contains("/../");
+}
+
+ProjectOperationResult createDefaultProjectTemplate(const QString &projectRootPath)
+{
+    const QDir projectRoot(projectRootPath);
+    const QString templateFilePath = projectRoot.filePath("ui/main.ui.json");
+    if (QFileInfo::exists(templateFilePath)) {
+        return makeSuccessResult(QString("Default project template already exists: %1").arg(templateFilePath));
+    }
+
+    QJsonObject designResolution;
+    designResolution.insert("width", 1280);
+    designResolution.insert("height", 720);
+
+    QJsonObject documentObject;
+    documentObject.insert("formatVersion", kSupportedProjectVersion);
+    documentObject.insert("designResolution", designResolution);
+    documentObject.insert("rootNode", DocumentStorage::createDefaultRootNode(1280, 720));
+
+    QFile templateFile(templateFilePath);
+    if (!templateFile.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+        return makeFailureResult(QString("Failed to create default UI template: %1").arg(templateFilePath));
+    }
+
+    templateFile.write(QJsonDocument(documentObject).toJson(QJsonDocument::Indented));
+    templateFile.close();
+
+    return makeSuccessResult(QString("Default UI template created: %1").arg(templateFilePath));
 }
 }
 
@@ -77,6 +109,11 @@ ProjectOperationResult ProjectModule::createProject(const QString &projectRootPa
     const ProjectOperationResult saveResult = ProjectConfigStore::save(absoluteRootPath, config);
     if (!saveResult.success) {
         return saveResult;
+    }
+
+    const ProjectOperationResult templateResult = createDefaultProjectTemplate(absoluteRootPath);
+    if (!templateResult.success) {
+        return templateResult;
     }
 
     return openProject(absoluteRootPath);

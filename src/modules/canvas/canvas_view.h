@@ -40,6 +40,12 @@ public:
     FitMode fitMode() const;
     void setSafeAreaPreviewEnabled(bool enabled);
     bool safeAreaPreviewEnabled() const;
+    void setRulersVisible(bool visible);
+    bool rulersVisible() const;
+    void setReferenceLinesVisible(bool visible);
+    bool referenceLinesVisible() const;
+    void setParentLinksVisible(bool visible);
+    bool parentLinksVisible() const;
     void setSelectionHandlers(
         std::function<void(const QString &nodeId, bool toggleSelection)> selectNodeHandler,
         std::function<void(const QStringList &nodeIds, const QString &primaryNodeId)> selectNodesHandler,
@@ -47,6 +53,8 @@ public:
     void setMoveNodeHandler(std::function<void(const QString &nodeId, double x, double y)> moveNodeHandler);
     void setMoveNodesHandler(
         std::function<void(const QVector<QString> &nodeIds, const QVector<QPointF> &positions)> moveNodesHandler);
+    void setDuplicateNodeHandler(
+        std::function<void(const QString &nodeId, const QPointF &position)> duplicateNodeHandler);
     void setCreateSpriteFromResourceHandler(
         std::function<void(const QString &resourcePath, double x, double y)> createSpriteFromResourceHandler);
     void setReplaceResourceHandler(
@@ -112,6 +120,8 @@ private:
         int *order) const;
     void drawDocument(QPainter *painter);
     void drawDesignBackground(QPainter *painter) const;
+    void drawRulers(QPainter *painter) const;
+    void drawReferenceLines(QPainter *painter) const;
     void drawSafeAreaPreview(QPainter *painter, const QRectF &designRect) const;
     void drawNode(
         QPainter *painter,
@@ -159,6 +169,9 @@ private:
     double zoom_ = 0.75;
     FitMode fit_mode_ = FitMode::Free;
     bool safe_area_preview_enabled_ = false;
+    bool rulers_visible_ = false;
+    bool reference_lines_visible_ = false;
+    bool parent_links_visible_ = false;
     QPointF pan_;
     bool panning_ = false;
     QPointF last_mouse_position_;
@@ -170,6 +183,7 @@ private:
     std::function<void()> clear_selection_handler_;
     std::function<void(const QString &nodeId, double x, double y)> move_node_handler_;
     std::function<void(const QVector<QString> &nodeIds, const QVector<QPointF> &positions)> move_nodes_handler_;
+    std::function<void(const QString &nodeId, const QPointF &position)> duplicate_node_handler_;
     std::function<void(const QString &resourcePath, double x, double y)> create_sprite_from_resource_handler_;
     std::function<void(const QString &nodeId, const QString &resourcePath)> replace_resource_handler_;
 };

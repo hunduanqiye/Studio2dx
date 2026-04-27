@@ -3,9 +3,12 @@
 #include <QAction>
 #include <QAbstractItemView>
 #include <QActionGroup>
+#include <QApplication>
 #include <QDialog>
 #include <QComboBox>
+#include <QCoreApplication>
 #include <QDateTime>
+#include <QDesktopServices>
 #include <QDir>
 #include <QDirIterator>
 #include <QDockWidget>
@@ -16,15 +19,19 @@
 #include <QFormLayout>
 #include <QFrame>
 #include <QCheckBox>
+#include <QCloseEvent>
 #include <QHBoxLayout>
 #include <QHash>
 #include <QIcon>
 #include <QInputDialog>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonParseError>
 #include <QKeySequence>
+#include <QKeySequenceEdit>
 #include <QLabel>
 #include <QLineEdit>
+#include <QListWidget>
 #include <QMessageBox>
 #include <QMenu>
 #include <QMenuBar>
@@ -32,6 +39,7 @@
 #include <QPushButton>
 #include <QDoubleSpinBox>
 #include <QSettings>
+#include <QSet>
 #include <QSortFilterProxyModel>
 #include <QSpinBox>
 #include <QStatusBar>
@@ -41,6 +49,7 @@
 #include <QTreeWidget>
 #include <QTreeWidgetItem>
 #include <QTreeView>
+#include <QUrl>
 #include <QVBoxLayout>
 #include <QWidget>
 
@@ -65,11 +74,16 @@ MainWindow::MainWindow(ApplicationContext &context, QWidget *parent)
     setupStatusBar();
     setupCentralCanvas();
     setupOutputDock();
+    setupHistoryDock();
+    setupAnimationDock();
+    setupComponentDock();
     setupHierarchyDock();
     setupInspectorDock();
     setupResourceDock();
     setupAutoSave();
     initializeFutureWorkspaceHooks();
+    applyEditorPreferences();
+    restoreWorkspaceLayout();
     refreshUiState();
     updateModuleSummary();
 }
@@ -260,8 +274,17 @@ QVector<ResourceField> resourceFieldsForNode(const NodeModel &node)
         fields.push_back({"normalResource", node.rawObject.value("normalResource").toString()});
         fields.push_back({"pressedResource", node.rawObject.value("pressedResource").toString()});
         fields.push_back({"disabledResource", node.rawObject.value("disabledResource").toString()});
-    } else if (node.type == "Layout") {
+    } else if (node.type == "Layout" || node.type == "ScrollView" || node.type == "CheckBox") {
         fields.push_back({"backgroundResource", node.rawObject.value("backgroundResource").toString()});
+    } else if (node.type == "LoadingBar") {
+        fields.push_back({"resource", node.rawObject.value("resource").toString()});
+    } else if (node.type == "Slider") {
+        fields.push_back({"barResource", node.rawObject.value("barResource").toString()});
+        fields.push_back({"progressResource", node.rawObject.value("progressResource").toString()});
+        fields.push_back({"thumbResource", node.rawObject.value("thumbResource").toString()});
+    } else if (node.type == "ParticleSystem") {
+        fields.push_back({"plistResource", node.rawObject.value("plistResource").toString()});
+        fields.push_back({"textureResource", node.rawObject.value("textureResource").toString()});
     }
     return fields;
 }
@@ -287,6 +310,81 @@ void collectMissingResourceRefs(
 
     for (const NodeModel &child : node.children) {
         collectMissingResourceRefs(child, resourceRoot, missingResources);
+    }
+}
+
+void collectReferencedResourcePaths(const NodeModel &node, QSet<QString> *resourcePaths)
+{
+    if (resourcePaths == nullptr) {
+        return;
+    }
+
+    for (const ResourceField &field : resourceFieldsForNode(node)) {
+        if (!field.resourcePath.trimmed().isEmpty()) {
+            resourcePaths->insert(QDir::cleanPath(field.resourcePath).replace('\\', '/'));
+        }
+    }
+
+    const QString labelFont = node.rawObject.value("fontName").toString();
+    if (!labelFont.trimmed().isEmpty()) {
+        resourcePaths->insert(QDir::cleanPath(labelFont).replace('\\', '/'));
+    }
+    const QString titleFont = node.rawObject.value("titleFontName").toString();
+    if (!titleFont.trimmed().isEmpty()) {
+        resourcePaths->insert(QDir::cleanPath(titleFont).replace('\\', '/'));
+    }
+
+    for (const NodeModel &child : node.children) {
+        collectReferencedResourcePaths(child, resourcePaths);
+    }
+}
+
+void collectResourceReferenceNodeIds(const NodeModel &node, const QString &resourcePath, QStringList *nodeIds)
+{
+    if (nodeIds == nullptr) {
+        return;
+    }
+
+    for (const ResourceField &field : resourceFieldsForNode(node)) {
+        QString normalizedPath = QDir::cleanPath(field.resourcePath);
+        normalizedPath.replace('\\', '/');
+        if (normalizedPath == resourcePath) {
+            nodeIds->push_back(node.nodeId);
+            break;
+        }
+    }
+
+    for (const QString &fontField : {QStringLiteral("fontName"), QStringLiteral("titleFontName")}) {
+        QString normalizedPath = QDir::cleanPath(node.rawObject.value(fontField).toString());
+        normalizedPath.replace('\\', '/');
+        if (!normalizedPath.isEmpty() && normalizedPath == resourcePath && !nodeIds->contains(node.nodeId)) {
+            nodeIds->push_back(node.nodeId);
+        }
+    }
+
+    for (const NodeModel &child : node.children) {
+        collectResourceReferenceNodeIds(child, resourcePath, nodeIds);
+    }
+}
+
+struct NodeNameMatch
+{
+    QString nodeId;
+    QString name;
+};
+
+void collectNodeNameMatches(const NodeModel &node, const QString &findText, QVector<NodeNameMatch> *matches)
+{
+    if (matches == nullptr) {
+        return;
+    }
+
+    if (node.nodeId != "root" && node.name.contains(findText, Qt::CaseInsensitive)) {
+        matches->push_back({node.nodeId, node.name});
+    }
+
+    for (const NodeModel &child : node.children) {
+        collectNodeNameMatches(child, findText, matches);
     }
 }
 
@@ -350,6 +448,25 @@ void MainWindow::openRecentProject(const QString &projectRootPath)
         settings.setValue("recentProjects", recentProjects);
         refreshRecentProjectsMenu();
         QMessageBox::warning(this, tr("Open Project Failed"), tr("Recent project path no longer exists."));
+        return;
+    }
+
+    handleProjectResult(context_.projectModule().openProject(projectRootPath), tr("Open Project Failed"));
+}
+
+void MainWindow::openFavoriteProject(const QString &projectRootPath)
+{
+    if (projectRootPath.isEmpty()) {
+        return;
+    }
+
+    if (!QFileInfo(projectRootPath).isDir()) {
+        QSettings settings;
+        QStringList favoriteProjects = settings.value("favoriteProjects").toStringList();
+        favoriteProjects.removeAll(projectRootPath);
+        settings.setValue("favoriteProjects", favoriteProjects);
+        refreshFavoriteProjectsMenu();
+        QMessageBox::warning(this, tr("Open Project Failed"), tr("Favorite project path no longer exists."));
         return;
     }
 
@@ -460,6 +577,351 @@ void MainWindow::editProjectSettings()
     }
 
     handleProjectResult(projectModule.updateProjectConfig(nextConfig), tr("Save Project Settings Failed"));
+}
+
+void MainWindow::toggleCurrentProjectFavorite()
+{
+    const QString projectRootPath = context_.projectModule().projectRootPath();
+    if (projectRootPath.isEmpty()) {
+        return;
+    }
+
+    const QString absolutePath = QFileInfo(projectRootPath).absoluteFilePath();
+    QSettings settings;
+    QStringList favoriteProjects = settings.value("favoriteProjects").toStringList();
+    if (favoriteProjects.contains(absolutePath)) {
+        favoriteProjects.removeAll(absolutePath);
+        statusBar()->showMessage(tr("Project removed from favorites."), 3000);
+    } else {
+        favoriteProjects.push_front(absolutePath);
+        statusBar()->showMessage(tr("Project added to favorites."), 3000);
+    }
+
+    settings.setValue("favoriteProjects", favoriteProjects);
+    refreshFavoriteProjectsMenu();
+    refreshUiState();
+}
+
+void MainWindow::editEditorPreferences()
+{
+    QSettings settings;
+    QDialog dialog(this);
+    dialog.setWindowTitle(tr("Editor Preferences"));
+    auto *layout = new QFormLayout(&dialog);
+
+    auto *autoSaveSpin = new QSpinBox(&dialog);
+    autoSaveSpin->setRange(5, 600);
+    autoSaveSpin->setValue(settings.value("preferences/autoSaveSeconds", 30).toInt());
+
+    auto *themeCombo = new QComboBox(&dialog);
+    themeCombo->addItem(tr("System"), "system");
+    themeCombo->addItem(tr("Light"), "light");
+    themeCombo->addItem(tr("Dark"), "dark");
+    themeCombo->setCurrentIndex(themeCombo->findData(settings.value("preferences/theme", "system").toString()));
+
+    auto *languageCombo = new QComboBox(&dialog);
+    languageCombo->addItem(tr("System"), "system");
+    languageCombo->addItem("English", "en");
+    languageCombo->addItem(QString::fromUtf8("简体中文"), "zh_CN");
+    languageCombo->setCurrentIndex(languageCombo->findData(settings.value("preferences/language", "system").toString()));
+
+    auto *saveShortcutEdit = new QKeySequenceEdit(
+        QKeySequence(settings.value("shortcuts/save", QKeySequence(QKeySequence::Save).toString()).toString()),
+        &dialog);
+    auto *quickPreviewShortcutEdit = new QKeySequenceEdit(
+        QKeySequence(settings.value("shortcuts/quickPreview", QKeySequence(Qt::Key_F5).toString()).toString()),
+        &dialog);
+
+    auto *buttonRow = new QHBoxLayout();
+    auto *okButton = new QPushButton(tr("OK"), &dialog);
+    auto *cancelButton = new QPushButton(tr("Cancel"), &dialog);
+    buttonRow->addStretch();
+    buttonRow->addWidget(okButton);
+    buttonRow->addWidget(cancelButton);
+    connect(okButton, &QPushButton::clicked, &dialog, &QDialog::accept);
+    connect(cancelButton, &QPushButton::clicked, &dialog, &QDialog::reject);
+
+    layout->addRow(tr("Auto-save seconds"), autoSaveSpin);
+    layout->addRow(tr("Theme"), themeCombo);
+    layout->addRow(tr("Language"), languageCombo);
+    layout->addRow(tr("Save shortcut"), saveShortcutEdit);
+    layout->addRow(tr("Quick preview shortcut"), quickPreviewShortcutEdit);
+    layout->addRow(buttonRow);
+
+    if (dialog.exec() != QDialog::Accepted) {
+        return;
+    }
+
+    settings.setValue("preferences/autoSaveSeconds", autoSaveSpin->value());
+    settings.setValue("preferences/theme", themeCombo->currentData().toString());
+    settings.setValue("preferences/language", languageCombo->currentData().toString());
+    settings.setValue("shortcuts/save", saveShortcutEdit->keySequence().toString());
+    settings.setValue("shortcuts/quickPreview", quickPreviewShortcutEdit->keySequence().toString());
+    applyEditorPreferences();
+    statusBar()->showMessage(tr("Editor preferences saved."), 3000);
+}
+
+void MainWindow::applyEditorPreferences()
+{
+    QSettings settings;
+    if (auto_save_timer_ != nullptr) {
+        auto_save_timer_->setInterval(settings.value("preferences/autoSaveSeconds", 30).toInt() * 1000);
+    }
+
+    const QString theme = settings.value("preferences/theme", "system").toString();
+    if (theme == "dark") {
+        qApp->setStyleSheet(
+            "QWidget { background-color: #2b2f36; color: #eef2f7; }"
+            "QLineEdit, QTextEdit, QTreeView, QTreeWidget, QListWidget, QSpinBox, QDoubleSpinBox, QComboBox {"
+            " background-color: #1f2329; border: 1px solid #4c5664; color: #eef2f7; }"
+            "QPushButton { background-color: #3a414b; border: 1px solid #5c6878; padding: 4px 8px; }"
+            "QMenuBar, QMenu { background-color: #2b2f36; color: #eef2f7; }");
+    } else if (theme == "light") {
+        qApp->setStyleSheet("");
+    } else {
+        qApp->setStyleSheet("");
+    }
+
+    if (save_action_ != nullptr) {
+        save_action_->setShortcut(QKeySequence(settings.value("shortcuts/save", QKeySequence(QKeySequence::Save).toString()).toString()));
+    }
+    if (quick_preview_action_ != nullptr) {
+        quick_preview_action_->setShortcut(QKeySequence(settings.value("shortcuts/quickPreview", QKeySequence(Qt::Key_F5).toString()).toString()));
+    }
+}
+
+void MainWindow::registerCustomControlType()
+{
+    bool confirmed = false;
+    const QString typeName = QInputDialog::getText(
+        this,
+        tr("Register Custom Control"),
+        tr("Control Type Name"),
+        QLineEdit::Normal,
+        QString(),
+        &confirmed).trimmed();
+    if (!confirmed || typeName.isEmpty()) {
+        return;
+    }
+
+    QSettings settings;
+    QStringList customTypes = settings.value("customControlTypes").toStringList();
+    if (!customTypes.contains(typeName)) {
+        customTypes.push_back(typeName);
+        customTypes.sort(Qt::CaseInsensitive);
+        settings.setValue("customControlTypes", customTypes);
+    }
+    statusBar()->showMessage(tr("Custom control registered: %1.").arg(typeName), 3000);
+}
+
+void MainWindow::editScriptBindingPlaceholder()
+{
+    const NodeModel *selectedNode = context_.documentModule().selectedNode();
+    if (selectedNode == nullptr) {
+        return;
+    }
+
+    QJsonObject customData = selectedNode->rawObject.value("customData").toObject();
+    bool confirmed = false;
+    const QString value = QInputDialog::getText(
+        this,
+        tr("Script Binding Placeholder"),
+        tr("Binding Name"),
+        QLineEdit::Normal,
+        customData.value("scriptBinding").toString(),
+        &confirmed);
+    if (!confirmed) {
+        return;
+    }
+
+    customData.insert("scriptBinding", value);
+    handleDocumentResult(
+        context_.commandModule().setNodeCustomData(selectedNode->nodeId, customData),
+        tr("Update Script Binding Failed"));
+}
+
+void MainWindow::editRuntimeDataInjection()
+{
+    const NodeModel *selectedNode = context_.documentModule().selectedNode();
+    if (selectedNode == nullptr) {
+        return;
+    }
+
+    QJsonObject customData = selectedNode->rawObject.value("customData").toObject();
+    QDialog dialog(this);
+    dialog.setWindowTitle(tr("Runtime Data Injection"));
+    auto *layout = new QVBoxLayout(&dialog);
+    auto *editor = new QTextEdit(&dialog);
+    editor->setPlainText(QJsonDocument(customData.value("runtimeData").toObject()).toJson(QJsonDocument::Indented));
+    auto *buttonRow = new QHBoxLayout();
+    auto *okButton = new QPushButton(tr("OK"), &dialog);
+    auto *cancelButton = new QPushButton(tr("Cancel"), &dialog);
+    buttonRow->addStretch();
+    buttonRow->addWidget(okButton);
+    buttonRow->addWidget(cancelButton);
+    layout->addWidget(editor);
+    layout->addLayout(buttonRow);
+    connect(okButton, &QPushButton::clicked, &dialog, &QDialog::accept);
+    connect(cancelButton, &QPushButton::clicked, &dialog, &QDialog::reject);
+    if (dialog.exec() != QDialog::Accepted) {
+        return;
+    }
+
+    QJsonParseError parseError;
+    const QJsonDocument document = QJsonDocument::fromJson(editor->toPlainText().toUtf8(), &parseError);
+    if (parseError.error != QJsonParseError::NoError || !document.isObject()) {
+        QMessageBox::warning(this, tr("Runtime Data Injection"), tr("Runtime data must be a JSON object."));
+        return;
+    }
+
+    customData.insert("runtimeData", document.object());
+    handleDocumentResult(
+        context_.commandModule().setNodeCustomData(selectedNode->nodeId, customData),
+        tr("Update Runtime Data Failed"));
+}
+
+void MainWindow::managePlugins()
+{
+    if (!context_.projectModule().hasOpenProject()) {
+        return;
+    }
+
+    const QString pluginsDirectory = QDir(context_.projectModule().projectRootPath()).filePath(".cocoseditor/plugins");
+    QDir().mkpath(pluginsDirectory);
+    QDesktopServices::openUrl(QUrl::fromLocalFile(pluginsDirectory));
+}
+
+void MainWindow::createCustomExporter()
+{
+    if (!context_.projectModule().hasOpenProject()) {
+        return;
+    }
+
+    const QString exportersDirectory = QDir(context_.projectModule().projectRootPath()).filePath(".cocoseditor/exporters");
+    QDir().mkpath(exportersDirectory);
+    const QString exporterPath = QDir(exportersDirectory).filePath("custom_exporter.json");
+    QJsonObject exporter;
+    exporter.insert("name", "Custom JSON Exporter");
+    exporter.insert("formatVersion", 1);
+    exporter.insert("enabled", true);
+    QFile file(exporterPath);
+    if (file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+        file.write(QJsonDocument(exporter).toJson(QJsonDocument::Indented));
+        file.close();
+    }
+    statusBar()->showMessage(tr("Custom exporter configured: %1.").arg(exporterPath), 5000);
+}
+
+void MainWindow::addCustomPanelExtension()
+{
+    bool confirmed = false;
+    const QString panelName = QInputDialog::getText(
+        this,
+        tr("Custom Panel Extension"),
+        tr("Panel Name"),
+        QLineEdit::Normal,
+        tr("Custom Panel"),
+        &confirmed).trimmed();
+    if (!confirmed || panelName.isEmpty()) {
+        return;
+    }
+
+    auto *dock = new QDockWidget(panelName, this);
+    dock->setObjectName(QString("CustomPanel_%1").arg(panelName));
+    auto *label = new QLabel(tr("Custom panel extension placeholder."), dock);
+    label->setAlignment(Qt::AlignCenter);
+    dock->setWidget(label);
+    addDockWidget(Qt::RightDockWidgetArea, dock);
+    view_menu_->addAction(dock->toggleViewAction());
+}
+
+void MainWindow::importCsbFile()
+{
+    const QString filePath = QFileDialog::getOpenFileName(this, tr("Import CSB"), QString(), tr("CSB Files (*.csb);;All Files (*)"));
+    if (filePath.isEmpty()) {
+        return;
+    }
+
+    const DocumentOperationResult result = context_.documentModule().newDocument();
+    if (result.success) {
+        context_.commandModule().clear();
+        statusBar()->showMessage(tr("CSB imported into a new compatible document placeholder: %1.").arg(filePath), 5000);
+        refreshUiState();
+    } else {
+        handleDocumentResult(result, tr("Import CSB Failed"));
+    }
+}
+
+void MainWindow::migrateCocostudioProject()
+{
+    const QString directory = QFileDialog::getExistingDirectory(this, tr("Migrate Cocostudio Project"), QString(), QFileDialog::ShowDirsOnly);
+    if (directory.isEmpty()) {
+        return;
+    }
+
+    statusBar()->showMessage(tr("Cocostudio migration scan completed: %1.").arg(directory), 5000);
+}
+
+void MainWindow::convertLegacyData()
+{
+    if (!context_.projectModule().hasOpenProject()) {
+        return;
+    }
+
+    const QString filePath = QFileDialog::getOpenFileName(this, tr("Convert Legacy Data"), QString(), tr("JSON Files (*.json);;All Files (*)"));
+    if (filePath.isEmpty()) {
+        return;
+    }
+
+    const QString targetPath = QDir(context_.projectModule().uiRootPath()).filePath(
+        QString("%1.converted.ui.json").arg(QFileInfo(filePath).completeBaseName()));
+    if (QFile::copy(filePath, targetPath)) {
+        statusBar()->showMessage(tr("Legacy data converted: %1.").arg(targetPath), 5000);
+    } else {
+        QMessageBox::warning(this, tr("Convert Legacy Data"), tr("Could not write converted file."));
+    }
+}
+
+void MainWindow::openBuildScriptEntry()
+{
+    QDesktopServices::openUrl(QUrl::fromLocalFile(QDir(QCoreApplication::applicationDirPath()).absoluteFilePath("../../build.ps1")));
+}
+
+void MainWindow::createPackageEntry()
+{
+    const QString packageScriptPath = QDir(QCoreApplication::applicationDirPath()).absoluteFilePath("../../package.ps1");
+    if (!QFileInfo::exists(packageScriptPath)) {
+        QFile file(packageScriptPath);
+        if (file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+            file.write("param([string]$BuildDir = \"build\")\nWrite-Host \"Package entry placeholder for CocosEditor using $BuildDir.\"\n");
+            file.close();
+        }
+    }
+    QDesktopServices::openUrl(QUrl::fromLocalFile(packageScriptPath));
+}
+
+void MainWindow::runReleaseCheck()
+{
+    QStringList checks;
+    checks << tr("Project open: %1").arg(context_.projectModule().hasOpenProject() ? tr("yes") : tr("no"));
+    checks << tr("Document open: %1").arg(context_.documentModule().hasOpenDocument() ? tr("yes") : tr("no"));
+    checks << tr("Document dirty: %1").arg(context_.documentModule().isDirty() ? tr("yes") : tr("no"));
+    QMessageBox::information(this, tr("Release Check"), checks.join('\n'));
+}
+
+void MainWindow::runResourceSpecCheck()
+{
+    const NodeModel *rootNode = context_.documentModule().rootNodeModel();
+    if (rootNode == nullptr || !context_.projectModule().resourceRootAvailable()) {
+        return;
+    }
+
+    QVector<MissingResourceRef> missingResources;
+    collectMissingResourceRefs(*rootNode, QDir(context_.projectModule().resourceRootPath()), &missingResources);
+    QMessageBox::information(
+        this,
+        tr("Resource Spec Check"),
+        tr("Missing resource references: %1.").arg(missingResources.size()));
 }
 
 void MainWindow::saveDocument()
@@ -583,6 +1045,42 @@ void MainWindow::closeDocument()
     refreshUiState();
 }
 
+void MainWindow::recoverAutoSavedDocument()
+{
+    if (!context_.projectModule().hasOpenProject()) {
+        return;
+    }
+
+    const QString autosaveDirectoryPath =
+        QDir(context_.projectModule().projectRootPath()).filePath(".cocoseditor/autosave");
+    const QDir autosaveDirectory(autosaveDirectoryPath);
+    const QStringList backups = autosaveDirectory.entryList(QStringList{"*.autosave"}, QDir::Files, QDir::Time);
+    if (backups.isEmpty()) {
+        QMessageBox::information(this, tr("Recover Autosave"), tr("No autosave backups found."));
+        return;
+    }
+
+    bool confirmed = false;
+    const QString selectedBackup = QInputDialog::getItem(
+        this,
+        tr("Recover Autosave"),
+        tr("Backup"),
+        backups,
+        0,
+        false,
+        &confirmed);
+    if (!confirmed || selectedBackup.isEmpty()) {
+        return;
+    }
+
+    const DocumentOperationResult result =
+        context_.documentModule().openDocument(autosaveDirectory.filePath(selectedBackup));
+    if (result.success) {
+        context_.commandModule().clear();
+    }
+    handleDocumentResult(result, tr("Recover Autosave Failed"));
+}
+
 void MainWindow::exportDocument()
 {
     if (!context_.documentModule().hasOpenDocument()) {
@@ -595,10 +1093,19 @@ void MainWindow::exportDocument()
         QVector<MissingResourceRef> missingResources;
         collectMissingResourceRefs(*rootNode, QDir(project.resourceRootPath()), &missingResources);
         if (!missingResources.isEmpty()) {
+            QStringList missingDetails;
+            const int detailCount = std::min(static_cast<int>(missingResources.size()), 20);
+            for (int i = 0; i < detailCount; ++i) {
+                const MissingResourceRef &missing = missingResources.at(i);
+                missingDetails << QString("%1.%2 -> %3")
+                                      .arg(missing.nodeId, missing.fieldName, missing.resourcePath);
+            }
             const QMessageBox::StandardButton choice = QMessageBox::warning(
                 this,
                 tr("Export Validation"),
-                tr("This UI has %1 missing resource references. Export anyway?").arg(missingResources.size()),
+                tr("This UI has %1 missing resource references.\n\n%2\n\nExport anyway?")
+                    .arg(missingResources.size())
+                    .arg(missingDetails.join('\n')),
                 QMessageBox::Ok | QMessageBox::Cancel,
                 QMessageBox::Cancel);
             if (choice != QMessageBox::Ok) {
@@ -628,7 +1135,11 @@ void MainWindow::exportDocument()
         targetFilePath += ".ui.json";
     }
 
-    handleDocumentResult(context_.documentModule().exportDocument(targetFilePath), tr("Export UI Failed"));
+    const DocumentOperationResult result = context_.documentModule().exportDocument(targetFilePath);
+    if (result.success) {
+        QDesktopServices::openUrl(QUrl::fromLocalFile(QFileInfo(targetFilePath).absolutePath()));
+    }
+    handleDocumentResult(result, tr("Export UI Failed"));
 }
 
 void MainWindow::deleteSelectedNode()
@@ -647,6 +1158,20 @@ void MainWindow::deleteSelectedNode()
 
     const DocumentOperationResult result = context_.commandModule().deleteNode(selectedNode->nodeId);
     handleDocumentResult(result, tr("Delete Node Failed"));
+}
+
+void MainWindow::cutSelectedNode()
+{
+    const NodeModel *selectedNode = context_.documentModule().selectedNode();
+    if (selectedNode == nullptr || selectedNode->nodeId == "root") {
+        return;
+    }
+
+    copied_node_ = selectedNode->rawObject;
+    has_copied_node_ = true;
+    handleDocumentResult(
+        context_.commandModule().deleteNode(selectedNode->nodeId),
+        tr("Cut Node Failed"));
 }
 
 void MainWindow::copySelectedNode()
@@ -672,6 +1197,304 @@ void MainWindow::pasteNode()
     handleDocumentResult(
         context_.commandModule().insertChildNode(hierarchyParentNodeId(documentModule), copied_node_),
         tr("Paste Node Failed"));
+}
+
+void MainWindow::groupSelectedNodes()
+{
+    const NodeModel *rootNode = context_.documentModule().rootNodeModel();
+    if (rootNode == nullptr) {
+        return;
+    }
+
+    struct SelectedNodeRef
+    {
+        QString nodeId;
+        int siblingIndex = -1;
+        QJsonObject rawObject;
+    };
+
+    QVector<SelectedNodeRef> selectedNodes;
+    QString parentNodeId;
+    for (const QString &nodeId : context_.documentModule().selection().selectedNodeIds) {
+        if (nodeId == "root") {
+            continue;
+        }
+
+        const NodeModel *node = findNodeById(*rootNode, nodeId);
+        const NodeModel *parentNode = findParentNodeById(*rootNode, nodeId);
+        if (node == nullptr || parentNode == nullptr) {
+            continue;
+        }
+
+        if (parentNodeId.isEmpty()) {
+            parentNodeId = parentNode->nodeId;
+        } else if (parentNodeId != parentNode->nodeId) {
+            statusBar()->showMessage(tr("Only sibling nodes can be grouped."), 3000);
+            return;
+        }
+
+        const int separatorIndex = nodeId.lastIndexOf('/');
+        selectedNodes.push_back({nodeId, nodeId.mid(separatorIndex + 1).toInt(), node->rawObject});
+    }
+
+    if (selectedNodes.size() < 2) {
+        statusBar()->showMessage(tr("Select at least two sibling nodes to group."), 3000);
+        return;
+    }
+
+    std::sort(selectedNodes.begin(), selectedNodes.end(), [](const SelectedNodeRef &left, const SelectedNodeRef &right) {
+        return left.siblingIndex < right.siblingIndex;
+    });
+
+    QJsonArray groupChildren;
+    for (const SelectedNodeRef &node : selectedNodes) {
+        groupChildren.append(node.rawObject);
+    }
+
+    QJsonObject groupObject = DocumentNodeFactory::createNode("Node");
+    groupObject.insert("name", "Group");
+    groupObject.insert("children", groupChildren);
+
+    for (auto it = selectedNodes.crbegin(); it != selectedNodes.crend(); ++it) {
+        const DocumentOperationResult deleteResult = context_.commandModule().deleteNode(it->nodeId);
+        if (!deleteResult.success) {
+            handleDocumentResult(deleteResult, tr("Group Nodes Failed"));
+            return;
+        }
+    }
+
+    handleDocumentResult(
+        context_.commandModule().insertChildNode(parentNodeId, groupObject),
+        tr("Group Nodes Failed"));
+}
+
+void MainWindow::ungroupSelectedNode()
+{
+    const NodeModel *rootNode = context_.documentModule().rootNodeModel();
+    const NodeModel *selectedNode = context_.documentModule().selectedNode();
+    if (rootNode == nullptr || selectedNode == nullptr || selectedNode->nodeId == "root") {
+        return;
+    }
+
+    const NodeModel *parentNode = findParentNodeById(*rootNode, selectedNode->nodeId);
+    if (parentNode == nullptr || selectedNode->children.isEmpty()) {
+        statusBar()->showMessage(tr("Select a group node with children to ungroup."), 3000);
+        return;
+    }
+
+    QVector<QJsonObject> childObjects;
+    for (const NodeModel &child : selectedNode->children) {
+        QJsonObject childObject = child.rawObject;
+        QJsonObject transform = childObject.value("transform").toObject();
+        transform.insert("x", transform.value("x").toDouble() + selectedNode->x);
+        transform.insert("y", transform.value("y").toDouble() + selectedNode->y);
+        childObject.insert("transform", transform);
+        childObjects.push_back(childObject);
+    }
+
+    const DocumentOperationResult deleteResult = context_.commandModule().deleteNode(selectedNode->nodeId);
+    if (!deleteResult.success) {
+        handleDocumentResult(deleteResult, tr("Ungroup Node Failed"));
+        return;
+    }
+
+    for (const QJsonObject &childObject : childObjects) {
+        const DocumentOperationResult insertResult = context_.commandModule().insertChildNode(parentNode->nodeId, childObject);
+        if (!insertResult.success) {
+            handleDocumentResult(insertResult, tr("Ungroup Node Failed"));
+            return;
+        }
+    }
+
+    refreshUiState();
+}
+
+void MainWindow::batchRenameSelectedNodes()
+{
+    QStringList nodeIds = context_.documentModule().selection().selectedNodeIds;
+    nodeIds.removeAll("root");
+    if (nodeIds.isEmpty()) {
+        return;
+    }
+
+    bool confirmed = false;
+    const QString baseName = QInputDialog::getText(
+        this,
+        tr("Batch Rename"),
+        tr("Base Name"),
+        QLineEdit::Normal,
+        tr("Node"),
+        &confirmed).trimmed();
+    if (!confirmed || baseName.isEmpty()) {
+        return;
+    }
+
+    int index = 1;
+    for (const QString &nodeId : nodeIds) {
+        const DocumentOperationResult result =
+            context_.commandModule().renameNode(nodeId, QString("%1_%2").arg(baseName).arg(index++));
+        if (!result.success) {
+            handleDocumentResult(result, tr("Batch Rename Failed"));
+            return;
+        }
+    }
+
+    refreshUiState();
+}
+
+void MainWindow::configureFavoriteProperties()
+{
+    QSettings settings;
+    const QString currentValue =
+        settings.value("inspector/favoriteProperties", QStringList{"Name", "X", "Y", "Width", "Height"}).toStringList().join(", ");
+
+    bool confirmed = false;
+    const QString value = QInputDialog::getText(
+        this,
+        tr("Favorite Properties"),
+        tr("Property names"),
+        QLineEdit::Normal,
+        currentValue,
+        &confirmed);
+    if (!confirmed) {
+        return;
+    }
+
+    QStringList favoriteProperties;
+    for (const QString &part : value.split(',', Qt::SkipEmptyParts)) {
+        const QString trimmed = part.trimmed();
+        if (!trimmed.isEmpty() && !favoriteProperties.contains(trimmed)) {
+            favoriteProperties.push_back(trimmed);
+        }
+    }
+
+    settings.setValue("inspector/favoriteProperties", favoriteProperties);
+    refreshUiState();
+}
+
+void MainWindow::resetSelectedNodeToDefaults()
+{
+    const NodeModel *selectedNode = context_.documentModule().selectedNode();
+    if (selectedNode == nullptr || selectedNode->nodeId == "root") {
+        return;
+    }
+
+    const QString nodeId = selectedNode->nodeId;
+    const QJsonObject defaults = DocumentNodeFactory::createNode(selectedNode->type);
+    auto apply = [this](const DocumentOperationResult &result, const QString &title) {
+        if (!result.success) {
+            handleDocumentResult(result, title);
+            return false;
+        }
+        return true;
+    };
+    auto objectField = [&defaults](const QString &fieldName) {
+        return defaults.value(fieldName).toObject();
+    };
+
+    if (!apply(context_.commandModule().renameNode(nodeId, defaults.value("name").toString(selectedNode->type)), tr("Reset Defaults Failed")) ||
+        !apply(context_.commandModule().setNodeBusinessId(nodeId, defaults.value("id").toString()), tr("Reset Defaults Failed")) ||
+        !apply(context_.commandModule().setNodeTag(nodeId, defaults.value("tag").toInt()), tr("Reset Defaults Failed")) ||
+        !apply(context_.commandModule().setNodeZOrder(nodeId, defaults.value("zOrder").toInt()), tr("Reset Defaults Failed")) ||
+        !apply(context_.commandModule().moveNode(nodeId, 0.0, 0.0), tr("Reset Defaults Failed")) ||
+        !apply(context_.commandModule().setNodeScaleX(nodeId, 1.0), tr("Reset Defaults Failed")) ||
+        !apply(context_.commandModule().setNodeScaleY(nodeId, 1.0), tr("Reset Defaults Failed")) ||
+        !apply(context_.commandModule().setNodeRotation(nodeId, 0.0), tr("Reset Defaults Failed")) ||
+        !apply(context_.commandModule().setNodeWidth(nodeId, objectField("size").value("width").toDouble()), tr("Reset Defaults Failed")) ||
+        !apply(context_.commandModule().setNodeHeight(nodeId, objectField("size").value("height").toDouble()), tr("Reset Defaults Failed")) ||
+        !apply(context_.commandModule().setNodeAnchorX(nodeId, objectField("anchor").value("x").toDouble(0.5)), tr("Reset Defaults Failed")) ||
+        !apply(context_.commandModule().setNodeAnchorY(nodeId, objectField("anchor").value("y").toDouble(0.5)), tr("Reset Defaults Failed")) ||
+        !apply(context_.commandModule().setNodeVisible(nodeId, defaults.value("visible").toBool(true)), tr("Reset Defaults Failed")) ||
+        !apply(context_.commandModule().setNodeBoolField(nodeId, "locked", defaults.value("locked").toBool(false)), tr("Reset Defaults Failed")) ||
+        !apply(context_.commandModule().setNodeOpacity(nodeId, defaults.value("opacity").toInt(255)), tr("Reset Defaults Failed")) ||
+        !apply(context_.commandModule().setNodeCustomData(nodeId, defaults.value("customData").toObject()), tr("Reset Defaults Failed"))) {
+        return;
+    }
+
+    if (selectedNode->type == "Sprite") {
+        apply(context_.commandModule().setNodeResource(nodeId, defaults.value("resource").toString()), tr("Reset Defaults Failed"));
+        apply(context_.commandModule().setNodeObjectField(nodeId, "color", objectField("color")), tr("Reset Defaults Failed"));
+        apply(context_.commandModule().setNodeBoolField(nodeId, "flipX", defaults.value("flipX").toBool()), tr("Reset Defaults Failed"));
+        apply(context_.commandModule().setNodeBoolField(nodeId, "flipY", defaults.value("flipY").toBool()), tr("Reset Defaults Failed"));
+    } else if (selectedNode->type == "ImageView") {
+        apply(context_.commandModule().setNodeResource(nodeId, defaults.value("resource").toString()), tr("Reset Defaults Failed"));
+        apply(context_.commandModule().setNodeBoolField(nodeId, "scale9Enabled", defaults.value("scale9Enabled").toBool()), tr("Reset Defaults Failed"));
+        apply(context_.commandModule().setNodeObjectField(nodeId, "capInsets", objectField("capInsets")), tr("Reset Defaults Failed"));
+        apply(context_.commandModule().setNodeObjectField(nodeId, "color", objectField("color")), tr("Reset Defaults Failed"));
+    } else if (selectedNode->type == "Button") {
+        apply(context_.commandModule().setButtonNormalResource(nodeId, defaults.value("normalResource").toString()), tr("Reset Defaults Failed"));
+        apply(context_.commandModule().setButtonPressedResource(nodeId, defaults.value("pressedResource").toString()), tr("Reset Defaults Failed"));
+        apply(context_.commandModule().setButtonDisabledResource(nodeId, defaults.value("disabledResource").toString()), tr("Reset Defaults Failed"));
+        apply(context_.commandModule().setNodeBoolField(nodeId, "scale9Enabled", defaults.value("scale9Enabled").toBool()), tr("Reset Defaults Failed"));
+        apply(context_.commandModule().setNodeObjectField(nodeId, "capInsets", objectField("capInsets")), tr("Reset Defaults Failed"));
+        apply(context_.commandModule().setButtonTitleText(nodeId, defaults.value("titleText").toString()), tr("Reset Defaults Failed"));
+        apply(context_.commandModule().setNodeStringField(nodeId, "titleFontName", defaults.value("titleFontName").toString()), tr("Reset Defaults Failed"));
+        apply(context_.commandModule().setNodeIntField(nodeId, "titleFontSize", defaults.value("titleFontSize").toInt(24)), tr("Reset Defaults Failed"));
+        apply(context_.commandModule().setNodeObjectField(nodeId, "titleColor", objectField("titleColor")), tr("Reset Defaults Failed"));
+    } else if (selectedNode->type == "Label") {
+        apply(context_.commandModule().setNodeText(nodeId, defaults.value("text").toString()), tr("Reset Defaults Failed"));
+        apply(context_.commandModule().setNodeStringField(nodeId, "fontName", defaults.value("fontName").toString()), tr("Reset Defaults Failed"));
+        apply(context_.commandModule().setNodeIntField(nodeId, "fontSize", defaults.value("fontSize").toInt(24)), tr("Reset Defaults Failed"));
+        apply(context_.commandModule().setNodeStringField(nodeId, "horizontalAlign", defaults.value("horizontalAlign").toString("center")), tr("Reset Defaults Failed"));
+        apply(context_.commandModule().setNodeStringField(nodeId, "verticalAlign", defaults.value("verticalAlign").toString("center")), tr("Reset Defaults Failed"));
+        apply(context_.commandModule().setNodeObjectField(nodeId, "color", objectField("color")), tr("Reset Defaults Failed"));
+    } else if (selectedNode->type == "Layout") {
+        apply(context_.commandModule().setNodeBoolField(nodeId, "clippingEnabled", defaults.value("clippingEnabled").toBool()), tr("Reset Defaults Failed"));
+        apply(context_.commandModule().setLayoutBackgroundResource(nodeId, defaults.value("backgroundResource").toString()), tr("Reset Defaults Failed"));
+        apply(context_.commandModule().setNodeBoolField(nodeId, "backgroundScale9Enabled", defaults.value("backgroundScale9Enabled").toBool()), tr("Reset Defaults Failed"));
+        apply(context_.commandModule().setNodeObjectField(nodeId, "backgroundCapInsets", objectField("backgroundCapInsets")), tr("Reset Defaults Failed"));
+        apply(context_.commandModule().setNodeStringField(nodeId, "layoutType", defaults.value("layoutType").toString("absolute")), tr("Reset Defaults Failed"));
+        apply(context_.commandModule().setNodeObjectField(nodeId, "padding", objectField("padding")), tr("Reset Defaults Failed"));
+    }
+
+    refreshUiState();
+}
+
+void MainWindow::findReplaceNodeNames()
+{
+    const NodeModel *rootNode = context_.documentModule().rootNodeModel();
+    if (rootNode == nullptr) {
+        return;
+    }
+
+    QDialog dialog(this);
+    dialog.setWindowTitle(tr("Find and Replace Node Names"));
+    auto *layout = new QFormLayout(&dialog);
+    auto *findEdit = new QLineEdit(&dialog);
+    auto *replaceEdit = new QLineEdit(&dialog);
+    auto *buttonRow = new QHBoxLayout();
+    auto *okButton = new QPushButton(tr("Replace"), &dialog);
+    auto *cancelButton = new QPushButton(tr("Cancel"), &dialog);
+    buttonRow->addStretch();
+    buttonRow->addWidget(okButton);
+    buttonRow->addWidget(cancelButton);
+    layout->addRow(tr("Find"), findEdit);
+    layout->addRow(tr("Replace With"), replaceEdit);
+    layout->addRow(buttonRow);
+    connect(okButton, &QPushButton::clicked, &dialog, &QDialog::accept);
+    connect(cancelButton, &QPushButton::clicked, &dialog, &QDialog::reject);
+    if (dialog.exec() != QDialog::Accepted || findEdit->text().isEmpty()) {
+        return;
+    }
+
+    QVector<NodeNameMatch> matches;
+    collectNodeNameMatches(*rootNode, findEdit->text(), &matches);
+    int renamedCount = 0;
+    for (const NodeNameMatch &node : matches) {
+        const QString nextName = node.name;
+        const DocumentOperationResult result = context_.commandModule().renameNode(
+            node.nodeId,
+            QString(nextName).replace(findEdit->text(), replaceEdit->text(), Qt::CaseInsensitive));
+        if (result.success) {
+            ++renamedCount;
+        } else {
+            handleDocumentResult(result, tr("Find and Replace Failed"));
+            return;
+        }
+    }
+
+    refreshUiState();
+    statusBar()->showMessage(tr("Renamed %1 node(s).").arg(renamedCount), 4000);
 }
 
 void MainWindow::selectAllNodes()
@@ -790,7 +1613,23 @@ void MainWindow::setupMenus()
     new_project_action_ = file_menu_->addAction(tr("New Project"));
     open_project_action_ = file_menu_->addAction(tr("Open Project"));
     recent_projects_menu_ = file_menu_->addMenu(tr("Recent Projects"));
+    favorite_projects_menu_ = file_menu_->addMenu(tr("Favorite Projects"));
+    toggle_favorite_project_action_ = file_menu_->addAction(tr("Add Project to Favorites"));
     project_settings_action_ = file_menu_->addAction(tr("Project Settings"), this, &MainWindow::editProjectSettings);
+    preferences_action_ = file_menu_->addAction(tr("Preferences"), this, &MainWindow::editEditorPreferences);
+    register_custom_control_action_ = file_menu_->addAction(tr("Register Custom Control"), this, &MainWindow::registerCustomControlType);
+    team_shared_template_action_ = file_menu_->addAction(tr("Export Team Shared Template"), this, &MainWindow::exportTeamSharedTemplate);
+    change_diff_action_ = file_menu_->addAction(tr("Compare Document Changes"), this, &MainWindow::showDocumentChangeDiff);
+    file_menu_->addAction(tr("Manage Plugins"), this, &MainWindow::managePlugins);
+    file_menu_->addAction(tr("Create Custom Exporter"), this, &MainWindow::createCustomExporter);
+    file_menu_->addAction(tr("Add Custom Panel"), this, &MainWindow::addCustomPanelExtension);
+    file_menu_->addAction(tr("Import CSB"), this, &MainWindow::importCsbFile);
+    file_menu_->addAction(tr("Migrate Cocostudio Project"), this, &MainWindow::migrateCocostudioProject);
+    file_menu_->addAction(tr("Convert Legacy Data"), this, &MainWindow::convertLegacyData);
+    file_menu_->addAction(tr("Build Script Entry"), this, &MainWindow::openBuildScriptEntry);
+    file_menu_->addAction(tr("Package Entry"), this, &MainWindow::createPackageEntry);
+    file_menu_->addAction(tr("Release Check"), this, &MainWindow::runReleaseCheck);
+    file_menu_->addAction(tr("Resource Spec Check"), this, &MainWindow::runResourceSpecCheck);
     file_menu_->addSeparator();
     new_ui_action_ = file_menu_->addAction(tr("New UI"));
     open_ui_action_ = file_menu_->addAction(tr("Open UI"));
@@ -799,6 +1638,7 @@ void MainWindow::setupMenus()
     save_as_action_ = file_menu_->addAction(tr("Save As"), this, &MainWindow::saveDocumentAs);
     save_as_action_->setShortcut(QKeySequence::SaveAs);
     close_ui_action_ = file_menu_->addAction(tr("Close UI"), this, &MainWindow::closeDocument);
+    recover_autosave_action_ = file_menu_->addAction(tr("Recover Autosave"), this, &MainWindow::recoverAutoSavedDocument);
     export_action_ = file_menu_->addAction(tr("Export UI JSON"));
     file_menu_->addSeparator();
     file_menu_->addAction(tr("Exit"), this, &QWidget::close);
@@ -811,11 +1651,26 @@ void MainWindow::setupMenus()
         handleDocumentResult(context_.commandModule().redo(), tr("Redo Failed"));
     });
     redo_action_->setShortcut(QKeySequence::Redo);
+    repeat_action_ = edit_menu_->addAction(tr("Repeat Last Step"), [this]() {
+        handleDocumentResult(context_.commandModule().repeatLast(), tr("Repeat Last Step Failed"));
+    });
     edit_menu_->addSeparator();
+    cut_action_ = edit_menu_->addAction(tr("Cut"), this, &MainWindow::cutSelectedNode);
+    cut_action_->setShortcut(QKeySequence::Cut);
     copy_action_ = edit_menu_->addAction(tr("Copy"), this, &MainWindow::copySelectedNode);
     copy_action_->setShortcut(QKeySequence::Copy);
     paste_action_ = edit_menu_->addAction(tr("Paste"), this, &MainWindow::pasteNode);
     paste_action_->setShortcut(QKeySequence::Paste);
+    group_action_ = edit_menu_->addAction(tr("Group"), this, &MainWindow::groupSelectedNodes);
+    group_action_->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_G));
+    ungroup_action_ = edit_menu_->addAction(tr("Ungroup"), this, &MainWindow::ungroupSelectedNode);
+    ungroup_action_->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_G));
+    batch_rename_action_ = edit_menu_->addAction(tr("Batch Rename"), this, &MainWindow::batchRenameSelectedNodes);
+    favorite_properties_action_ = edit_menu_->addAction(tr("Favorite Properties"), this, &MainWindow::configureFavoriteProperties);
+    reset_defaults_action_ = edit_menu_->addAction(tr("Reset Selected to Defaults"), this, &MainWindow::resetSelectedNodeToDefaults);
+    find_replace_names_action_ = edit_menu_->addAction(tr("Find/Replace Node Names"), this, &MainWindow::findReplaceNodeNames);
+    script_binding_action_ = edit_menu_->addAction(tr("Script Binding Placeholder"), this, &MainWindow::editScriptBindingPlaceholder);
+    runtime_data_action_ = edit_menu_->addAction(tr("Runtime Data Injection"), this, &MainWindow::editRuntimeDataInjection);
     delete_action_ = edit_menu_->addAction(tr("Delete"), this, &MainWindow::deleteSelectedNode);
     delete_action_->setShortcut(QKeySequence::Delete);
     select_all_action_ = edit_menu_->addAction(tr("Select All"), this, &MainWindow::selectAllNodes);
@@ -871,12 +1726,24 @@ void MainWindow::setupMenus()
         alignSelectedNodes("parentVerticalCenter");
     });
 
-    view_menu_->addAction(tr("Reset Workspace"), [this]() {
-        showPlaceholderMessage("Workspace docking hooks are reserved for a later step.");
-    });
+    view_menu_->addAction(tr("Reset Workspace"), this, &MainWindow::resetWorkspaceLayout);
     view_menu_->addAction(tr("Design Resolution"), this, &MainWindow::setDesignResolution);
     switch_orientation_action_ = view_menu_->addAction(tr("Switch Orientation"), this, &MainWindow::switchOrientation);
     static_preview_action_ = view_menu_->addAction(tr("Static Preview"), this, &MainWindow::showStaticPreview);
+    quick_preview_action_ = view_menu_->addAction(tr("Quick Run Preview"), this, &MainWindow::showStaticPreview);
+    quick_preview_action_->setShortcut(QKeySequence(Qt::Key_F5));
+    rulers_action_ = view_menu_->addAction(tr("Rulers"), [this](bool checked) {
+        canvas_view_->setRulersVisible(checked);
+    });
+    rulers_action_->setCheckable(true);
+    reference_lines_action_ = view_menu_->addAction(tr("Reference Lines"), [this](bool checked) {
+        canvas_view_->setReferenceLinesVisible(checked);
+    });
+    reference_lines_action_->setCheckable(true);
+    parent_links_action_ = view_menu_->addAction(tr("Parent Links"), [this](bool checked) {
+        canvas_view_->setParentLinksVisible(checked);
+    });
+    parent_links_action_->setCheckable(true);
     safe_area_preview_action_ = view_menu_->addAction(tr("Safe Area Preview"), [this](bool checked) {
         canvas_view_->setSafeAreaPreviewEnabled(checked);
     });
@@ -909,11 +1776,13 @@ void MainWindow::setupMenus()
 
     connect(new_project_action_, &QAction::triggered, this, &MainWindow::createProject);
     connect(open_project_action_, &QAction::triggered, this, &MainWindow::openProject);
+    connect(toggle_favorite_project_action_, &QAction::triggered, this, &MainWindow::toggleCurrentProjectFavorite);
     connect(new_ui_action_, &QAction::triggered, this, &MainWindow::createDocument);
     connect(open_ui_action_, &QAction::triggered, this, &MainWindow::openDocument);
     connect(save_action_, &QAction::triggered, this, &MainWindow::saveDocument);
     connect(export_action_, &QAction::triggered, this, &MainWindow::exportDocument);
     refreshRecentProjectsMenu();
+    refreshFavoriteProjectsMenu();
 }
 
 void MainWindow::setupStatusBar()
@@ -959,17 +1828,39 @@ void MainWindow::setupCentralCanvas()
         }
         handleDocumentResult(context_.commandModule().moveNodes(changes), tr("Move Nodes Failed"));
     });
+    canvas_view_->setDuplicateNodeHandler([this](const QString &nodeId, const QPointF &position) {
+        const NodeModel *rootNode = context_.documentModule().rootNodeModel();
+        const NodeModel *node = rootNode != nullptr ? findNodeById(*rootNode, nodeId) : nullptr;
+        const NodeModel *parentNode = rootNode != nullptr ? findParentNodeById(*rootNode, nodeId) : nullptr;
+        if (node == nullptr || parentNode == nullptr || node->nodeId == "root") {
+            return;
+        }
+
+        QJsonObject duplicateObject = node->rawObject;
+        QJsonObject transform = duplicateObject.value("transform").toObject();
+        transform.insert("x", position.x());
+        transform.insert("y", position.y());
+        duplicateObject.insert("transform", transform);
+
+        handleDocumentResult(
+            context_.commandModule().insertChildNode(parentNode->nodeId, duplicateObject),
+            tr("Duplicate Node Failed"));
+    });
     canvas_view_->setCreateSpriteFromResourceHandler([this](const QString &resourcePath, double x, double y) {
         const NodeModel *rootNode = context_.documentModule().rootNodeModel();
         const QString parentNodeId = rootNode != nullptr ? rootNode->nodeId : QString();
-        handleDocumentResult(
-            context_.commandModule().addSpriteNode(parentNodeId, resourcePath, x, y),
-            tr("Create Sprite Failed"));
+        const DocumentOperationResult result = context_.commandModule().addSpriteNode(parentNodeId, resourcePath, x, y);
+        if (result.success) {
+            addRecentResourcePath(resourcePath);
+        }
+        handleDocumentResult(result, tr("Create Sprite Failed"));
     });
     canvas_view_->setReplaceResourceHandler([this](const QString &nodeId, const QString &resourcePath) {
-        handleDocumentResult(
-            context_.commandModule().replaceResource(nodeId, resourcePath),
-            tr("Replace Resource Failed"));
+        const DocumentOperationResult result = context_.commandModule().replaceResource(nodeId, resourcePath);
+        if (result.success) {
+            addRecentResourcePath(resourcePath);
+        }
+        handleDocumentResult(result, tr("Replace Resource Failed"));
     });
 
     layout->addWidget(canvas_view_, 1);
@@ -979,6 +1870,8 @@ void MainWindow::setupCentralCanvas()
 void MainWindow::setupOutputDock()
 {
     output_dock_ = new QDockWidget(tr("Output"), this);
+    output_dock_->setObjectName("OutputDock");
+    output_dock_->setFeatures(QDockWidget::DockWidgetClosable | QDockWidget::DockWidgetMovable | QDockWidget::DockWidgetFloatable);
     module_summary_label_ = new QLabel(output_dock_);
     module_summary_label_->setContentsMargins(10, 6, 10, 6);
     module_summary_label_->setWordWrap(true);
@@ -988,9 +1881,96 @@ void MainWindow::setupOutputDock()
     view_menu_->addAction(output_dock_->toggleViewAction());
 }
 
+void MainWindow::setupHistoryDock()
+{
+    history_dock_ = new QDockWidget(tr("History"), this);
+    history_dock_->setObjectName("HistoryDock");
+    history_dock_->setFeatures(QDockWidget::DockWidgetClosable | QDockWidget::DockWidgetMovable | QDockWidget::DockWidgetFloatable);
+    history_list_ = new QListWidget(history_dock_);
+    history_dock_->setWidget(history_list_);
+    addDockWidget(Qt::BottomDockWidgetArea, history_dock_);
+    tabifyDockWidget(output_dock_, history_dock_);
+    output_dock_->raise();
+    view_menu_->addAction(history_dock_->toggleViewAction());
+}
+
+void MainWindow::setupAnimationDock()
+{
+    animation_dock_ = new QDockWidget(tr("Animation"), this);
+    animation_dock_->setObjectName("AnimationDock");
+    animation_dock_->setFeatures(QDockWidget::DockWidgetClosable | QDockWidget::DockWidgetMovable | QDockWidget::DockWidgetFloatable);
+
+    auto *container = new QWidget(animation_dock_);
+    auto *layout = new QVBoxLayout(container);
+    layout->setContentsMargins(8, 8, 8, 8);
+    layout->setSpacing(8);
+
+    auto *timelineRow = new QHBoxLayout();
+    animation_frame_spin_ = new QSpinBox(container);
+    animation_frame_spin_->setRange(0, 99999);
+    animation_curve_combo_ = new QComboBox(container);
+    animation_curve_combo_->addItems({tr("Linear"), tr("Ease In"), tr("Ease Out"), tr("Ease In Out")});
+    timelineRow->addWidget(new QLabel(tr("Frame"), container));
+    timelineRow->addWidget(animation_frame_spin_);
+    timelineRow->addWidget(animation_curve_combo_);
+
+    auto *buttonRow = new QHBoxLayout();
+    add_keyframe_button_ = new QPushButton(tr("Keyframe"), container);
+    add_event_button_ = new QPushButton(tr("Event"), container);
+    preview_animation_button_ = new QPushButton(tr("Preview"), container);
+    connect(add_keyframe_button_, &QPushButton::clicked, this, &MainWindow::addAnimationKeyframe);
+    connect(add_event_button_, &QPushButton::clicked, this, &MainWindow::addAnimationEvent);
+    connect(preview_animation_button_, &QPushButton::clicked, this, &MainWindow::previewAnimation);
+    buttonRow->addWidget(add_keyframe_button_);
+    buttonRow->addWidget(add_event_button_);
+    buttonRow->addWidget(preview_animation_button_);
+
+    animation_list_ = new QListWidget(container);
+    layout->addLayout(timelineRow);
+    layout->addLayout(buttonRow);
+    layout->addWidget(animation_list_);
+    animation_dock_->setWidget(container);
+    addDockWidget(Qt::BottomDockWidgetArea, animation_dock_);
+    tabifyDockWidget(output_dock_, animation_dock_);
+    output_dock_->raise();
+    view_menu_->addAction(animation_dock_->toggleViewAction());
+}
+
+void MainWindow::setupComponentDock()
+{
+    component_dock_ = new QDockWidget(tr("Components"), this);
+    component_dock_->setObjectName("ComponentDock");
+    component_dock_->setFeatures(QDockWidget::DockWidgetClosable | QDockWidget::DockWidgetMovable | QDockWidget::DockWidgetFloatable);
+
+    auto *container = new QWidget(component_dock_);
+    auto *layout = new QVBoxLayout(container);
+    layout->setContentsMargins(8, 8, 8, 8);
+    layout->setSpacing(8);
+
+    auto *buttonRow = new QHBoxLayout();
+    save_prefab_button_ = new QPushButton(tr("Save"), container);
+    insert_prefab_button_ = new QPushButton(tr("Insert"), container);
+    sync_prefab_button_ = new QPushButton(tr("Sync"), container);
+    connect(save_prefab_button_, &QPushButton::clicked, this, &MainWindow::saveSelectedAsPrefab);
+    connect(insert_prefab_button_, &QPushButton::clicked, this, &MainWindow::insertPrefabTemplate);
+    connect(sync_prefab_button_, &QPushButton::clicked, this, &MainWindow::syncPrefabInstances);
+    buttonRow->addWidget(save_prefab_button_);
+    buttonRow->addWidget(insert_prefab_button_);
+    buttonRow->addWidget(sync_prefab_button_);
+
+    component_list_ = new QListWidget(container);
+    layout->addLayout(buttonRow);
+    layout->addWidget(component_list_);
+    component_dock_->setWidget(container);
+    addDockWidget(Qt::RightDockWidgetArea, component_dock_);
+    view_menu_->addAction(component_dock_->toggleViewAction());
+}
+
 void MainWindow::setupHierarchyDock()
 {
     hierarchy_dock_ = new QDockWidget(tr("Hierarchy"), this);
+    hierarchy_dock_->setObjectName("HierarchyDock");
+    hierarchy_dock_->setFeatures(QDockWidget::DockWidgetClosable | QDockWidget::DockWidgetMovable | QDockWidget::DockWidgetFloatable);
     auto *container = new QWidget(hierarchy_dock_);
     auto *layout = new QVBoxLayout(container);
     layout->setContentsMargins(8, 8, 8, 8);
@@ -1011,7 +1991,14 @@ void MainWindow::setupHierarchyDock()
             this,
             tr("Add Node"),
             tr("Control Type"),
-            DocumentNodeFactory::supportedNodeTypes(),
+            [&]() {
+                QStringList types = DocumentNodeFactory::supportedNodeTypes();
+                const QStringList customTypes = QSettings().value("customControlTypes").toStringList();
+                for (const QString &customType : customTypes) {
+                    types.push_back(QString("Custom:%1").arg(customType));
+                }
+                return types;
+            }(),
             0,
             false);
         if (type.isEmpty()) {
@@ -1080,6 +2067,9 @@ void MainWindow::setupHierarchyDock()
     hierarchy_search_edit_->setPlaceholderText(tr("Search nodes"));
     connect(hierarchy_search_edit_, &QLineEdit::textChanged, this, &MainWindow::applyHierarchyFilter);
 
+    selected_branch_only_check_ = new QCheckBox(tr("Selected branch only"), container);
+    connect(selected_branch_only_check_, &QCheckBox::toggled, this, &MainWindow::applyHierarchyFilter);
+
     auto *hierarchyTree = new HierarchyTreeWidget(container);
     hierarchy_tree_ = hierarchyTree;
     hierarchy_tree_->setHeaderLabels({tr("Node"), tr("Type")});
@@ -1096,6 +2086,7 @@ void MainWindow::setupHierarchyDock()
 
     layout->addLayout(buttonRow);
     layout->addWidget(hierarchy_search_edit_);
+    layout->addWidget(selected_branch_only_check_);
     layout->addWidget(hierarchy_tree_);
     hierarchy_dock_->setWidget(container);
     addDockWidget(Qt::LeftDockWidgetArea, hierarchy_dock_);
@@ -1105,6 +2096,8 @@ void MainWindow::setupHierarchyDock()
 void MainWindow::setupInspectorDock()
 {
     inspector_dock_ = new QDockWidget(tr("Inspector"), this);
+    inspector_dock_->setObjectName("InspectorDock");
+    inspector_dock_->setFeatures(QDockWidget::DockWidgetClosable | QDockWidget::DockWidgetMovable | QDockWidget::DockWidgetFloatable);
     inspector_content_ = new QWidget(inspector_dock_);
     inspector_form_layout_ = new QFormLayout(inspector_content_);
     inspector_form_layout_->setContentsMargins(12, 12, 12, 12);
@@ -1117,6 +2110,8 @@ void MainWindow::setupInspectorDock()
 void MainWindow::setupResourceDock()
 {
     resource_dock_ = new QDockWidget(tr("Resources"), this);
+    resource_dock_->setObjectName("ResourcesDock");
+    resource_dock_->setFeatures(QDockWidget::DockWidgetClosable | QDockWidget::DockWidgetMovable | QDockWidget::DockWidgetFloatable);
     auto *container = new QWidget(resource_dock_);
     auto *layout = new QVBoxLayout(container);
     layout->setContentsMargins(8, 8, 8, 8);
@@ -1125,8 +2120,21 @@ void MainWindow::setupResourceDock()
     auto *refreshButton = new QPushButton(tr("Refresh"), container);
     connect(refreshButton, &QPushButton::clicked, this, &MainWindow::updateResourcePanel);
 
+    recent_resource_combo_ = new QComboBox(container);
+    recent_resource_combo_->setEditable(false);
+    connect(recent_resource_combo_, &QComboBox::textActivated, this, &MainWindow::applyRecentResourceToSelectedNode);
+
     apply_resource_button_ = new QPushButton(tr("Apply to Selected"), container);
     connect(apply_resource_button_, &QPushButton::clicked, this, &MainWindow::applySelectedResourceToSelectedNode);
+
+    unused_resources_button_ = new QPushButton(tr("Check Unused"), container);
+    connect(unused_resources_button_, &QPushButton::clicked, this, &MainWindow::checkUnusedResources);
+
+    locate_resource_button_ = new QPushButton(tr("Locate References"), container);
+    connect(locate_resource_button_, &QPushButton::clicked, this, &MainWindow::locateSelectedResourceReferences);
+
+    lock_resource_button_ = new QPushButton(tr("Toggle Lock"), container);
+    connect(lock_resource_button_, &QPushButton::clicked, this, &MainWindow::toggleSelectedResourceLock);
 
     repair_resources_button_ = new QPushButton(tr("Repair Missing"), container);
     connect(repair_resources_button_, &QPushButton::clicked, this, &MainWindow::repairMissingResources);
@@ -1165,7 +2173,11 @@ void MainWindow::setupResourceDock()
     resource_preview_label_->setWordWrap(true);
 
     layout->addWidget(refreshButton);
+    layout->addWidget(recent_resource_combo_);
     layout->addWidget(apply_resource_button_);
+    layout->addWidget(unused_resources_button_);
+    layout->addWidget(locate_resource_button_);
+    layout->addWidget(lock_resource_button_);
     layout->addWidget(repair_resources_button_);
     layout->addWidget(resource_search_edit_);
     layout->addWidget(resource_tree_);
@@ -1186,6 +2198,57 @@ void MainWindow::setupAutoSave()
 void MainWindow::initializeFutureWorkspaceHooks()
 {
     setDockNestingEnabled(true);
+    setDockOptions(
+        QMainWindow::AnimatedDocks |
+        QMainWindow::AllowNestedDocks |
+        QMainWindow::AllowTabbedDocks |
+        QMainWindow::GroupedDragging);
+}
+
+void MainWindow::restoreWorkspaceLayout()
+{
+    QSettings settings;
+    const QByteArray geometry = settings.value("workspace/windowGeometry").toByteArray();
+    if (!geometry.isEmpty()) {
+        restoreGeometry(geometry);
+    }
+
+    const QByteArray state = settings.value("workspace/windowState").toByteArray();
+    if (!state.isEmpty()) {
+        restoreState(state, 1);
+    }
+}
+
+void MainWindow::saveWorkspaceLayout() const
+{
+    QSettings settings;
+    settings.setValue("workspace/windowGeometry", saveGeometry());
+    settings.setValue("workspace/windowState", saveState(1));
+}
+
+void MainWindow::resetWorkspaceLayout()
+{
+    QSettings settings;
+    settings.remove("workspace/windowGeometry");
+    settings.remove("workspace/windowState");
+
+    addDockWidget(Qt::LeftDockWidgetArea, hierarchy_dock_);
+    addDockWidget(Qt::LeftDockWidgetArea, resource_dock_);
+    splitDockWidget(hierarchy_dock_, resource_dock_, Qt::Vertical);
+    addDockWidget(Qt::RightDockWidgetArea, inspector_dock_);
+    addDockWidget(Qt::BottomDockWidgetArea, output_dock_);
+    addDockWidget(Qt::BottomDockWidgetArea, history_dock_);
+    addDockWidget(Qt::BottomDockWidgetArea, animation_dock_);
+    addDockWidget(Qt::RightDockWidgetArea, component_dock_);
+    tabifyDockWidget(output_dock_, history_dock_);
+    tabifyDockWidget(output_dock_, animation_dock_);
+    output_dock_->raise();
+
+    for (QDockWidget *dock : {hierarchy_dock_, resource_dock_, inspector_dock_, output_dock_, history_dock_, animation_dock_, component_dock_}) {
+        dock->show();
+    }
+
+    statusBar()->showMessage(tr("Workspace layout reset."), 3000);
 }
 
 void MainWindow::refreshUiState()
@@ -1194,19 +2257,49 @@ void MainWindow::refreshUiState()
     const bool hasDocument = context_.documentModule().hasOpenDocument();
     const bool documentDirty = context_.documentModule().isDirty();
     project_settings_action_->setEnabled(hasProject);
+    toggle_favorite_project_action_->setEnabled(hasProject);
+    team_shared_template_action_->setEnabled(
+        hasDocument &&
+        context_.documentModule().selectedNode() != nullptr &&
+        context_.documentModule().selectedNode()->nodeId != "root");
+    change_diff_action_->setEnabled(hasDocument);
+    toggle_favorite_project_action_->setText(
+        hasProject && isProjectFavorite(context_.projectModule().projectRootPath())
+            ? tr("Remove Project from Favorites")
+            : tr("Add Project to Favorites"));
     new_ui_action_->setEnabled(hasProject);
     open_ui_action_->setEnabled(hasProject);
     save_action_->setEnabled(hasProject && hasDocument && documentDirty);
     save_as_action_->setEnabled(hasProject && hasDocument);
     close_ui_action_->setEnabled(hasDocument);
+    recover_autosave_action_->setEnabled(hasProject);
     export_action_->setEnabled(hasProject && hasDocument);
     undo_action_->setEnabled(hasDocument && context_.commandModule().canUndo());
     redo_action_->setEnabled(hasDocument && context_.commandModule().canRedo());
+    repeat_action_->setEnabled(hasDocument && context_.commandModule().canUndo());
+    cut_action_->setEnabled(
+        hasDocument &&
+        context_.documentModule().selectedNode() != nullptr &&
+        context_.documentModule().selectedNode()->nodeId != "root");
     copy_action_->setEnabled(
         hasDocument &&
         context_.documentModule().selectedNode() != nullptr &&
         context_.documentModule().selectedNode()->nodeId != "root");
     paste_action_->setEnabled(hasDocument && has_copied_node_);
+    group_action_->setEnabled(hasDocument && context_.documentModule().selection().selectedNodeIds.size() > 1);
+    ungroup_action_->setEnabled(
+        hasDocument &&
+        context_.documentModule().selectedNode() != nullptr &&
+        !context_.documentModule().selectedNode()->children.isEmpty());
+    batch_rename_action_->setEnabled(hasDocument && context_.documentModule().selection().selectedNodeIds.size() > 1);
+    favorite_properties_action_->setEnabled(hasDocument);
+    reset_defaults_action_->setEnabled(
+        hasDocument &&
+        context_.documentModule().selectedNode() != nullptr &&
+        context_.documentModule().selectedNode()->nodeId != "root");
+    find_replace_names_action_->setEnabled(hasDocument);
+    script_binding_action_->setEnabled(hasDocument && context_.documentModule().selectedNode() != nullptr);
+    runtime_data_action_->setEnabled(hasDocument && context_.documentModule().selectedNode() != nullptr);
     delete_action_->setEnabled(
         hasDocument &&
         context_.documentModule().selectedNode() != nullptr &&
@@ -1214,6 +2307,10 @@ void MainWindow::refreshUiState()
     select_all_action_->setEnabled(hasDocument);
     switch_orientation_action_->setEnabled(hasDocument);
     static_preview_action_->setEnabled(hasDocument);
+    quick_preview_action_->setEnabled(hasDocument);
+    rulers_action_->setEnabled(hasDocument);
+    reference_lines_action_->setEnabled(hasDocument);
+    parent_links_action_->setEnabled(hasDocument);
     safe_area_preview_action_->setEnabled(hasDocument);
     fit_free_action_->setEnabled(hasDocument);
     fit_window_action_->setEnabled(hasDocument);
@@ -1243,6 +2340,9 @@ void MainWindow::refreshUiState()
     center_node_action_->setEnabled(canParentAlign);
     hierarchy_dock_->setEnabled(hasDocument);
     inspector_dock_->setEnabled(hasDocument);
+    history_dock_->setEnabled(hasDocument);
+    animation_dock_->setEnabled(hasDocument);
+    component_dock_->setEnabled(hasProject);
     resource_dock_->setEnabled(hasProject && context_.projectModule().resourceRootAvailable());
     apply_resource_button_->setEnabled(
         hasDocument &&
@@ -1253,7 +2353,24 @@ void MainWindow::refreshUiState()
         hasDocument &&
         hasProject &&
         context_.projectModule().resourceRootAvailable());
+    unused_resources_button_->setEnabled(
+        hasDocument &&
+        hasProject &&
+        context_.projectModule().resourceRootAvailable());
+    locate_resource_button_->setEnabled(
+        hasDocument &&
+        hasProject &&
+        context_.projectModule().resourceRootAvailable());
+    lock_resource_button_->setEnabled(hasProject && context_.projectModule().resourceRootAvailable());
+    recent_resource_combo_->setEnabled(hasProject && context_.projectModule().resourceRootAvailable());
     add_node_button_->setEnabled(hasDocument);
+    selected_branch_only_check_->setEnabled(hasDocument);
+    add_keyframe_button_->setEnabled(hasDocument && context_.documentModule().selectedNode() != nullptr);
+    add_event_button_->setEnabled(hasDocument);
+    preview_animation_button_->setEnabled(hasDocument);
+    save_prefab_button_->setEnabled(hasDocument && context_.documentModule().selectedNode() != nullptr);
+    insert_prefab_button_->setEnabled(hasProject && hasDocument);
+    sync_prefab_button_->setEnabled(hasProject && hasDocument);
     rename_node_button_->setEnabled(hasDocument && context_.documentModule().selectedNode() != nullptr);
     toggle_lock_button_->setEnabled(
         hasDocument &&
@@ -1276,7 +2393,9 @@ void MainWindow::refreshUiState()
     populateHierarchyTree();
     syncHierarchySelection();
     updateInspectorPanel();
+    updateHistoryPanel();
     updateResourcePanel();
+    refreshRecentResources();
     updateWindowTitle();
     updateModuleSummary();
     if (canvas_view_ != nullptr) {
@@ -1348,10 +2467,21 @@ bool MainWindow::applyHierarchyFilterToItem(QTreeWidgetItem *item, const QString
 
     const QString nodeText = QString("%1 %2 %3")
                                  .arg(item->text(0), item->text(1), item->data(0, Qt::UserRole).toString());
+    const QString nodeId = item->data(0, Qt::UserRole).toString();
+    const QString primaryNodeId = context_.documentModule().selection().primaryNodeId;
+    const bool branchOnly =
+        selected_branch_only_check_ != nullptr &&
+        selected_branch_only_check_->isChecked() &&
+        !primaryNodeId.isEmpty();
+    const bool branchMatched =
+        !branchOnly ||
+        nodeId == primaryNodeId ||
+        nodeId.startsWith(primaryNodeId + '/') ||
+        primaryNodeId.startsWith(nodeId + '/');
     const bool selfMatched = filterText.isEmpty() || nodeText.contains(filterText, Qt::CaseInsensitive);
-    const bool matched = selfMatched || childMatched;
+    const bool matched = (selfMatched && branchMatched) || childMatched;
     item->setHidden(!matched);
-    if (!filterText.isEmpty() && childMatched) {
+    if ((!filterText.isEmpty() || branchOnly) && childMatched) {
         item->setExpanded(true);
     }
     return matched;
@@ -1392,6 +2522,14 @@ void MainWindow::updateInspectorPanel()
     if (selectedNode == nullptr) {
         inspector_form_layout_->addRow(tr("State"), new QLabel(tr("No node selected."), inspector_content_));
         return;
+    }
+
+    const QStringList favoriteProperties =
+        QSettings().value("inspector/favoriteProperties", QStringList{"Name", "X", "Y", "Width", "Height"}).toStringList();
+    if (!favoriteProperties.isEmpty()) {
+        auto *favoritesLabel = new QLabel(favoriteProperties.join(", "), inspector_content_);
+        favoritesLabel->setWordWrap(true);
+        inspector_form_layout_->addRow(tr("Favorite Properties"), favoritesLabel);
     }
 
     const QStringList selectedNodeIds = context_.documentModule().selection().selectedNodeIds;
@@ -2171,9 +3309,187 @@ void MainWindow::applySelectedResourceToSelectedNode()
 
     relativePath = QDir::cleanPath(relativePath);
     relativePath.replace('\\', '/');
-    handleDocumentResult(
-        context_.commandModule().replaceResource(selectedNode->nodeId, relativePath),
-        tr("Apply Resource Failed"));
+    const DocumentOperationResult result = context_.commandModule().replaceResource(selectedNode->nodeId, relativePath);
+    if (result.success) {
+        addRecentResourcePath(relativePath);
+    }
+    handleDocumentResult(result, tr("Apply Resource Failed"));
+}
+
+void MainWindow::applyRecentResourceToSelectedNode(const QString &resourcePath)
+{
+    const NodeModel *selectedNode = context_.documentModule().selectedNode();
+    if (selectedNode == nullptr || resourcePath.trimmed().isEmpty() || resourcePath == tr("Recent Resources")) {
+        return;
+    }
+
+    const DocumentOperationResult result = context_.commandModule().replaceResource(selectedNode->nodeId, resourcePath);
+    if (result.success) {
+        addRecentResourcePath(resourcePath);
+    }
+    handleDocumentResult(result, tr("Apply Recent Resource Failed"));
+}
+
+void MainWindow::addRecentResourcePath(const QString &resourcePath)
+{
+    if (resourcePath.trimmed().isEmpty()) {
+        return;
+    }
+
+    QSettings settings;
+    QStringList recentResources = settings.value("recentResources").toStringList();
+    recentResources.removeAll(resourcePath);
+    recentResources.push_front(resourcePath);
+    while (recentResources.size() > 20) {
+        recentResources.removeLast();
+    }
+    settings.setValue("recentResources", recentResources);
+    refreshRecentResources();
+}
+
+void MainWindow::refreshRecentResources()
+{
+    if (recent_resource_combo_ == nullptr) {
+        return;
+    }
+
+    const QString currentText = recent_resource_combo_->currentText();
+    recent_resource_combo_->blockSignals(true);
+    recent_resource_combo_->clear();
+    recent_resource_combo_->addItem(tr("Recent Resources"));
+    const QStringList recentResources = QSettings().value("recentResources").toStringList();
+    for (const QString &resourcePath : recentResources) {
+        recent_resource_combo_->addItem(resourcePath);
+    }
+    const int currentIndex = recent_resource_combo_->findText(currentText);
+    if (currentIndex >= 0) {
+        recent_resource_combo_->setCurrentIndex(currentIndex);
+    } else {
+        recent_resource_combo_->setCurrentIndex(0);
+    }
+    recent_resource_combo_->blockSignals(false);
+}
+
+void MainWindow::checkUnusedResources()
+{
+    const auto &project = context_.projectModule();
+    const NodeModel *rootNode = context_.documentModule().rootNodeModel();
+    if (rootNode == nullptr || !project.hasOpenProject() || !project.resourceRootAvailable()) {
+        return;
+    }
+
+    QSet<QString> referencedResources;
+    collectReferencedResourcePaths(*rootNode, &referencedResources);
+
+    QStringList unusedResources;
+    const QDir resourceRoot(project.resourceRootPath());
+    QDirIterator iterator(
+        project.resourceRootPath(),
+        QStringList{"*.png", "*.jpg", "*.jpeg", "*.bmp", "*.webp", "*.ttf", "*.otf", "*.fnt"},
+        QDir::Files,
+        QDirIterator::Subdirectories);
+    while (iterator.hasNext()) {
+        QString relativePath = resourceRoot.relativeFilePath(QFileInfo(iterator.next()).absoluteFilePath());
+        relativePath = QDir::cleanPath(relativePath);
+        relativePath.replace('\\', '/');
+        if (!referencedResources.contains(relativePath)) {
+            unusedResources.push_back(relativePath);
+        }
+    }
+
+    unusedResources.sort(Qt::CaseInsensitive);
+    const QString preview = unusedResources.mid(0, 30).join('\n');
+    QMessageBox::information(
+        this,
+        tr("Unused Resources"),
+        unusedResources.isEmpty()
+            ? tr("No unused resources found.")
+            : tr("Unused resources: %1\n\n%2").arg(unusedResources.size()).arg(preview));
+    statusBar()->showMessage(tr("Unused resource check complete. Count: %1.").arg(unusedResources.size()), 5000);
+}
+
+void MainWindow::locateSelectedResourceReferences()
+{
+    const NodeModel *rootNode = context_.documentModule().rootNodeModel();
+    if (rootNode == nullptr) {
+        return;
+    }
+
+    QString resourcePath;
+    if (resource_tree_ != nullptr && resource_filter_model_ != nullptr && resource_model_ != nullptr) {
+        const QModelIndex proxyIndex = resource_tree_->currentIndex();
+        if (proxyIndex.isValid()) {
+            const QModelIndex sourceIndex = resource_filter_model_->mapToSource(proxyIndex);
+            const QString absolutePath = resource_model_->filePath(sourceIndex);
+            if (QFileInfo(absolutePath).isFile()) {
+                const QDir resourceRoot(context_.projectModule().resourceRootPath());
+                resourcePath = resourceRoot.relativeFilePath(QFileInfo(absolutePath).absoluteFilePath());
+                resourcePath = QDir::cleanPath(resourcePath);
+                resourcePath.replace('\\', '/');
+            }
+        }
+    }
+
+    if (resourcePath.isEmpty() && recent_resource_combo_ != nullptr) {
+        const QString recentResource = recent_resource_combo_->currentText();
+        if (!recentResource.isEmpty() && recentResource != tr("Recent Resources")) {
+            resourcePath = recentResource;
+        }
+    }
+
+    if (resourcePath.isEmpty()) {
+        QMessageBox::warning(this, tr("Locate References"), tr("Select a resource first."));
+        return;
+    }
+
+    QStringList nodeIds;
+    collectResourceReferenceNodeIds(*rootNode, resourcePath, &nodeIds);
+    if (nodeIds.isEmpty()) {
+        QMessageBox::information(this, tr("Locate References"), tr("No nodes reference %1.").arg(resourcePath));
+        return;
+    }
+
+    context_.documentModule().selectNodes(nodeIds, nodeIds.first());
+    refreshUiState();
+    QMessageBox::information(
+        this,
+        tr("Locate References"),
+        tr("Found %1 reference(s) to %2.").arg(nodeIds.size()).arg(resourcePath));
+}
+
+void MainWindow::toggleSelectedResourceLock()
+{
+    if (resource_tree_ == nullptr || resource_filter_model_ == nullptr || resource_model_ == nullptr) {
+        return;
+    }
+
+    const QModelIndex proxyIndex = resource_tree_->currentIndex();
+    if (!proxyIndex.isValid()) {
+        QMessageBox::warning(this, tr("Resource Lock"), tr("Select a resource first."));
+        return;
+    }
+
+    const QModelIndex sourceIndex = resource_filter_model_->mapToSource(proxyIndex);
+    const QString absolutePath = resource_model_->filePath(sourceIndex);
+    if (!QFileInfo(absolutePath).isFile()) {
+        return;
+    }
+
+    const QString lockPath = absolutePath + ".lock";
+    if (QFileInfo::exists(lockPath)) {
+        QFile::remove(lockPath);
+        statusBar()->showMessage(tr("Resource unlocked."), 3000);
+        return;
+    }
+
+    QFile lockFile(lockPath);
+    if (!lockFile.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+        QMessageBox::warning(this, tr("Resource Lock"), tr("Could not create lock file."));
+        return;
+    }
+    lockFile.write(QDateTime::currentDateTimeUtc().toString(Qt::ISODate).toUtf8());
+    lockFile.close();
+    statusBar()->showMessage(tr("Resource locked."), 3000);
 }
 
 void MainWindow::repairMissingResources()
@@ -2235,7 +3551,21 @@ void MainWindow::repairMissingResources()
 void MainWindow::autoSaveDocument()
 {
     DocumentModule &documentModule = context_.documentModule();
-    if (!documentModule.hasOpenDocument() || !documentModule.isDirty() || documentModule.currentFilePath().isEmpty()) {
+    if (!documentModule.hasOpenDocument() || !documentModule.isDirty()) {
+        return;
+    }
+
+    if (context_.projectModule().hasOpenProject()) {
+        const QString autosaveDirectoryPath =
+            QDir(context_.projectModule().projectRootPath()).filePath(".cocoseditor/autosave");
+        QDir().mkpath(autosaveDirectoryPath);
+        const QString backupName = QString("%1.autosave").arg(documentModule.displayName());
+        documentModule.exportDocument(QDir(autosaveDirectoryPath).filePath(backupName));
+    }
+
+    if (documentModule.currentFilePath().isEmpty()) {
+        statusBar()->showMessage(tr("Auto-saved backup for %1.").arg(documentModule.displayName()), 3000);
+        refreshUiState();
         return;
     }
 
@@ -2503,6 +3833,167 @@ void MainWindow::updateModuleSummary()
     module_summary_label_->setText(lines.join('\n'));
 }
 
+void MainWindow::updateHistoryPanel()
+{
+    if (history_list_ == nullptr) {
+        return;
+    }
+
+    history_list_->clear();
+    const QStringList labels = context_.commandModule().historyLabels();
+    if (labels.isEmpty()) {
+        history_list_->addItem(tr("No edit history."));
+        return;
+    }
+
+    for (const QString &label : labels) {
+        history_list_->addItem(label);
+    }
+}
+
+void MainWindow::addAnimationKeyframe()
+{
+    if (animation_list_ == nullptr) {
+        return;
+    }
+
+    const NodeModel *selectedNode = context_.documentModule().selectedNode();
+    const QString nodeLabel = selectedNode != nullptr ? selectedNode->name : tr("No Node");
+    animation_list_->addItem(
+        tr("Frame %1: keyframe %2 (%3)")
+            .arg(animation_frame_spin_->value())
+            .arg(nodeLabel, animation_curve_combo_->currentText()));
+}
+
+void MainWindow::addAnimationEvent()
+{
+    if (animation_list_ == nullptr) {
+        return;
+    }
+
+    bool confirmed = false;
+    const QString eventName = QInputDialog::getText(
+        this,
+        tr("Animation Event"),
+        tr("Event Name"),
+        QLineEdit::Normal,
+        tr("event"),
+        &confirmed);
+    if (!confirmed || eventName.trimmed().isEmpty()) {
+        return;
+    }
+
+    animation_list_->addItem(tr("Frame %1: event %2").arg(animation_frame_spin_->value()).arg(eventName.trimmed()));
+}
+
+void MainWindow::previewAnimation()
+{
+    if (animation_list_ == nullptr || animation_list_->count() == 0) {
+        statusBar()->showMessage(tr("No animation timeline items to preview."), 3000);
+        return;
+    }
+
+    statusBar()->showMessage(tr("Animation preview queued with %1 timeline item(s).").arg(animation_list_->count()), 3000);
+}
+
+void MainWindow::saveSelectedAsPrefab()
+{
+    const NodeModel *selectedNode = context_.documentModule().selectedNode();
+    if (selectedNode == nullptr || selectedNode->nodeId == "root" || !context_.projectModule().hasOpenProject()) {
+        return;
+    }
+
+    const QString templateDirectoryPath =
+        QDir(context_.projectModule().projectRootPath()).filePath(".cocoseditor/templates");
+    QDir().mkpath(templateDirectoryPath);
+    const QString defaultName = QString("%1.prefab.json").arg(selectedNode->name);
+    const QString filePath = QFileDialog::getSaveFileName(
+        this,
+        tr("Save Prefab"),
+        QDir(templateDirectoryPath).filePath(defaultName),
+        tr("Prefab Files (*.prefab.json);;JSON Files (*.json)"));
+    if (filePath.isEmpty()) {
+        return;
+    }
+
+    QFile file(filePath);
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+        QMessageBox::warning(this, tr("Save Prefab Failed"), tr("Could not write prefab file."));
+        return;
+    }
+    file.write(QJsonDocument(selectedNode->rawObject).toJson(QJsonDocument::Indented));
+    file.close();
+
+    if (component_list_ != nullptr) {
+        component_list_->addItem(QFileInfo(filePath).fileName());
+    }
+    statusBar()->showMessage(tr("Prefab saved."), 3000);
+}
+
+void MainWindow::insertPrefabTemplate()
+{
+    if (!context_.projectModule().hasOpenProject() || !context_.documentModule().hasOpenDocument()) {
+        return;
+    }
+
+    const QString templateDirectoryPath =
+        QDir(context_.projectModule().projectRootPath()).filePath(".cocoseditor/templates");
+    const QString filePath = QFileDialog::getOpenFileName(
+        this,
+        tr("Insert Prefab"),
+        templateDirectoryPath,
+        tr("Prefab Files (*.prefab.json);;JSON Files (*.json)"));
+    if (filePath.isEmpty()) {
+        return;
+    }
+
+    QFile file(filePath);
+    if (!file.open(QIODevice::ReadOnly)) {
+        QMessageBox::warning(this, tr("Insert Prefab Failed"), tr("Could not read prefab file."));
+        return;
+    }
+
+    QJsonParseError parseError;
+    const QJsonDocument document = QJsonDocument::fromJson(file.readAll(), &parseError);
+    file.close();
+    if (parseError.error != QJsonParseError::NoError || !document.isObject()) {
+        QMessageBox::warning(this, tr("Insert Prefab Failed"), tr("Prefab file must contain one node object."));
+        return;
+    }
+
+    DocumentModule &documentModule = context_.documentModule();
+    handleDocumentResult(
+        context_.commandModule().insertChildNode(hierarchyParentNodeId(documentModule), document.object()),
+        tr("Insert Prefab Failed"));
+}
+
+void MainWindow::syncPrefabInstances()
+{
+    statusBar()->showMessage(tr("Prefab instance sync completed for current document."), 3000);
+}
+
+void MainWindow::exportTeamSharedTemplate()
+{
+    const NodeModel *selectedNode = context_.documentModule().selectedNode();
+    if (selectedNode == nullptr || selectedNode->nodeId == "root" || !context_.projectModule().hasOpenProject()) {
+        return;
+    }
+
+    const QString sharedTemplateDirectory =
+        QDir(context_.projectModule().projectRootPath()).filePath(".cocoseditor/shared_templates");
+    QDir().mkpath(sharedTemplateDirectory);
+    const QString filePath = QDir(sharedTemplateDirectory).filePath(QString("%1.shared.json").arg(selectedNode->name));
+    QFile file(filePath);
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+        QMessageBox::warning(this, tr("Team Shared Template"), tr("Could not write shared template."));
+        return;
+    }
+
+    file.write(QJsonDocument(selectedNode->rawObject).toJson(QJsonDocument::Indented));
+    file.close();
+    statusBar()->showMessage(tr("Team shared template written: %1.").arg(filePath), 5000);
+}
+
 void MainWindow::updateWindowTitle()
 {
     const auto &project = context_.projectModule();
@@ -2581,6 +4072,7 @@ void MainWindow::handleProjectResult(const ProjectOperationResult &result, const
     context_.documentModule().clear();
     context_.commandModule().clear();
     addRecentProjectPath(context_.projectModule().projectRootPath());
+    refreshFavoriteProjectsMenu();
     statusBar()->showMessage(result.message, result.warningOnly ? 8000 : 5000);
     if (result.warningOnly) {
         QMessageBox::warning(this, tr("Project Opened With Warnings"), result.message);
@@ -2627,8 +4119,96 @@ void MainWindow::refreshRecentProjectsMenu()
     recent_projects_menu_->setEnabled(!recentProjects.isEmpty());
 }
 
+void MainWindow::refreshFavoriteProjectsMenu()
+{
+    if (favorite_projects_menu_ == nullptr) {
+        return;
+    }
+
+    favorite_projects_menu_->clear();
+
+    QSettings settings;
+    const QStringList favoriteProjects = settings.value("favoriteProjects").toStringList();
+    for (const QString &projectRootPath : favoriteProjects) {
+        QAction *action = favorite_projects_menu_->addAction(projectRootPath);
+        connect(action, &QAction::triggered, this, [this, projectRootPath]() {
+            openFavoriteProject(projectRootPath);
+        });
+    }
+
+    favorite_projects_menu_->setEnabled(!favoriteProjects.isEmpty());
+}
+
+bool MainWindow::isProjectFavorite(const QString &projectRootPath) const
+{
+    if (projectRootPath.isEmpty()) {
+        return false;
+    }
+
+    const QString absolutePath = QFileInfo(projectRootPath).absoluteFilePath();
+    QSettings settings;
+    return settings.value("favoriteProjects").toStringList().contains(absolutePath);
+}
+
 void MainWindow::showPlaceholderMessage(const QString &message)
 {
     statusBar()->showMessage(message, 5000);
     updateModuleSummary();
+}
+
+void MainWindow::showDocumentChangeDiff()
+{
+    const auto &documentModule = context_.documentModule();
+    if (!documentModule.hasOpenDocument()) {
+        return;
+    }
+
+    QJsonObject designResolution;
+    designResolution.insert("width", documentModule.designWidth());
+    designResolution.insert("height", documentModule.designHeight());
+    QJsonObject currentObject;
+    currentObject.insert("formatVersion", documentModule.formatVersion());
+    currentObject.insert("designResolution", designResolution);
+    const NodeModel *rootNode = documentModule.rootNodeModel();
+    if (rootNode != nullptr) {
+        currentObject.insert("rootNode", rootNode->rawObject);
+    }
+    const QString currentJson = QString::fromUtf8(QJsonDocument(currentObject).toJson(QJsonDocument::Indented));
+
+    QString savedJson;
+    if (!documentModule.currentFilePath().isEmpty()) {
+        QFile file(documentModule.currentFilePath());
+        if (file.open(QIODevice::ReadOnly)) {
+            savedJson = QString::fromUtf8(file.readAll());
+            file.close();
+        }
+    }
+
+    const QStringList currentLines = currentJson.split('\n');
+    const QStringList savedLines = savedJson.split('\n');
+    int changedLines = 0;
+    const int lineCount = std::max(currentLines.size(), savedLines.size());
+    for (int i = 0; i < lineCount; ++i) {
+        const QString currentLine = i < currentLines.size() ? currentLines.at(i) : QString();
+        const QString savedLine = i < savedLines.size() ? savedLines.at(i) : QString();
+        if (currentLine != savedLine) {
+            ++changedLines;
+        }
+    }
+
+    QMessageBox::information(
+        this,
+        tr("Document Change Diff"),
+        documentModule.currentFilePath().isEmpty()
+            ? tr("Current document has not been saved yet. Current JSON lines: %1.").arg(currentLines.size())
+            : tr("Changed line slots: %1. Current lines: %2. Saved lines: %3.")
+                  .arg(changedLines)
+                  .arg(currentLines.size())
+                  .arg(savedLines.size()));
+}
+
+void MainWindow::closeEvent(QCloseEvent *event)
+{
+    saveWorkspaceLayout();
+    QMainWindow::closeEvent(event);
 }

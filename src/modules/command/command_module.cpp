@@ -632,6 +632,18 @@ DocumentOperationResult CommandModule::replaceResource(const QString &nodeId, co
     if (node->type == "Layout") {
         return setLayoutBackgroundResource(nodeId, resource);
     }
+    if (node->type == "LoadingBar") {
+        return setNodeStringField(nodeId, "resource", resource);
+    }
+    if (node->type == "Slider") {
+        return setNodeStringField(nodeId, "barResource", resource);
+    }
+    if (node->type == "CheckBox") {
+        return setNodeStringField(nodeId, "backgroundResource", resource);
+    }
+    if (node->type == "ParticleSystem") {
+        return setNodeStringField(nodeId, "plistResource", resource);
+    }
 
     return makeFailureResult(QString("Node type does not support resource replacement: %1").arg(node->type));
 }
@@ -1009,6 +1021,55 @@ DocumentOperationResult CommandModule::redo()
     return result;
 }
 
+DocumentOperationResult CommandModule::repeatLast()
+{
+    if (undo_stack_.isEmpty()) {
+        return makeFailureResult("There is no command to repeat.");
+    }
+
+    const EditorCommand command = undo_stack_.last();
+    if (command.type == EditorCommand::Type::AddNode) {
+        DocumentOperationResult result = insertChildNode(command.parentNodeId, command.nodeObject);
+        if (result.success) {
+            return makeSuccessResult("Last add command repeated.");
+        }
+        return result;
+    }
+
+    if (command.type == EditorCommand::Type::MoveNode) {
+        const NodeModel *node = findNodeById(command.nodeId);
+        if (node == nullptr) {
+            return makeFailureResult(QString("Node not found: %1").arg(command.nodeId));
+        }
+
+        return moveNode(
+            command.nodeId,
+            node->x + command.newX - command.oldX,
+            node->y + command.newY - command.oldY);
+    }
+
+    if (command.type == EditorCommand::Type::MoveNodes) {
+        QVector<NodePositionChange> repeatedChanges;
+        for (int i = 0; i < command.newPositions.size(); ++i) {
+            const NodePositionChange &newPosition = command.newPositions.at(i);
+            const NodePositionChange &oldPosition = command.oldPositions.at(i);
+            const NodeModel *node = findNodeById(newPosition.nodeId);
+            if (node == nullptr) {
+                continue;
+            }
+
+            repeatedChanges.push_back(NodePositionChange{
+                newPosition.nodeId,
+                node->x + newPosition.x - oldPosition.x,
+                node->y + newPosition.y - oldPosition.y});
+        }
+
+        return moveNodes(repeatedChanges);
+    }
+
+    return makeFailureResult("The last command cannot be repeated.");
+}
+
 bool CommandModule::canUndo() const
 {
     return !undo_stack_.isEmpty();
@@ -1017,6 +1078,51 @@ bool CommandModule::canUndo() const
 bool CommandModule::canRedo() const
 {
     return !redo_stack_.isEmpty();
+}
+
+QStringList CommandModule::historyLabels() const
+{
+    auto commandTypeLabel = [](EditorCommand::Type type) {
+        if (type == EditorCommand::Type::AddNode) {
+            return QString("Add Node");
+        }
+        if (type == EditorCommand::Type::DeleteNode) {
+            return QString("Delete Node");
+        }
+        if (type == EditorCommand::Type::MoveNodeHierarchy) {
+            return QString("Move Hierarchy");
+        }
+        if (type == EditorCommand::Type::MoveNode || type == EditorCommand::Type::MoveNodes) {
+            return QString("Move");
+        }
+        if (type == EditorCommand::Type::RenameNode) {
+            return QString("Rename");
+        }
+        if (type == EditorCommand::Type::SetBatchInt ||
+            type == EditorCommand::Type::SetBatchBool ||
+            type == EditorCommand::Type::SetBatchDouble) {
+            return QString("Batch Property");
+        }
+        return QString("Set Property");
+    };
+
+    QStringList labels;
+    for (int i = 0; i < undo_stack_.size(); ++i) {
+        const EditorCommand &command = undo_stack_.at(i);
+        labels << QString("%1. %2 %3")
+                      .arg(i + 1)
+                      .arg(commandTypeLabel(command.type), command.nodeId);
+    }
+
+    if (!redo_stack_.isEmpty()) {
+        labels << "Redo stack";
+        for (int i = redo_stack_.size() - 1; i >= 0; --i) {
+            const EditorCommand &command = redo_stack_.at(i);
+            labels << QString("  %1 %2").arg(commandTypeLabel(command.type), command.nodeId);
+        }
+    }
+
+    return labels;
 }
 
 void CommandModule::clear()
