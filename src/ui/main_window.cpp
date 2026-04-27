@@ -40,6 +40,7 @@
 #include <QPixmap>
 #include <QPushButton>
 #include <QDoubleSpinBox>
+#include <QScrollArea>
 #include <QSettings>
 #include <QSet>
 #include <QSortFilterProxyModel>
@@ -74,6 +75,10 @@ namespace
 constexpr int kWorkspaceStateVersion = 1;
 constexpr int kWorkspaceLayoutSchemaVersion = 1;
 bool safeModeEnabled();
+QScrollArea *wrapWithScrollArea(
+    QWidget *content,
+    QWidget *parent,
+    Qt::ScrollBarPolicy horizontalPolicy = Qt::ScrollBarAlwaysOff);
 }
 
 MainWindow::MainWindow(ApplicationContext &context, QWidget *parent)
@@ -132,6 +137,20 @@ bool safeModeEnabled()
 {
     const QString value = qEnvironmentVariable("COCOSEDITOR_SAFE_MODE").trimmed().toLower();
     return value == "1" || value == "true" || value == "yes" || value == "on";
+}
+
+QScrollArea *wrapWithScrollArea(
+    QWidget *content,
+    QWidget *parent,
+    Qt::ScrollBarPolicy horizontalPolicy)
+{
+    auto *scrollArea = new QScrollArea(parent);
+    scrollArea->setWidgetResizable(true);
+    scrollArea->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+    scrollArea->setHorizontalScrollBarPolicy(horizontalPolicy);
+    scrollArea->setFrameShape(QFrame::NoFrame);
+    scrollArea->setWidget(content);
+    return scrollArea;
 }
 
 constexpr int kTimelineKindRole = Qt::UserRole + 1;
@@ -2547,7 +2566,7 @@ void MainWindow::setupOutputDock()
     module_summary_label_->setContentsMargins(10, 6, 10, 6);
     module_summary_label_->setWordWrap(true);
     module_summary_label_->setFrameShape(QFrame::StyledPanel);
-    output_dock_->setWidget(module_summary_label_);
+    output_dock_->setWidget(wrapWithScrollArea(module_summary_label_, output_dock_));
     addDockWidget(Qt::BottomDockWidgetArea, output_dock_);
     window_menu_->addAction(output_dock_->toggleViewAction());
 }
@@ -2873,7 +2892,7 @@ void MainWindow::setupInspectorDock()
     inspector_form_layout_ = new QFormLayout(inspector_content_);
     inspector_form_layout_->setContentsMargins(12, 12, 12, 12);
     inspector_form_layout_->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
-    inspector_dock_->setWidget(inspector_content_);
+    inspector_dock_->setWidget(wrapWithScrollArea(inspector_content_, inspector_dock_));
     addDockWidget(Qt::RightDockWidgetArea, inspector_dock_);
     window_menu_->addAction(inspector_dock_->toggleViewAction());
 }
