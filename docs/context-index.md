@@ -44,6 +44,7 @@ Second-phase items currently implemented:
 - Script binding placeholders on selected nodes
 - Runtime data JSON injection on selected nodes
 - Team shared template export
+- Resource lock file toggle from resource panel
 
 Out of scope unless explicitly requested:
 
