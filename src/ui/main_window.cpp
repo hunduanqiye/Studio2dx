@@ -1261,9 +1261,26 @@ void MainWindow::createPackageEntry()
 void MainWindow::runReleaseCheck()
 {
     QStringList checks;
-    checks << tr("Project open: %1").arg(context_.projectModule().hasOpenProject() ? tr("yes") : tr("no"));
-    checks << tr("Document open: %1").arg(context_.documentModule().hasOpenDocument() ? tr("yes") : tr("no"));
-    checks << tr("Document dirty: %1").arg(context_.documentModule().isDirty() ? tr("yes") : tr("no"));
+    checks << tr("Project open: %1").arg(context_.projectModule().hasOpenProject() ? tr("pass") : tr("missing"));
+    checks << tr("Document open: %1").arg(context_.documentModule().hasOpenDocument() ? tr("pass") : tr("missing"));
+    checks << tr("Document saved: %1")
+                  .arg(context_.documentModule().hasOpenDocument() && !context_.documentModule().isDirty()
+                           ? tr("pass")
+                           : tr("needs attention"));
+    checks << tr("build.ps1: %1").arg(QFileInfo::exists(workspaceScriptPath("build.ps1")) ? tr("pass") : tr("missing"));
+    checks << tr("package.ps1: %1").arg(QFileInfo::exists(workspaceScriptPath("package.ps1")) ? tr("pass") : tr("missing"));
+    checks << tr("Built executable: %1")
+                  .arg(QFileInfo::exists(QDir(QCoreApplication::applicationDirPath()).filePath("CocosEditor.exe"))
+                           ? tr("pass")
+                           : tr("missing"));
+
+    const NodeModel *rootNode = context_.documentModule().rootNodeModel();
+    if (rootNode != nullptr && context_.projectModule().resourceRootAvailable()) {
+        QVector<MissingResourceRef> missingResources;
+        collectMissingResourceRefs(*rootNode, QDir(context_.projectModule().resourceRootPath()), &missingResources);
+        checks << tr("Missing resources: %1").arg(missingResources.size());
+    }
+
     QMessageBox::information(this, tr("Release Check"), checks.join('\n'));
 }
 

@@ -49,6 +49,7 @@ Second-phase items currently implemented:
 - Plugin manifest, custom exporter config, and custom dock panel extension entries
 - Build script entry opens the workspace `build.ps1`
 - Package entry opens `package.ps1`, which copies the built executable and runs `windeployqt` when available
+- Release check reports project/document/script/build/resource readiness
 
 Out of scope unless explicitly requested:
 
