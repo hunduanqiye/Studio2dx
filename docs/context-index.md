@@ -36,6 +36,7 @@ Second-phase items currently implemented:
 - Keyframe curve editing
 - Animation event track editing
 - Canvas animation frame preview
+- Prefab save and insert
 
 Out of scope unless explicitly requested:
 

@@ -31,6 +31,8 @@
 MyGameUIProject/
   .cocoseditor/
     project.json
+    templates/
+      ConfirmDialog.prefab.json
   ui/
     home.ui.json
     common/
@@ -45,6 +47,8 @@ MyGameUIProject/
   - 编辑器私有配置目录
 - `.cocoseditor/project.json`
   - 当前项目的项目配置文件
+- `.cocoseditor/templates/`
+  - 预制体和组件模板目录
 - `ui/`
   - 当前项目的 UI 文档目录
 - `export/`

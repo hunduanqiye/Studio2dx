@@ -4908,11 +4908,17 @@ void MainWindow::saveSelectedAsPrefab()
         QMessageBox::warning(this, tr("Save Prefab Failed"), tr("Could not write prefab file."));
         return;
     }
-    file.write(QJsonDocument(selectedNode->rawObject).toJson(QJsonDocument::Indented));
+    QJsonObject prefabObject;
+    prefabObject.insert("formatVersion", 1);
+    prefabObject.insert("type", "Prefab");
+    prefabObject.insert("name", selectedNode->name);
+    prefabObject.insert("rootNode", selectedNode->rawObject);
+    file.write(QJsonDocument(prefabObject).toJson(QJsonDocument::Indented));
     file.close();
 
     if (component_list_ != nullptr) {
-        component_list_->addItem(QFileInfo(filePath).fileName());
+        auto *item = new QListWidgetItem(QFileInfo(filePath).fileName(), component_list_);
+        item->setToolTip(filePath);
     }
     statusBar()->showMessage(tr("Prefab saved."), 3000);
 }
@@ -4948,9 +4954,17 @@ void MainWindow::insertPrefabTemplate()
         return;
     }
 
+    const QJsonObject prefabObject = document.object();
+    const QJsonObject nodeObject =
+        prefabObject.value("rootNode").isObject() ? prefabObject.value("rootNode").toObject() : prefabObject;
+    if (!nodeObject.value("type").isString()) {
+        QMessageBox::warning(this, tr("Insert Prefab Failed"), tr("Prefab rootNode must contain a node type."));
+        return;
+    }
+
     DocumentModule &documentModule = context_.documentModule();
     handleDocumentResult(
-        context_.commandModule().insertChildNode(hierarchyParentNodeId(documentModule), document.object()),
+        context_.commandModule().insertChildNode(hierarchyParentNodeId(documentModule), nodeObject),
         tr("Insert Prefab Failed"));
 }
 
