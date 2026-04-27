@@ -3069,6 +3069,39 @@ void MainWindow::setupResourceDock()
     connect(resource_list_->selectionModel(), &QItemSelectionModel::selectionChanged, this, [this]() {
         updateResourcePreview();
     });
+    connect(resource_list_, &QListView::doubleClicked, this, [this](const QModelIndex &proxyIndex) {
+        if (!proxyIndex.isValid() ||
+            resource_filter_model_ == nullptr ||
+            resource_model_ == nullptr ||
+            resource_directory_filter_model_ == nullptr ||
+            resource_directory_tree_ == nullptr) {
+            return;
+        }
+
+        const QModelIndex sourceIndex = resource_filter_model_->mapToSource(proxyIndex);
+        if (!sourceIndex.isValid()) {
+            return;
+        }
+
+        if (resource_model_->isDir(sourceIndex)) {
+            const QModelIndex directoryProxyIndex = resource_directory_filter_model_->mapFromSource(sourceIndex);
+            if (directoryProxyIndex.isValid()) {
+                resource_directory_tree_->setCurrentIndex(directoryProxyIndex);
+                resource_directory_tree_->expand(directoryProxyIndex);
+                resource_directory_tree_->scrollTo(directoryProxyIndex, QAbstractItemView::PositionAtCenter);
+            }
+            return;
+        }
+
+        const QString absolutePath = resource_model_->filePath(sourceIndex);
+        if (absolutePath.isEmpty()) {
+            return;
+        }
+
+        if (!QDesktopServices::openUrl(QUrl::fromLocalFile(absolutePath))) {
+            statusBar()->showMessage(tr("Could not open resource file."), 4000);
+        }
+    });
     connect(resource_list_, &QListView::customContextMenuRequested, this, [this](const QPoint &position) {
         const QModelIndex index = resource_list_->indexAt(position);
         if (index.isValid()) {
