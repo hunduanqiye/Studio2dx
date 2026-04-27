@@ -201,6 +201,20 @@ void CanvasView::setReplaceResourceHandler(
     replace_resource_handler_ = std::move(replaceResourceHandler);
 }
 
+void CanvasView::setAnimationPreviewOverrides(const QHash<QString, QJsonObject> &overrides, const QString &label)
+{
+    animation_preview_overrides_ = overrides;
+    animation_preview_label_ = label;
+    update();
+}
+
+void CanvasView::clearAnimationPreviewOverrides()
+{
+    animation_preview_overrides_.clear();
+    animation_preview_label_.clear();
+    update();
+}
+
 void CanvasView::refresh()
 {
     update();
@@ -590,6 +604,14 @@ void CanvasView::drawDocument(QPainter *painter)
     }
 
     drawNode(painter, *rootNode, QTransform(), 0);
+    if (!animation_preview_label_.isEmpty()) {
+        painter->save();
+        painter->setPen(QColor(42, 54, 74));
+        painter->setBrush(QColor(255, 255, 255, 220));
+        const QRectF labelRect = rect().adjusted(14, 14, -14, -14);
+        painter->drawText(labelRect, Qt::AlignTop | Qt::AlignLeft, animation_preview_label_);
+        painter->restore();
+    }
 }
 
 void CanvasView::drawDesignBackground(QPainter *painter) const
@@ -766,24 +788,25 @@ void CanvasView::drawNode(
     const QTransform &parentContentToWorld,
     int depth)
 {
-    if (!node.visible) {
+    const NodeModel effectiveNode = nodeWithAnimationPreview(node);
+    if (!effectiveNode.visible) {
         return;
     }
 
     QPointF previewPosition;
     const QTransform contentToWorld =
-        drag_.dragging && dragPreviewPositionForNode(node.nodeId, &previewPosition)
-            ? nodeContentToWorld(node, parentContentToWorld, previewPosition)
-            : nodeContentToWorld(node, parentContentToWorld);
-    const QPolygonF polygon = nodeScreenPolygon(node, contentToWorld);
-    const QRectF bounds = nodeScreenBounds(node, polygon, contentToWorld);
+        drag_.dragging && dragPreviewPositionForNode(effectiveNode.nodeId, &previewPosition)
+            ? nodeContentToWorld(effectiveNode, parentContentToWorld, previewPosition)
+            : nodeContentToWorld(effectiveNode, parentContentToWorld);
+    const QPolygonF polygon = nodeScreenPolygon(effectiveNode, contentToWorld);
+    const QRectF bounds = nodeScreenBounds(effectiveNode, polygon, contentToWorld);
 
-    if (parent_links_visible_ && node.nodeId != "root") {
+    if (parent_links_visible_ && effectiveNode.nodeId != "root") {
         painter->save();
         painter->setBrush(Qt::NoBrush);
         painter->setPen(QPen(QColor(118, 139, 170, 120), 1.0, Qt::DashLine));
         const QPointF parentOrigin = worldToScreenTransform().map(parentContentToWorld.map(QPointF(0.0, 0.0)));
-        const QPointF childAnchor = worldToScreenTransform().map(parentContentToWorld.map(QPointF(node.x, node.y)));
+        const QPointF childAnchor = worldToScreenTransform().map(parentContentToWorld.map(QPointF(effectiveNode.x, effectiveNode.y)));
         painter->drawLine(parentOrigin, childAnchor);
         painter->setBrush(QColor(118, 139, 170, 160));
         painter->setPen(Qt::NoPen);
@@ -792,9 +815,9 @@ void CanvasView::drawNode(
         painter->restore();
     }
 
-    drawNodeBody(painter, node, polygon, bounds);
-    drawNodeLabel(painter, node, bounds);
-    drawSelection(painter, node, polygon, contentToWorld);
+    drawNodeBody(painter, effectiveNode, polygon, bounds);
+    drawNodeLabel(painter, effectiveNode, bounds);
+    drawSelection(painter, effectiveNode, polygon, contentToWorld);
 
     for (const NodeModel &child : sortedChildren(node)) {
         drawNode(painter, child, contentToWorld, depth + 1);
@@ -1314,4 +1337,37 @@ bool CanvasView::isSupportedImageResource(const QString &path) const
 {
     const QString suffix = QFileInfo(path).suffix().toLower();
     return suffix == "png" || suffix == "jpg" || suffix == "jpeg" || suffix == "bmp" || suffix == "webp";
+}
+
+NodeModel CanvasView::nodeWithAnimationPreview(const NodeModel &node) const
+{
+    NodeModel effectiveNode = node;
+    const auto overrideIt = animation_preview_overrides_.constFind(node.nodeId);
+    if (overrideIt == animation_preview_overrides_.constEnd()) {
+        return effectiveNode;
+    }
+
+    const QJsonObject properties = *overrideIt;
+    if (properties.contains("x")) {
+        effectiveNode.x = properties.value("x").toDouble(effectiveNode.x);
+    }
+    if (properties.contains("y")) {
+        effectiveNode.y = properties.value("y").toDouble(effectiveNode.y);
+    }
+    if (properties.contains("scaleX")) {
+        effectiveNode.scaleX = properties.value("scaleX").toDouble(effectiveNode.scaleX);
+    }
+    if (properties.contains("scaleY")) {
+        effectiveNode.scaleY = properties.value("scaleY").toDouble(effectiveNode.scaleY);
+    }
+    if (properties.contains("rotation")) {
+        effectiveNode.rotation = properties.value("rotation").toDouble(effectiveNode.rotation);
+    }
+    if (properties.contains("opacity")) {
+        effectiveNode.opacity = std::clamp(properties.value("opacity").toInt(effectiveNode.opacity), 0, 255);
+    }
+    if (properties.contains("visible")) {
+        effectiveNode.visible = properties.value("visible").toBool(effectiveNode.visible);
+    }
+    return effectiveNode;
 }

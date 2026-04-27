@@ -393,6 +393,92 @@ QJsonArray upsertKeyframe(QJsonArray keyframes, const QJsonObject &keyframe)
     return sortedKeyframes(next);
 }
 
+double curvedProgress(const QString &curve, double t)
+{
+    t = std::clamp(t, 0.0, 1.0);
+    if (curve == "Ease In") {
+        return t * t;
+    }
+    if (curve == "Ease Out") {
+        return 1.0 - (1.0 - t) * (1.0 - t);
+    }
+    if (curve == "Ease In Out") {
+        return t < 0.5 ? 2.0 * t * t : 1.0 - std::pow(-2.0 * t + 2.0, 2.0) / 2.0;
+    }
+    return t;
+}
+
+QJsonObject keyframeProperties(const QJsonObject &keyframe)
+{
+    return keyframe.value("properties").toObject(keyframe.value("transform").toObject());
+}
+
+QJsonObject interpolatedProperties(const QJsonObject &from, const QJsonObject &to, int frame)
+{
+    const int fromFrame = from.value("frame").toInt(0);
+    const int toFrame = to.value("frame").toInt(fromFrame);
+    if (toFrame <= fromFrame) {
+        return keyframeProperties(to);
+    }
+
+    const double t = curvedProgress(from.value("curve").toString("Linear"), (frame - fromFrame) / static_cast<double>(toFrame - fromFrame));
+    const QJsonObject fromProperties = keyframeProperties(from);
+    const QJsonObject toProperties = keyframeProperties(to);
+    QJsonObject result = fromProperties;
+    for (const QString &field : {QStringLiteral("x"), QStringLiteral("y"), QStringLiteral("scaleX"), QStringLiteral("scaleY"), QStringLiteral("rotation"), QStringLiteral("opacity")}) {
+        const double a = fromProperties.value(field).toDouble(0.0);
+        const double b = toProperties.value(field).toDouble(a);
+        result.insert(field, a + (b - a) * t);
+    }
+    result.insert("visible", t < 1.0 ? fromProperties.value("visible").toBool(true) : toProperties.value("visible").toBool(true));
+    return result;
+}
+
+QHash<QString, QJsonObject> sampledAnimationOverrides(const QJsonObject &clip, int frame)
+{
+    QHash<QString, QVector<QJsonObject>> keyframesByNode;
+    for (const QJsonValue &value : clip.value("keyframes").toArray()) {
+        if (!value.isObject()) {
+            continue;
+        }
+        const QJsonObject keyframe = value.toObject();
+        const QString nodeId = keyframe.value("nodeId").toString();
+        if (!nodeId.isEmpty()) {
+            keyframesByNode[nodeId].push_back(keyframe);
+        }
+    }
+
+    QHash<QString, QJsonObject> overrides;
+    for (auto it = keyframesByNode.begin(); it != keyframesByNode.end(); ++it) {
+        QVector<QJsonObject> keyframes = it.value();
+        std::sort(keyframes.begin(), keyframes.end(), [](const QJsonObject &left, const QJsonObject &right) {
+            return left.value("frame").toInt(0) < right.value("frame").toInt(0);
+        });
+
+        if (keyframes.isEmpty()) {
+            continue;
+        }
+        if (frame <= keyframes.first().value("frame").toInt(0)) {
+            overrides.insert(it.key(), keyframeProperties(keyframes.first()));
+            continue;
+        }
+        if (frame >= keyframes.last().value("frame").toInt(0)) {
+            overrides.insert(it.key(), keyframeProperties(keyframes.last()));
+            continue;
+        }
+
+        for (int index = 0; index + 1 < keyframes.size(); ++index) {
+            const int fromFrame = keyframes.at(index).value("frame").toInt(0);
+            const int toFrame = keyframes.at(index + 1).value("frame").toInt(0);
+            if (frame >= fromFrame && frame <= toFrame) {
+                overrides.insert(it.key(), interpolatedProperties(keyframes.at(index), keyframes.at(index + 1), frame));
+                break;
+            }
+        }
+    }
+    return overrides;
+}
+
 struct ResourceField
 {
     QString fieldName;
@@ -2661,6 +2747,9 @@ void MainWindow::refreshUiState()
     updateWindowTitle();
     updateModuleSummary();
     if (canvas_view_ != nullptr) {
+        if (!hasDocument) {
+            canvas_view_->clearAnimationPreviewOverrides();
+        }
         canvas_view_->setResourceRootPath(context_.projectModule().resourceRootPath());
         canvas_view_->refresh();
     }
@@ -4753,6 +4842,9 @@ void MainWindow::addAnimationEvent()
 void MainWindow::previewAnimation()
 {
     if (!context_.documentModule().hasOpenDocument()) {
+        if (canvas_view_ != nullptr) {
+            canvas_view_->clearAnimationPreviewOverrides();
+        }
         statusBar()->showMessage(tr("No animation timeline items to preview."), 3000);
         return;
     }
@@ -4762,11 +4854,33 @@ void MainWindow::previewAnimation()
         animation_clip_combo_ != nullptr ? animation_clip_combo_->currentIndex() : 0);
     const int itemCount = clip.value("keyframes").toArray().size() + clip.value("events").toArray().size();
     if (itemCount == 0) {
+        if (canvas_view_ != nullptr) {
+            canvas_view_->clearAnimationPreviewOverrides();
+        }
         statusBar()->showMessage(tr("No animation timeline items to preview."), 3000);
         return;
     }
 
-    statusBar()->showMessage(tr("Animation preview queued with %1 timeline item(s).").arg(itemCount), 3000);
+    const int frame = animation_frame_spin_ != nullptr ? animation_frame_spin_->value() : 0;
+    const QHash<QString, QJsonObject> overrides = sampledAnimationOverrides(clip, frame);
+    QStringList triggeredEvents;
+    for (const QJsonValue &value : clip.value("events").toArray()) {
+        if (value.isObject() && value.toObject().value("frame").toInt(0) == frame) {
+            triggeredEvents.push_back(value.toObject().value("name").toString("event"));
+        }
+    }
+
+    if (canvas_view_ != nullptr) {
+        QString label = tr("Animation Preview: %1 frame %2").arg(clip.value("name").toString("Default")).arg(frame);
+        if (!triggeredEvents.isEmpty()) {
+            label += tr(" events: %1").arg(triggeredEvents.join(", "));
+        }
+        canvas_view_->setAnimationPreviewOverrides(overrides, label);
+    }
+
+    statusBar()->showMessage(
+        tr("Animation preview applied at frame %1 with %2 keyed node(s).").arg(frame).arg(overrides.size()),
+        3000);
 }
 
 void MainWindow::saveSelectedAsPrefab()

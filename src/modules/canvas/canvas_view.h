@@ -3,6 +3,8 @@
 #include <QPoint>
 #include <QPointF>
 #include <QPolygonF>
+#include <QHash>
+#include <QJsonObject>
 #include <QLineF>
 #include <QString>
 #include <QStringList>
@@ -59,6 +61,8 @@ public:
         std::function<void(const QString &resourcePath, double x, double y)> createSpriteFromResourceHandler);
     void setReplaceResourceHandler(
         std::function<void(const QString &nodeId, const QString &resourcePath)> replaceResourceHandler);
+    void setAnimationPreviewOverrides(const QHash<QString, QJsonObject> &overrides, const QString &label);
+    void clearAnimationPreviewOverrides();
     void refresh();
 
 protected:
@@ -163,6 +167,7 @@ private:
     QPointF screenToDesignPosition(const QPointF &screenPosition) const;
     QString resourcePathFromDrop(const QDropEvent &event) const;
     bool isSupportedImageResource(const QString &path) const;
+    NodeModel nodeWithAnimationPreview(const NodeModel &node) const;
 
     DocumentModule *document_module_ = nullptr;
     QString resource_root_path_;
@@ -178,6 +183,8 @@ private:
     DragState drag_;
     BoxSelectionState box_selection_;
     QVector<QLineF> snap_lines_;
+    QHash<QString, QJsonObject> animation_preview_overrides_;
+    QString animation_preview_label_;
     std::function<void(const QString &nodeId, bool toggleSelection)> select_node_handler_;
     std::function<void(const QStringList &nodeIds, const QString &primaryNodeId)> select_nodes_handler_;
     std::function<void()> clear_selection_handler_;
