@@ -48,6 +48,7 @@ Second-phase items currently implemented:
 - Current document versus saved JSON change comparison
 - Plugin manifest, custom exporter config, and custom dock panel extension entries
 - Build script entry opens the workspace `build.ps1`
+- Package entry opens `package.ps1`, which copies the built executable and runs `windeployqt` when available
 
 Out of scope unless explicitly requested:
 

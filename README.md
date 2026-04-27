@@ -34,6 +34,7 @@
 - 当前文档与已保存 JSON 变更对比
 - 插件清单、自定义导出器配置和自定义面板入口
 - 工作区构建脚本入口
+- `package.ps1` 打包入口
 - 自定义 JSON 导出
 - cocos2d-x 运行时 `loadFromJson(path)` 还原
 
@@ -87,6 +88,7 @@
 ```powershell
 .\build.ps1
 .\run.ps1
+.\package.ps1
 ```
 
 默认脚本使用本机 Qt 路径：

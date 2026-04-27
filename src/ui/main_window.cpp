@@ -1247,11 +1247,11 @@ void MainWindow::openBuildScriptEntry()
 
 void MainWindow::createPackageEntry()
 {
-    const QString packageScriptPath = QDir(QCoreApplication::applicationDirPath()).absoluteFilePath("../../package.ps1");
+    const QString packageScriptPath = workspaceScriptPath("package.ps1");
     if (!QFileInfo::exists(packageScriptPath)) {
         QFile file(packageScriptPath);
         if (file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
-            file.write("param([string]$BuildDir = \"build\")\nWrite-Host \"Package entry placeholder for CocosEditor using $BuildDir.\"\n");
+            file.write("param([string]$BuildDir = \"build\", [string]$OutputDir = \"dist\")\nWrite-Host \"Package CocosEditor using $BuildDir into $OutputDir.\"\n");
             file.close();
         }
     }
