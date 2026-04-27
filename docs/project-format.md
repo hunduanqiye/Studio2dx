@@ -31,6 +31,7 @@
 MyGameUIProject/
   .cocoseditor/
     project.json
+    custom_controls.json
     templates/
       ConfirmDialog.prefab.json
   ui/
@@ -47,6 +48,8 @@ MyGameUIProject/
   - 编辑器私有配置目录
 - `.cocoseditor/project.json`
   - 当前项目的项目配置文件
+- `.cocoseditor/custom_controls.json`
+  - 当前项目已注册的自定义控件类型列表
 - `.cocoseditor/templates/`
   - 预制体和组件模板目录
 - `ui/`
@@ -113,6 +116,29 @@ MyGameUIProject/
 ```
 
 `nodes` 数组中的每个对象都必须符合 UI JSON 节点结构。保存片段时，如果父节点和子节点同时被选中，编辑器只保存最外层选中节点，避免重复保存同一棵子树。
+
+## 自定义控件注册
+
+项目打开时注册自定义控件，会写入：
+
+```text
+.cocoseditor/custom_controls.json
+```
+
+文件结构：
+
+```json
+{
+  "formatVersion": 1,
+  "customControls": [
+    {
+      "type": "MyWidget"
+    }
+  ]
+}
+```
+
+编辑器将注册类型加入新增节点列表，并按未知控件兼容规则保存节点。自定义控件节点的 `type` 使用注册名，`customData.customControl` 为 `true`。
 
 ## 项目配置文件
 

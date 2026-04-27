@@ -92,11 +92,25 @@ QStringList DocumentNodeFactory::supportedNodeTypes()
 
 bool DocumentNodeFactory::isSupportedNodeType(const QString &type)
 {
-    return supportedNodeTypes().contains(type);
+    if (supportedNodeTypes().contains(type)) {
+        return true;
+    }
+
+    return type.startsWith("Custom:") && type.size() > QStringLiteral("Custom:").size();
 }
 
 QJsonObject DocumentNodeFactory::createNode(const QString &type)
 {
+    if (type.startsWith("Custom:")) {
+        const QString customType = type.mid(QStringLiteral("Custom:").size()).trimmed();
+        QJsonObject object = createBaseNode(customType, customType);
+        QJsonObject customData;
+        customData.insert("customControl", true);
+        customData.insert("registeredType", customType);
+        object.insert("customData", customData);
+        return object;
+    }
+
     QJsonObject object = createBaseNode(type, type);
 
     if (type == "Sprite") {

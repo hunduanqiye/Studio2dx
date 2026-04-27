@@ -1016,6 +1016,27 @@ void MainWindow::registerCustomControlType()
         customTypes.sort(Qt::CaseInsensitive);
         settings.setValue("customControlTypes", customTypes);
     }
+
+    if (context_.projectModule().hasOpenProject()) {
+        const QString customControlPath =
+            QDir(context_.projectModule().projectRootPath()).filePath(".cocoseditor/custom_controls.json");
+        QJsonArray typesArray;
+        for (const QString &customType : customTypes) {
+            QJsonObject typeObject;
+            typeObject.insert("type", customType);
+            typesArray.append(typeObject);
+        }
+
+        QJsonObject document;
+        document.insert("formatVersion", 1);
+        document.insert("customControls", typesArray);
+        QFile file(customControlPath);
+        if (file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+            file.write(QJsonDocument(document).toJson(QJsonDocument::Indented));
+            file.close();
+        }
+    }
+
     statusBar()->showMessage(tr("Custom control registered: %1.").arg(typeName), 3000);
 }
 

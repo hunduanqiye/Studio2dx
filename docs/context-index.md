@@ -40,6 +40,7 @@ Second-phase items currently implemented:
 - Component template creation, listing, and insert
 - Reusable node fragment save and insert
 - Template instance source tracking and sync
+- Custom control registration and add-node support
 
 Out of scope unless explicitly requested:
 
