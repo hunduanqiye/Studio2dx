@@ -10,9 +10,12 @@
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QDesktopServices>
+#include <QDrag>
 #include <QDir>
 #include <QDirIterator>
 #include <QDockWidget>
+#include <QDragEnterEvent>
+#include <QDragMoveEvent>
 #include <QDropEvent>
 #include <QFileDialog>
 #include <QFileInfo>
@@ -38,6 +41,8 @@
 #include <QMessageBox>
 #include <QMenu>
 #include <QMenuBar>
+#include <QMimeData>
+#include <QMouseEvent>
 #include <QPixmap>
 #include <QPushButton>
 #include <QDoubleSpinBox>
@@ -274,6 +279,150 @@ protected:
     }
 };
 
+class ResourceListView : public QListView
+{
+public:
+    explicit ResourceListView(QWidget *parent = nullptr)
+        : QListView(parent)
+    {
+    }
+
+protected:
+    void mousePressEvent(QMouseEvent *event) override
+    {
+        if (event != nullptr) {
+            drag_start_index_ = indexAt(event->pos());
+            drag_start_pos_ = event->pos();
+        } else {
+            drag_start_index_ = QModelIndex();
+            drag_start_pos_ = QPoint();
+        }
+        QListView::mousePressEvent(event);
+    }
+
+    void mouseMoveEvent(QMouseEvent *event) override
+    {
+        if (event != nullptr &&
+            event->buttons().testFlag(Qt::LeftButton) &&
+            drag_start_index_.isValid() &&
+            (event->pos() - drag_start_pos_).manhattanLength() >= QApplication::startDragDistance()) {
+            startDragFromIndex(drag_start_index_);
+            drag_start_index_ = QModelIndex();
+            drag_start_pos_ = QPoint();
+            event->accept();
+            return;
+        }
+
+        QListView::mouseMoveEvent(event);
+    }
+
+    void startDrag(Qt::DropActions supportedActions) override
+    {
+        const QModelIndexList indexes = preferredIndexes();
+        if (indexes.isEmpty()) {
+            QListView::startDrag(supportedActions);
+            return;
+        }
+
+        startDragFromIndexes(indexes, supportedActions);
+    }
+
+private:
+    QModelIndexList preferredIndexes() const
+    {
+        QModelIndexList indexes = selectedIndexes();
+        if (indexes.isEmpty() && currentIndex().isValid()) {
+            indexes.push_back(currentIndex());
+        }
+        if (indexes.isEmpty() && drag_start_index_.isValid()) {
+            indexes.push_back(drag_start_index_);
+        }
+        return indexes;
+    }
+
+    void startDragFromIndex(const QModelIndex &index)
+    {
+        if (!index.isValid()) {
+            return;
+        }
+        QModelIndexList indexes;
+        indexes.push_back(index);
+        startDragFromIndexes(indexes, Qt::CopyAction);
+    }
+
+    void startDragFromIndexes(const QModelIndexList &indexes, Qt::DropActions supportedActions)
+    {
+        QList<QUrl> urls;
+        QStringList textLines;
+        for (const QModelIndex &index : indexes) {
+            if (!index.isValid()) {
+                continue;
+            }
+
+            QString filePath = index.data(QFileSystemModel::FilePathRole).toString().trimmed();
+            if (filePath.isEmpty()) {
+                const auto *proxyModel = qobject_cast<const QSortFilterProxyModel *>(index.model());
+                if (proxyModel != nullptr) {
+                    QModelIndex sourceIndex = proxyModel->mapToSource(index);
+                    const QAbstractItemModel *sourceModel = proxyModel->sourceModel();
+                    while (sourceModel != nullptr) {
+                        if (const auto *fileSystemModel = qobject_cast<const QFileSystemModel *>(sourceModel)) {
+                            filePath = fileSystemModel->filePath(sourceIndex).trimmed();
+                            break;
+                        }
+                        const auto *nextProxyModel = qobject_cast<const QSortFilterProxyModel *>(sourceModel);
+                        if (nextProxyModel == nullptr) {
+                            break;
+                        }
+                        sourceIndex = nextProxyModel->mapToSource(sourceIndex);
+                        sourceModel = nextProxyModel->sourceModel();
+                    }
+                }
+            }
+            if (filePath.isEmpty()) {
+                continue;
+            }
+
+            const QFileInfo info(filePath);
+            if (!info.exists()) {
+                continue;
+            }
+
+            const QString absolutePath = info.absoluteFilePath();
+            urls.push_back(QUrl::fromLocalFile(absolutePath));
+            textLines.push_back(absolutePath);
+        }
+
+        if (urls.isEmpty()) {
+            QListView::startDrag(supportedActions);
+            return;
+        }
+
+        auto *mimeData = new QMimeData();
+        mimeData->setUrls(urls);
+        mimeData->setText(textLines.join('\n'));
+
+        auto *drag = new QDrag(this);
+        drag->setMimeData(mimeData);
+        if (!indexes.isEmpty()) {
+            const QVariant iconData = indexes.first().data(Qt::DecorationRole);
+            if (iconData.canConvert<QIcon>()) {
+                const QIcon icon = qvariant_cast<QIcon>(iconData);
+                const QPixmap pixmap = icon.pixmap(QSize(48, 48));
+                if (!pixmap.isNull()) {
+                    drag->setPixmap(pixmap);
+                    drag->setHotSpot(QPoint(pixmap.width() / 2, pixmap.height() / 2));
+                }
+            }
+        }
+
+        drag->exec(Qt::CopyAction);
+    }
+
+    QModelIndex drag_start_index_;
+    QPoint drag_start_pos_;
+};
+
 QString hierarchyParentNodeId(DocumentModule &documentModule)
 {
     const NodeModel *selectedNode = documentModule.selectedNode();
@@ -419,6 +568,191 @@ protected:
 
 private:
     std::function<void(const QString &sourceNodeId, const QString &targetParentNodeId, int targetIndex)> move_node_handler_;
+};
+
+class ResourceDropLineEdit : public QLineEdit
+{
+public:
+    explicit ResourceDropLineEdit(QWidget *parent = nullptr)
+        : QLineEdit(parent)
+    {
+        setAcceptDrops(true);
+    }
+
+    void setResourceRootPath(const QString &resourceRootPath)
+    {
+        resource_root_path_ = resourceRootPath;
+    }
+
+    void setDropHandler(std::function<void(const QString &resourcePath)> handler)
+    {
+        drop_handler_ = std::move(handler);
+    }
+
+    void setDropErrorHandler(std::function<void(const QString &message)> handler)
+    {
+        drop_error_handler_ = std::move(handler);
+    }
+
+protected:
+    void dragEnterEvent(QDragEnterEvent *event) override
+    {
+        if (canAcceptMimeData(event->mimeData())) {
+            event->acceptProposedAction();
+            return;
+        }
+
+        event->ignore();
+    }
+
+    void dragMoveEvent(QDragMoveEvent *event) override
+    {
+        if (canAcceptMimeData(event->mimeData())) {
+            event->acceptProposedAction();
+            return;
+        }
+
+        event->ignore();
+    }
+
+    void dropEvent(QDropEvent *event) override
+    {
+        QString errorMessage;
+        const QString resourcePath = resourcePathFromMimeData(event->mimeData(), &errorMessage);
+        if (resourcePath.isEmpty()) {
+            if (!errorMessage.isEmpty() && drop_error_handler_) {
+                drop_error_handler_(errorMessage);
+            }
+            event->ignore();
+            return;
+        }
+
+        if (!drop_handler_) {
+            event->ignore();
+            return;
+        }
+
+        drop_handler_(resourcePath);
+        event->acceptProposedAction();
+    }
+
+private:
+    bool canAcceptMimeData(const QMimeData *mimeData) const
+    {
+        if (mimeData == nullptr) {
+            return false;
+        }
+        return mimeData->hasUrls() || mimeData->hasText() || mimeData->hasFormat("application/x-qabstractitemmodeldatalist");
+    }
+
+    QString resourcePathFromMimeData(const QMimeData *mimeData, QString *errorMessage) const
+    {
+        if (errorMessage != nullptr) {
+            errorMessage->clear();
+        }
+
+        if (resource_root_path_.trimmed().isEmpty()) {
+            if (errorMessage != nullptr) {
+                *errorMessage = QObject::tr("resourceRoot unavailable.");
+            }
+            return QString();
+        }
+        if (mimeData == nullptr || !mimeData->hasUrls()) {
+            // Continue to parse text/model payloads from in-app drags.
+        }
+
+        QStringList candidatePaths;
+        const QDir resourceRoot(resource_root_path_);
+        bool hasCandidatePath = false;
+        bool hasImageFile = false;
+        bool hasInResourceRootImage = false;
+
+        if (mimeData->hasUrls()) {
+            for (const QUrl &url : mimeData->urls()) {
+                if (!url.isLocalFile()) {
+                    continue;
+                }
+                candidatePaths.push_back(url.toLocalFile());
+            }
+        }
+
+        if (mimeData->hasText()) {
+            const QStringList lines = mimeData->text().split('\n', Qt::SkipEmptyParts);
+            for (QString line : lines) {
+                line = line.trimmed();
+                if (line.isEmpty()) {
+                    continue;
+                }
+                const QUrl url(line);
+                if (url.isValid() && url.isLocalFile()) {
+                    candidatePaths.push_back(url.toLocalFile());
+                    continue;
+                }
+                candidatePaths.push_back(line);
+            }
+        }
+
+        if (mimeData->hasFormat("application/x-qabstractitemmodeldatalist")) {
+            const QByteArray encodedData = mimeData->data("application/x-qabstractitemmodeldatalist");
+            QDataStream stream(encodedData);
+            while (!stream.atEnd()) {
+                int row = 0;
+                int column = 0;
+                QMap<int, QVariant> roleDataMap;
+                stream >> row >> column >> roleDataMap;
+                Q_UNUSED(row);
+                Q_UNUSED(column);
+                const QVariant filePathData = roleDataMap.value(static_cast<int>(QFileSystemModel::FilePathRole));
+                if (filePathData.canConvert<QString>()) {
+                    const QString filePath = filePathData.toString().trimmed();
+                    if (!filePath.isEmpty()) {
+                        candidatePaths.push_back(filePath);
+                    }
+                }
+            }
+        }
+
+        for (const QString &candidatePath : candidatePaths) {
+            const QFileInfo fileInfo(candidatePath);
+            if (!fileInfo.exists() || !fileInfo.isFile()) {
+                continue;
+            }
+
+            hasCandidatePath = true;
+            const QString absolutePath = fileInfo.absoluteFilePath();
+            if (!isSupportedImageResourcePath(absolutePath)) {
+                continue;
+            }
+            hasImageFile = true;
+
+            const QString relativePath = resourceRoot.relativeFilePath(absolutePath);
+            if (relativePath.startsWith("../") || relativePath == "..") {
+                continue;
+            }
+
+            hasInResourceRootImage = true;
+            QString normalizedPath = QDir::cleanPath(relativePath);
+            normalizedPath.replace('\\', '/');
+            return normalizedPath;
+        }
+
+        if (errorMessage != nullptr) {
+            if (!hasCandidatePath) {
+                *errorMessage = QObject::tr("Drop a local image file.");
+            } else if (!hasImageFile) {
+                *errorMessage = QObject::tr("Only image resources are supported.");
+            } else if (!hasInResourceRootImage) {
+                *errorMessage = QObject::tr("Dropped image must be inside resourceRoot.");
+            } else {
+                *errorMessage = QObject::tr("Invalid dropped resource.");
+            }
+        }
+        return QString();
+    }
+
+    QString resource_root_path_;
+    std::function<void(const QString &resourcePath)> drop_handler_;
+    std::function<void(const QString &message)> drop_error_handler_;
 };
 
 const NodeModel *findNodeById(const NodeModel &node, const QString &nodeId)
@@ -3053,11 +3387,13 @@ void MainWindow::setupResourceDock()
         updateResourcePreview();
     });
 
-    resource_list_ = new QListView(rightPanel);
+    resource_list_ = new ResourceListView(rightPanel);
     resource_list_->setModel(resource_filter_model_);
     resource_list_->setSelectionMode(QAbstractItemView::SingleSelection);
     resource_list_->setEditTriggers(QAbstractItemView::NoEditTriggers);
     resource_list_->setDragEnabled(true);
+    resource_list_->setDragDropMode(QAbstractItemView::DragOnly);
+    resource_list_->setDefaultDropAction(Qt::CopyAction);
     resource_list_->setContextMenuPolicy(Qt::CustomContextMenu);
     resource_list_->setViewMode(QListView::IconMode);
     resource_list_->setIconSize(QSize(64, 64));
@@ -4148,6 +4484,32 @@ void MainWindow::updateInspectorPanel()
         }
     };
 
+    auto makeImageResourceEdit =
+        [this, handleResourceEditResult](
+            const QString &initialValue,
+            const QString &failureTitle,
+            const std::function<DocumentOperationResult(const QString &)> &submitResource) -> QLineEdit * {
+        auto *resourceEdit = new ResourceDropLineEdit(inspector_content_);
+        resourceEdit->setText(initialValue);
+        resourceEdit->setResourceRootPath(context_.projectModule().resourceRootPath());
+        resourceEdit->setDropErrorHandler([this](const QString &message) {
+            QMessageBox::warning(this, tr("Drop Resource Failed"), message);
+        });
+        resourceEdit->setDropHandler([this, resourceEdit, submitResource, handleResourceEditResult, failureTitle](const QString &resourcePath) {
+            const DocumentOperationResult result = submitResource(resourcePath);
+            if (result.success) {
+                resourceEdit->setText(resourcePath);
+                addRecentResourcePath(resourcePath);
+            }
+            handleResourceEditResult(result, failureTitle);
+        });
+        connect(resourceEdit, &QLineEdit::editingFinished, this, [resourceEdit, submitResource, handleResourceEditResult, failureTitle]() {
+            const DocumentOperationResult result = submitResource(resourceEdit->text());
+            handleResourceEditResult(result, failureTitle);
+        });
+        return resourceEdit;
+    };
+
     auto makeInspectorResourcePreview = [this, selectedNode](const QStringList &fieldNames) -> QWidget * {
         QString fieldName;
         QString resourcePath;
@@ -4270,12 +4632,22 @@ void MainWindow::updateInspectorPanel()
                 tr("Update Vertical Align Failed")));
         inspector_form_layout_->addRow(tr("Color"), makeColorEditor(selectedNode->rawObject, "color"));
     } else if (selectedNode->type == "Sprite" || selectedNode->type == "ImageView") {
-        auto *resourceEdit = new QLineEdit(selectedNode->rawObject.value("resource").toString(), inspector_content_);
-        connect(resourceEdit, &QLineEdit::editingFinished, this, [this, resourceEdit, nodeId = selectedNode->nodeId, handleResourceEditResult]() {
-            handleResourceEditResult(
-                context_.commandModule().setNodeResource(nodeId, resourceEdit->text()),
-                tr("Update Resource Failed"));
-        });
+        QLineEdit *resourceEdit = nullptr;
+        if (selectedNode->type == "Sprite") {
+            resourceEdit = makeImageResourceEdit(
+                selectedNode->rawObject.value("resource").toString(),
+                tr("Update Resource Failed"),
+                [this, nodeId = selectedNode->nodeId](const QString &resourcePath) {
+                    return context_.commandModule().setNodeResource(nodeId, resourcePath);
+                });
+        } else {
+            resourceEdit = new QLineEdit(selectedNode->rawObject.value("resource").toString(), inspector_content_);
+            connect(resourceEdit, &QLineEdit::editingFinished, this, [this, resourceEdit, nodeId = selectedNode->nodeId, handleResourceEditResult]() {
+                handleResourceEditResult(
+                    context_.commandModule().setNodeResource(nodeId, resourceEdit->text()),
+                    tr("Update Resource Failed"));
+            });
+        }
         inspector_form_layout_->addRow(tr("Resource"), resourceEdit);
         inspector_form_layout_->addRow(tr("Color"), makeColorEditor(selectedNode->rawObject, "color"));
 
@@ -4296,42 +4668,27 @@ void MainWindow::updateInspectorPanel()
             inspector_form_layout_->addRow(tr("Resource Preview"), preview);
         }
     } else if (selectedNode->type == "Button") {
-        auto *normalResourceEdit =
-            new QLineEdit(selectedNode->rawObject.value("normalResource").toString(), inspector_content_);
-        connect(
-            normalResourceEdit,
-            &QLineEdit::editingFinished,
-            this,
-            [this, normalResourceEdit, nodeId = selectedNode->nodeId, handleResourceEditResult]() {
-                handleResourceEditResult(
-                    context_.commandModule().setButtonNormalResource(nodeId, normalResourceEdit->text()),
-                    tr("Update Normal Resource Failed"));
+        auto *normalResourceEdit = makeImageResourceEdit(
+            selectedNode->rawObject.value("normalResource").toString(),
+            tr("Update Normal Resource Failed"),
+            [this, nodeId = selectedNode->nodeId](const QString &resourcePath) {
+                return context_.commandModule().setButtonNormalResource(nodeId, resourcePath);
             });
         inspector_form_layout_->addRow(tr("Normal Resource"), normalResourceEdit);
 
-        auto *pressedResourceEdit =
-            new QLineEdit(selectedNode->rawObject.value("pressedResource").toString(), inspector_content_);
-        connect(
-            pressedResourceEdit,
-            &QLineEdit::editingFinished,
-            this,
-            [this, pressedResourceEdit, nodeId = selectedNode->nodeId, handleResourceEditResult]() {
-                handleResourceEditResult(
-                    context_.commandModule().setButtonPressedResource(nodeId, pressedResourceEdit->text()),
-                    tr("Update Pressed Resource Failed"));
+        auto *pressedResourceEdit = makeImageResourceEdit(
+            selectedNode->rawObject.value("pressedResource").toString(),
+            tr("Update Pressed Resource Failed"),
+            [this, nodeId = selectedNode->nodeId](const QString &resourcePath) {
+                return context_.commandModule().setButtonPressedResource(nodeId, resourcePath);
             });
         inspector_form_layout_->addRow(tr("Pressed Resource"), pressedResourceEdit);
 
-        auto *disabledResourceEdit =
-            new QLineEdit(selectedNode->rawObject.value("disabledResource").toString(), inspector_content_);
-        connect(
-            disabledResourceEdit,
-            &QLineEdit::editingFinished,
-            this,
-            [this, disabledResourceEdit, nodeId = selectedNode->nodeId, handleResourceEditResult]() {
-                handleResourceEditResult(
-                    context_.commandModule().setButtonDisabledResource(nodeId, disabledResourceEdit->text()),
-                    tr("Update Disabled Resource Failed"));
+        auto *disabledResourceEdit = makeImageResourceEdit(
+            selectedNode->rawObject.value("disabledResource").toString(),
+            tr("Update Disabled Resource Failed"),
+            [this, nodeId = selectedNode->nodeId](const QString &resourcePath) {
+                return context_.commandModule().setButtonDisabledResource(nodeId, resourcePath);
             });
         inspector_form_layout_->addRow(tr("Disabled Resource"), disabledResourceEdit);
 
