@@ -78,7 +78,7 @@
 | `frame` | `number` | 是 | `0` | 关键帧所在帧 |
 | `nodeId` | `string` | 是 | 无 | 绑定节点 ID |
 | `nodeName` | `string` | 否 | `nodeId` | 记录时的节点名，便于面板显示 |
-| `curve` | `string` | 否 | `"Linear"` | 到下一关键帧的插值曲线 |
+| `curve` | `string` | 否 | `"Linear"` | 到下一关键帧的插值曲线，允许 `"Linear"`、`"Ease In"`、`"Ease Out"`、`"Ease In Out"` |
 | `properties` | `object` | 是 | 无 | 关键帧属性快照 |
 
 `properties` 当前支持：

@@ -33,6 +33,7 @@ Second-phase items currently implemented:
 
 - Animation timeline editing
 - Keyframe animation data editing
+- Keyframe curve editing
 
 Out of scope unless explicitly requested:
 

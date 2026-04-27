@@ -32,6 +32,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QListWidgetItem>
 #include <QMessageBox>
 #include <QMenu>
 #include <QMenuBar>
@@ -110,6 +111,10 @@ void MainWindow::createDocument()
 
 namespace
 {
+constexpr int kTimelineKindRole = Qt::UserRole + 1;
+constexpr int kTimelineFrameRole = Qt::UserRole + 2;
+constexpr int kTimelineNodeIdRole = Qt::UserRole + 3;
+
 bool isSupportedImageResourcePath(const QString &path)
 {
     const QString suffix = QFileInfo(path).suffix().toLower();
@@ -2122,6 +2127,64 @@ void MainWindow::setupAnimationDock()
     buttonRow->addWidget(preview_animation_button_);
 
     animation_list_ = new QListWidget(container);
+    connect(animation_list_, &QListWidget::currentItemChanged, this, [this](QListWidgetItem *current) {
+        if (current == nullptr || !current->data(kTimelineFrameRole).isValid()) {
+            return;
+        }
+
+        animation_frame_spin_->setValue(current->data(kTimelineFrameRole).toInt());
+        if (current->data(kTimelineKindRole).toString() == "keyframe") {
+            animation_curve_combo_->blockSignals(true);
+            const QJsonObject clip = animationClipAt(context_.documentModule().animations(), animation_clip_combo_->currentIndex());
+            for (const QJsonValue &value : clip.value("keyframes").toArray()) {
+                if (!value.isObject()) {
+                    continue;
+                }
+                const QJsonObject keyframe = value.toObject();
+                if (keyframe.value("nodeId").toString() == current->data(kTimelineNodeIdRole).toString() &&
+                    keyframe.value("frame").toInt(0) == current->data(kTimelineFrameRole).toInt()) {
+                    const int curveIndex = animation_curve_combo_->findText(keyframe.value("curve").toString("Linear"));
+                    animation_curve_combo_->setCurrentIndex(curveIndex >= 0 ? curveIndex : 0);
+                    break;
+                }
+            }
+            animation_curve_combo_->blockSignals(false);
+        }
+    });
+    connect(animation_curve_combo_, &QComboBox::currentTextChanged, this, [this](const QString &curve) {
+        if (!context_.documentModule().hasOpenDocument() || animation_list_ == nullptr) {
+            return;
+        }
+
+        QListWidgetItem *current = animation_list_->currentItem();
+        if (current == nullptr || current->data(kTimelineKindRole).toString() != "keyframe") {
+            return;
+        }
+
+        QJsonArray animations = normalizedAnimations(context_.documentModule().animations());
+        int clipIndex = animation_clip_combo_->currentIndex();
+        if (clipIndex < 0 || clipIndex >= animations.size()) {
+            clipIndex = 0;
+        }
+
+        QJsonObject clip = animations.at(clipIndex).toObject();
+        QJsonArray keyframes;
+        const QString nodeId = current->data(kTimelineNodeIdRole).toString();
+        const int frame = current->data(kTimelineFrameRole).toInt();
+        for (const QJsonValue &value : clip.value("keyframes").toArray()) {
+            if (!value.isObject()) {
+                continue;
+            }
+            QJsonObject keyframe = value.toObject();
+            if (keyframe.value("nodeId").toString() == nodeId && keyframe.value("frame").toInt(0) == frame) {
+                keyframe.insert("curve", curve);
+            }
+            keyframes.push_back(keyframe);
+        }
+        clip.insert("keyframes", sortedKeyframes(keyframes));
+        animations.replace(clipIndex, normalizedAnimationClip(clip, clipIndex));
+        handleDocumentResult(context_.commandModule().setAnimations(animations), tr("Update Keyframe Curve Failed"));
+    });
     layout->addLayout(clipRow);
     layout->addLayout(metadataRow);
     layout->addLayout(timelineRow);
@@ -4571,20 +4634,26 @@ void MainWindow::updateAnimationPanel()
     {
         int frame = 0;
         QString label;
+        QString kind;
+        QString nodeId;
     };
     QVector<TimelineRow> rows;
     const QJsonArray keyframes = clip.value("keyframes").toArray();
     for (const QJsonValue &value : keyframes) {
         if (value.isObject()) {
             const QJsonObject item = value.toObject();
-            rows.push_back({item.value("frame").toInt(0), timelineItemLabel(item, "keyframe")});
+            rows.push_back({
+                item.value("frame").toInt(0),
+                timelineItemLabel(item, "keyframe"),
+                "keyframe",
+                item.value("nodeId").toString()});
         }
     }
     const QJsonArray events = clip.value("events").toArray();
     for (const QJsonValue &value : events) {
         if (value.isObject()) {
             const QJsonObject item = value.toObject();
-            rows.push_back({item.value("frame").toInt(0), timelineItemLabel(item, "event")});
+            rows.push_back({item.value("frame").toInt(0), timelineItemLabel(item, "event"), "event", QString()});
         }
     }
 
@@ -4598,7 +4667,10 @@ void MainWindow::updateAnimationPanel()
     }
 
     for (const TimelineRow &row : rows) {
-        animation_list_->addItem(row.label);
+        auto *item = new QListWidgetItem(row.label, animation_list_);
+        item->setData(kTimelineKindRole, row.kind);
+        item->setData(kTimelineFrameRole, row.frame);
+        item->setData(kTimelineNodeIdRole, row.nodeId);
     }
 }
 
