@@ -33,6 +33,10 @@ MyGameUIProject/
     project.json
     custom_controls.json
     shared_templates/
+    plugins/
+      plugins.json
+    exporters/
+      custom_exporter.json
     templates/
       ConfirmDialog.prefab.json
   ui/
@@ -53,6 +57,10 @@ MyGameUIProject/
   - 当前项目已注册的自定义控件类型列表
 - `.cocoseditor/shared_templates/`
   - 团队共享模板导出目录
+- `.cocoseditor/plugins/`
+  - 插件目录和插件清单
+- `.cocoseditor/exporters/`
+  - 自定义导出器配置目录
 - `.cocoseditor/templates/`
   - 预制体和组件模板目录
 - `ui/`
@@ -174,6 +182,31 @@ res/ui/button/start.png.lock
 ```
 
 再次执行锁定操作会删除该锁文件。锁文件内容为 UTC ISO 时间戳，用于团队流程或外部工具识别该资源当前被锁定。
+
+## 工具扩展配置
+
+插件系统入口会创建并打开：
+
+```text
+.cocoseditor/plugins/plugins.json
+```
+
+首版清单结构：
+
+```json
+{
+  "formatVersion": 1,
+  "plugins": []
+}
+```
+
+自定义导出器入口会创建：
+
+```text
+.cocoseditor/exporters/custom_exporter.json
+```
+
+自定义面板扩展入口会在当前工作区创建一个可停靠面板，并加入视图菜单，供后续扩展内容挂载。
 
 ## 项目配置文件
 

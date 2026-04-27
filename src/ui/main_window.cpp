@@ -1114,6 +1114,17 @@ void MainWindow::managePlugins()
 
     const QString pluginsDirectory = QDir(context_.projectModule().projectRootPath()).filePath(".cocoseditor/plugins");
     QDir().mkpath(pluginsDirectory);
+    const QString manifestPath = QDir(pluginsDirectory).filePath("plugins.json");
+    if (!QFileInfo::exists(manifestPath)) {
+        QJsonObject manifest;
+        manifest.insert("formatVersion", 1);
+        manifest.insert("plugins", QJsonArray{});
+        QFile file(manifestPath);
+        if (file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+            file.write(QJsonDocument(manifest).toJson(QJsonDocument::Indented));
+            file.close();
+        }
+    }
     QDesktopServices::openUrl(QUrl::fromLocalFile(pluginsDirectory));
 }
 

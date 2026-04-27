@@ -46,6 +46,7 @@ Second-phase items currently implemented:
 - Team shared template export
 - Resource lock file toggle from resource panel
 - Current document versus saved JSON change comparison
+- Plugin manifest, custom exporter config, and custom dock panel extension entries
 
 Out of scope unless explicitly requested:
 
