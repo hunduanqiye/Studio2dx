@@ -89,7 +89,17 @@ MyGameUIProject/
 - `componentType` 为模板根节点控件类型
 - `rootNode` 为符合 UI JSON 节点结构的根节点对象
 
-插入模板时，编辑器读取 `rootNode` 并通过命令层插入到当前选中节点下；没有选中节点时插入到文档根节点下。
+插入模板时，编辑器读取 `rootNode` 并通过命令层插入到当前选中节点下；没有选中节点时插入到文档根节点下。插入后的根节点会在 `customData.templateInstance` 中记录模板来源：
+
+```json
+{
+  "sourcePath": ".cocoseditor/templates/ButtonTemplate.component.json",
+  "templateType": "ComponentTemplate",
+  "nodeIndex": 0
+}
+```
+
+模板实例同步会根据 `sourcePath` 重新读取模板文件，并用对应节点内容更新实例。同步时保留实例当前 `transform`，并保留 `customData.templateInstance` 绑定信息。
 
 复用节点片段文件结构：
 

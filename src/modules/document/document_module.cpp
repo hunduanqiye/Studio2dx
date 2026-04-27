@@ -295,6 +295,33 @@ DocumentOperationResult DocumentModule::insertChildNode(
     return makeSuccessResult("Node inserted.");
 }
 
+DocumentOperationResult DocumentModule::replaceNodeObject(const QString &nodeId, const QJsonObject &nodeObject)
+{
+    if (!state_.isOpen) {
+        return makeFailureResult("There is no open document.");
+    }
+
+    if (nodeId == state_.rootNodeModel.nodeId) {
+        return makeFailureResult("Replacing the root node is not allowed.");
+    }
+
+    if (!nodeObject.value("type").isString()) {
+        return makeFailureResult("Replacement node must contain a node type.");
+    }
+
+    if (!nodeExists(nodeId)) {
+        return makeFailureResult(QString("Node not found: %1").arg(nodeId));
+    }
+
+    if (!replaceNodeInObject(&state_.rootNode, splitNodePath(nodeId), 0, nodeObject)) {
+        return makeFailureResult(QString("Failed to replace node: %1").arg(nodeId));
+    }
+
+    state_.isDirty = true;
+    rebuildDocumentTree(nodeId);
+    return makeSuccessResult("Node replaced.");
+}
+
 DocumentOperationResult DocumentModule::moveNodeToParent(
     const QString &nodeId,
     const QString &targetParentNodeId,
@@ -1168,6 +1195,37 @@ bool DocumentModule::insertChildNodeInObject(
     }
 
     children[childIndex] = childNode;
+    nodeObject->insert("children", children);
+    return true;
+}
+
+bool DocumentModule::replaceNodeInObject(
+    QJsonObject *nodeObject,
+    const QStringList &pathParts,
+    int depth,
+    const QJsonObject &replacementObject)
+{
+    if (nodeObject == nullptr || depth >= pathParts.size()) {
+        return false;
+    }
+
+    if (depth == pathParts.size() - 1) {
+        *nodeObject = replacementObject;
+        return true;
+    }
+
+    const int childIndex = pathParts.at(depth + 1).toInt();
+    QJsonArray children = nodeObject->value("children").toArray();
+    if (childIndex < 0 || childIndex >= children.size() || !children.at(childIndex).isObject()) {
+        return false;
+    }
+
+    QJsonObject childObject = children.at(childIndex).toObject();
+    if (!replaceNodeInObject(&childObject, pathParts, depth + 1, replacementObject)) {
+        return false;
+    }
+
+    children[childIndex] = childObject;
     nodeObject->insert("children", children);
     return true;
 }

@@ -108,6 +108,40 @@ DocumentOperationResult CommandModule::insertChildNode(const QString &parentNode
     return makeSuccessResult("Node pasted.");
 }
 
+DocumentOperationResult CommandModule::replaceNodeObject(const QString &nodeId, const QJsonObject &nodeObject)
+{
+    if (nodeId == "root") {
+        return makeFailureResult("Replacing the root node is not allowed.");
+    }
+
+    const NodeModel *node = findNodeById(nodeId);
+    if (node == nullptr) {
+        return makeFailureResult(QString("Node not found: %1").arg(nodeId));
+    }
+
+    if (!nodeObject.value("type").isString()) {
+        return makeFailureResult("Replacement node must contain a node type.");
+    }
+
+    if (node->rawObject == nodeObject) {
+        return makeSuccessResult("Node unchanged.");
+    }
+
+    EditorCommand command;
+    command.type = EditorCommand::Type::ReplaceNodeObject;
+    command.nodeId = nodeId;
+    command.oldObject = node->rawObject;
+    command.newObject = nodeObject;
+
+    const DocumentOperationResult result = document_module_.replaceNodeObject(nodeId, nodeObject);
+    if (result.success) {
+        undo_stack_.push_back(command);
+        redo_stack_.clear();
+    }
+
+    return result;
+}
+
 DocumentOperationResult CommandModule::deleteNode(const QString &nodeId)
 {
     if (nodeId == "root") {
@@ -847,6 +881,8 @@ DocumentOperationResult CommandModule::undo()
         if (result.success) {
             command.nodeId = document_module_.selection().primaryNodeId;
         }
+    } else if (command.type == EditorCommand::Type::ReplaceNodeObject) {
+        result = document_module_.replaceNodeObject(command.nodeId, command.oldObject);
     } else if (command.type == EditorCommand::Type::MoveNode) {
         result = document_module_.setNodePosition(command.nodeId, command.oldX, command.oldY);
     } else if (command.type == EditorCommand::Type::MoveNodes) {
@@ -956,6 +992,8 @@ DocumentOperationResult CommandModule::redo()
         if (result.success) {
             command.nodeId = document_module_.selection().primaryNodeId;
         }
+    } else if (command.type == EditorCommand::Type::ReplaceNodeObject) {
+        result = document_module_.replaceNodeObject(command.nodeId, command.newObject);
     } else if (command.type == EditorCommand::Type::MoveNode) {
         result = document_module_.setNodePosition(command.nodeId, command.newX, command.newY);
     } else if (command.type == EditorCommand::Type::MoveNodes) {
@@ -1115,6 +1153,9 @@ QStringList CommandModule::historyLabels() const
         }
         if (type == EditorCommand::Type::MoveNodeHierarchy) {
             return QString("Move Hierarchy");
+        }
+        if (type == EditorCommand::Type::ReplaceNodeObject) {
+            return QString("Replace Node");
         }
         if (type == EditorCommand::Type::MoveNode || type == EditorCommand::Type::MoveNodes) {
             return QString("Move");

@@ -184,6 +184,31 @@ QString safeTemplateBaseName(QString name)
     return name;
 }
 
+QString normalizedProjectRelativePath(const QString &projectRootPath, const QString &filePath)
+{
+    QString path = QDir(projectRootPath).relativeFilePath(filePath);
+    path = QDir::cleanPath(path);
+    path.replace('\\', '/');
+    return path;
+}
+
+QJsonObject nodeObjectWithTemplateInstance(
+    QJsonObject nodeObject,
+    const QString &sourcePath,
+    const QString &templateType,
+    int nodeIndex)
+{
+    QJsonObject instanceObject;
+    instanceObject.insert("sourcePath", sourcePath);
+    instanceObject.insert("templateType", templateType);
+    instanceObject.insert("nodeIndex", nodeIndex);
+
+    QJsonObject customData = nodeObject.value("customData").toObject();
+    customData.insert("templateInstance", instanceObject);
+    nodeObject.insert("customData", customData);
+    return nodeObject;
+}
+
 class HierarchyTreeWidget : public QTreeWidget
 {
 public:
@@ -618,6 +643,14 @@ struct NodeNameMatch
     QString name;
 };
 
+struct TemplateInstanceRef
+{
+    QString nodeId;
+    QString sourcePath;
+    int nodeIndex = 0;
+    QJsonObject instanceObject;
+};
+
 void collectNodeNameMatches(const NodeModel &node, const QString &findText, QVector<NodeNameMatch> *matches)
 {
     if (matches == nullptr) {
@@ -641,6 +674,33 @@ void collectSelectableNodeIds(const NodeModel &node, QStringList *nodeIds)
 
     for (const NodeModel &child : node.children) {
         collectSelectableNodeIds(child, nodeIds);
+    }
+}
+
+void collectTemplateInstanceRefs(
+    const NodeModel &node,
+    QVector<TemplateInstanceRef> *refs,
+    bool ancestorIsTemplateInstance = false)
+{
+    if (refs == nullptr) {
+        return;
+    }
+
+    const QJsonObject customData = node.rawObject.value("customData").toObject();
+    const QJsonObject instanceObject = customData.value("templateInstance").toObject();
+    const QString sourcePath = instanceObject.value("sourcePath").toString();
+    const bool isTemplateInstance = node.nodeId != "root" && !sourcePath.trimmed().isEmpty();
+    if (isTemplateInstance && !ancestorIsTemplateInstance) {
+        refs->push_back(TemplateInstanceRef{
+            node.nodeId,
+            sourcePath,
+            instanceObject.value("nodeIndex").toInt(0),
+            instanceObject});
+    }
+
+    const bool childAncestorIsTemplateInstance = ancestorIsTemplateInstance || isTemplateInstance;
+    for (const NodeModel &child : node.children) {
+        collectTemplateInstanceRefs(child, refs, childAncestorIsTemplateInstance);
     }
 }
 }
@@ -5148,6 +5208,9 @@ void MainWindow::insertPrefabTemplate()
     }
 
     const QJsonObject templateObject = document.object();
+    const QString relativeTemplatePath =
+        normalizedProjectRelativePath(context_.projectModule().projectRootPath(), filePath);
+    const QString templateType = templateObject.value("type").toString("RawNode");
     DocumentModule &documentModule = context_.documentModule();
     const QString targetParentNodeId = hierarchyParentNodeId(documentModule);
     QJsonArray nodes = templateObject.value("nodes").toArray();
@@ -5162,17 +5225,19 @@ void MainWindow::insertPrefabTemplate()
     }
 
     int insertedCount = 0;
-    for (const QJsonValue &value : nodes) {
+    for (int nodeIndex = 0; nodeIndex < nodes.size(); ++nodeIndex) {
+        const QJsonValue value = nodes.at(nodeIndex);
         if (!value.isObject()) {
             continue;
         }
 
-        const QJsonObject nodeObject = value.toObject();
+        QJsonObject nodeObject = value.toObject();
         if (!nodeObject.value("type").isString()) {
             QMessageBox::warning(this, tr("Insert Component Failed"), tr("Every fragment node must contain a node type."));
             refreshUiState();
             return;
         }
+        nodeObject = nodeObjectWithTemplateInstance(nodeObject, relativeTemplatePath, templateType, nodeIndex);
 
         const DocumentOperationResult result =
             context_.commandModule().insertChildNode(targetParentNodeId, nodeObject);
@@ -5190,7 +5255,90 @@ void MainWindow::insertPrefabTemplate()
 
 void MainWindow::syncPrefabInstances()
 {
-    statusBar()->showMessage(tr("Prefab instance sync completed for current document."), 3000);
+    if (!context_.projectModule().hasOpenProject() || !context_.documentModule().hasOpenDocument()) {
+        return;
+    }
+
+    const NodeModel *rootNode = context_.documentModule().rootNodeModel();
+    if (rootNode == nullptr) {
+        return;
+    }
+
+    QVector<TemplateInstanceRef> refs;
+    collectTemplateInstanceRefs(*rootNode, &refs);
+    if (refs.isEmpty()) {
+        statusBar()->showMessage(tr("No template instances found in current document."), 3000);
+        return;
+    }
+
+    int syncedCount = 0;
+    int skippedCount = 0;
+    const QDir projectRoot(context_.projectModule().projectRootPath());
+    for (const TemplateInstanceRef &ref : refs) {
+        const QString templateFilePath = QFileInfo(ref.sourcePath).isAbsolute()
+                                             ? ref.sourcePath
+                                             : projectRoot.filePath(ref.sourcePath);
+        QFile file(templateFilePath);
+        if (!file.open(QIODevice::ReadOnly)) {
+            ++skippedCount;
+            continue;
+        }
+
+        QJsonParseError parseError;
+        const QJsonDocument templateDocument = QJsonDocument::fromJson(file.readAll(), &parseError);
+        file.close();
+        if (parseError.error != QJsonParseError::NoError || !templateDocument.isObject()) {
+            ++skippedCount;
+            continue;
+        }
+
+        const QJsonObject templateObject = templateDocument.object();
+        QJsonObject templateNode;
+        const QJsonArray nodes = templateObject.value("nodes").toArray();
+        if (!nodes.isEmpty()) {
+            if (ref.nodeIndex < 0 || ref.nodeIndex >= nodes.size() || !nodes.at(ref.nodeIndex).isObject()) {
+                ++skippedCount;
+                continue;
+            }
+            templateNode = nodes.at(ref.nodeIndex).toObject();
+        } else {
+            templateNode =
+                templateObject.value("rootNode").isObject() ? templateObject.value("rootNode").toObject() : templateObject;
+        }
+
+        if (!templateNode.value("type").isString()) {
+            ++skippedCount;
+            continue;
+        }
+
+        const NodeModel *currentRoot = context_.documentModule().rootNodeModel();
+        const NodeModel *currentNode = currentRoot != nullptr ? findNodeById(*currentRoot, ref.nodeId) : nullptr;
+        if (currentNode == nullptr) {
+            ++skippedCount;
+            continue;
+        }
+
+        QJsonObject replacementNode = templateNode;
+        if (currentNode->rawObject.value("transform").isObject()) {
+            replacementNode.insert("transform", currentNode->rawObject.value("transform").toObject());
+        }
+        QJsonObject customData = replacementNode.value("customData").toObject();
+        customData.insert("templateInstance", ref.instanceObject);
+        replacementNode.insert("customData", customData);
+
+        const DocumentOperationResult result =
+            context_.commandModule().replaceNodeObject(ref.nodeId, replacementNode);
+        if (result.success) {
+            ++syncedCount;
+        } else {
+            ++skippedCount;
+        }
+    }
+
+    statusBar()->showMessage(
+        tr("Template instance sync completed. Synced: %1, skipped: %2.").arg(syncedCount).arg(skippedCount),
+        5000);
+    refreshUiState();
 }
 
 void MainWindow::refreshComponentTemplates()

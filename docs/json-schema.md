@@ -151,6 +151,22 @@
 | `children` | `array` | 是 | `[]` | 子节点列表 |
 | `customData` | `object` | 否 | `{}` | 透传扩展数据 |
 
+### `customData.templateInstance`
+
+模板、预制体或复用节点片段插入文档后，编辑器可在节点 `customData` 中写入模板实例绑定信息：
+
+```json
+{
+  "templateInstance": {
+    "sourcePath": ".cocoseditor/templates/ButtonTemplate.component.json",
+    "templateType": "ComponentTemplate",
+    "nodeIndex": 0
+  }
+}
+```
+
+该字段属于编辑器复用能力的扩展数据。运行时可以忽略；编辑器用于从模板文件重新同步实例内容。
+
 ### `transform`
 
 | 字段 | 类型 | 必填 | 默认值 | 说明 |
@@ -617,7 +633,7 @@
 ## 本版不包含
 
 - 动画轨道
-- 组件化描述
+- 运行时组件化行为
 - 自定义控件注册
 
 ## 待补问题

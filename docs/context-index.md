@@ -39,6 +39,7 @@ Second-phase items currently implemented:
 - Prefab save and insert
 - Component template creation, listing, and insert
 - Reusable node fragment save and insert
+- Template instance source tracking and sync
 
 Out of scope unless explicitly requested:
 

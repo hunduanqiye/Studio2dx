@@ -36,6 +36,7 @@ public:
 
     DocumentOperationResult addChildNode(const QString &parentNodeId, const QString &type);
     DocumentOperationResult insertChildNode(const QString &parentNodeId, int index, const QJsonObject &childObject);
+    DocumentOperationResult replaceNodeObject(const QString &nodeId, const QJsonObject &nodeObject);
     DocumentOperationResult moveNodeToParent(const QString &nodeId, const QString &targetParentNodeId, int targetIndex);
     DocumentOperationResult renameNode(const QString &nodeId, const QString &newName);
     DocumentOperationResult deleteNode(const QString &nodeId);
@@ -83,6 +84,11 @@ private:
         int depth,
         int index,
         const QJsonObject &childObject);
+    bool replaceNodeInObject(
+        QJsonObject *nodeObject,
+        const QStringList &pathParts,
+        int depth,
+        const QJsonObject &replacementObject);
     bool deleteNodeInObject(QJsonObject *nodeObject, const QStringList &pathParts, int depth);
     bool setStringFieldInObject(QJsonObject *nodeObject, const QStringList &pathParts, int depth, const QString &fieldName, const QString &value);
     bool setBoolFieldInObject(QJsonObject *nodeObject, const QStringList &pathParts, int depth, const QString &fieldName, bool value);

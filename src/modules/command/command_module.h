@@ -30,6 +30,7 @@ public:
         double x,
         double y);
     DocumentOperationResult insertChildNode(const QString &parentNodeId, const QJsonObject &nodeObject);
+    DocumentOperationResult replaceNodeObject(const QString &nodeId, const QJsonObject &nodeObject);
     DocumentOperationResult deleteNode(const QString &nodeId);
     DocumentOperationResult moveNodeToParent(const QString &nodeId, const QString &targetParentNodeId, int targetIndex);
     DocumentOperationResult moveNode(const QString &nodeId, double x, double y);
@@ -91,6 +92,7 @@ private:
             AddNode,
             DeleteNode,
             MoveNodeHierarchy,
+            ReplaceNodeObject,
             MoveNode,
             MoveNodes,
             RenameNode,
