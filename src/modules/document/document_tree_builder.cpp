@@ -2,6 +2,8 @@
 
 #include <QJsonArray>
 
+#include "modules/document/document_node_factory.h"
+
 namespace
 {
 NodeModel buildNode(const QJsonObject &object, const QString &nodeId)
@@ -10,6 +12,35 @@ NodeModel buildNode(const QJsonObject &object, const QString &nodeId)
     model.nodeId = nodeId;
     model.type = object.value("type").toString("Node");
     model.name = object.value("name").toString(model.type);
+    QStringList abnormalReasons;
+    if (object.contains("type") && !object.value("type").isString()) {
+        abnormalReasons << "Field type must be a string.";
+    }
+    if (object.contains("name") && !object.value("name").isString()) {
+        abnormalReasons << "Field name must be a string.";
+    }
+    if (object.contains("transform") && !object.value("transform").isObject()) {
+        abnormalReasons << "Field transform must be an object.";
+    }
+    if (object.contains("size") && !object.value("size").isObject()) {
+        abnormalReasons << "Field size must be an object.";
+    }
+    if (object.contains("anchor") && !object.value("anchor").isObject()) {
+        abnormalReasons << "Field anchor must be an object.";
+    }
+    if (object.contains("children") && !object.value("children").isArray()) {
+        abnormalReasons << "Field children must be an array.";
+    }
+    if (object.contains("customData") && !object.value("customData").isObject()) {
+        abnormalReasons << "Field customData must be an object.";
+    }
+    if (!DocumentNodeFactory::isSupportedNodeType(model.type)) {
+        abnormalReasons << QString("Unknown control type: %1").arg(model.type);
+    }
+    if (!abnormalReasons.isEmpty()) {
+        model.abnormal = true;
+        model.abnormalReason = abnormalReasons.join(' ');
+    }
     model.id = object.value("id").toString();
     model.tag = object.value("tag").toInt(0);
     const QJsonObject transform = object.value("transform").toObject();

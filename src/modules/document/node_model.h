@@ -22,6 +22,8 @@ struct NodeModel
     double anchorY = 0.5;
     bool visible = true;
     bool locked = false;
+    bool abnormal = false;
+    QString abnormalReason;
     int opacity = 255;
     int zOrder = 0;
     QJsonObject rawObject;

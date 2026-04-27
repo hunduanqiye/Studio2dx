@@ -2432,9 +2432,20 @@ void MainWindow::populateHierarchyTree()
 void MainWindow::populateHierarchyTreeItem(QTreeWidgetItem *parentItem, const NodeModel &node)
 {
     parentItem->setText(0, node.name);
-    parentItem->setText(1, node.locked ? tr("%1 [locked]").arg(node.type) : node.type);
+    QString typeText = node.type;
+    if (node.abnormal) {
+        typeText += tr(" [abnormal]");
+    }
+    if (node.locked) {
+        typeText += tr(" [locked]");
+    }
+    parentItem->setText(1, typeText);
     parentItem->setData(0, Qt::UserRole, node.nodeId);
-    parentItem->setToolTip(0, node.locked ? tr("Locked nodes are skipped by canvas hit testing and box selection.") : QString());
+    parentItem->setToolTip(
+        0,
+        node.abnormal
+            ? node.abnormalReason
+            : (node.locked ? tr("Locked nodes are skipped by canvas hit testing and box selection.") : QString()));
 
     for (const NodeModel &child : node.children) {
         auto *childItem = new QTreeWidgetItem(parentItem);
@@ -2524,12 +2535,73 @@ void MainWindow::updateInspectorPanel()
         return;
     }
 
+    if (selectedNode->abnormal) {
+        auto *abnormalLabel = new QLabel(selectedNode->abnormalReason, inspector_content_);
+        abnormalLabel->setWordWrap(true);
+        inspector_form_layout_->addRow(tr("Abnormal"), abnormalLabel);
+    }
+
     const QStringList favoriteProperties =
         QSettings().value("inspector/favoriteProperties", QStringList{"Name", "X", "Y", "Width", "Height"}).toStringList();
     if (!favoriteProperties.isEmpty()) {
-        auto *favoritesLabel = new QLabel(favoriteProperties.join(", "), inspector_content_);
+        auto favoriteValue = [selectedNode](const QString &propertyName) {
+            const QString normalized = propertyName.trimmed().toLower();
+            if (normalized == "name") {
+                return selectedNode->name;
+            }
+            if (normalized == "type") {
+                return selectedNode->type;
+            }
+            if (normalized == "id" || normalized == "business id") {
+                return selectedNode->id;
+            }
+            if (normalized == "tag") {
+                return QString::number(selectedNode->tag);
+            }
+            if (normalized == "zorder" || normalized == "z order") {
+                return QString::number(selectedNode->zOrder);
+            }
+            if (normalized == "x") {
+                return QString::number(selectedNode->x);
+            }
+            if (normalized == "y") {
+                return QString::number(selectedNode->y);
+            }
+            if (normalized == "width") {
+                return QString::number(selectedNode->width);
+            }
+            if (normalized == "height") {
+                return QString::number(selectedNode->height);
+            }
+            if (normalized == "opacity") {
+                return QString::number(selectedNode->opacity);
+            }
+            if (selectedNode->rawObject.contains(propertyName)) {
+                const QJsonValue value = selectedNode->rawObject.value(propertyName);
+                if (value.isString()) {
+                    return value.toString();
+                }
+                if (value.isDouble()) {
+                    return QString::number(value.toDouble());
+                }
+                if (value.isBool()) {
+                    return value.toBool() ? QString("true") : QString("false");
+                }
+                if (value.isObject()) {
+                    return QString::fromUtf8(QJsonDocument(value.toObject()).toJson(QJsonDocument::Compact));
+                }
+            }
+            return QString("-");
+        };
+
+        auto *favoritesLabel = new QLabel(tr("Configured in File > Favorite Properties"), inspector_content_);
         favoritesLabel->setWordWrap(true);
-        inspector_form_layout_->addRow(tr("Favorite Properties"), favoritesLabel);
+        inspector_form_layout_->addRow(tr("Favorites"), favoritesLabel);
+        for (const QString &propertyName : favoriteProperties) {
+            inspector_form_layout_->addRow(
+                tr("Favorite %1").arg(propertyName),
+                new QLabel(favoriteValue(propertyName), inspector_content_));
+        }
     }
 
     const QStringList selectedNodeIds = context_.documentModule().selection().selectedNodeIds;
