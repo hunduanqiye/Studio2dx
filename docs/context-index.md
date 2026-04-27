@@ -45,6 +45,7 @@ Second-phase items currently implemented:
 - Runtime data JSON injection on selected nodes
 - Team shared template export
 - Resource lock file toggle from resource panel
+- Current document versus saved JSON change comparison
 
 Out of scope unless explicitly requested:
 
