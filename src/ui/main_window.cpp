@@ -4743,6 +4743,7 @@ void MainWindow::addAnimationEvent()
     QJsonObject event;
     event.insert("frame", animation_frame_spin_->value());
     event.insert("name", eventName.trimmed());
+    event.insert("payload", QJsonObject{});
     events.push_back(event);
     clip.insert("events", events);
     animations.replace(clipIndex, normalizedAnimationClip(clip, clipIndex));
