@@ -75,6 +75,8 @@ private:
     void findReplaceNodeNames();
     void selectAllNodes();
     void addChildNode();
+    void addChildNodeOfType(const QString &type, const QString &parentNodeId = QString());
+    void populateCreateNodeMenu(QMenu *menu, const QString &parentNodeId);
     void renameSelectedNode();
     void toggleSelectedNodeLock();
     void toggleSelectedNodeVisibility();
@@ -191,7 +193,6 @@ private:
     QPushButton *repair_resources_button_ = nullptr;
     QWidget *inspector_content_ = nullptr;
     QFormLayout *inspector_form_layout_ = nullptr;
-    QPushButton *add_node_button_ = nullptr;
     QPushButton *rename_node_button_ = nullptr;
     QPushButton *toggle_lock_button_ = nullptr;
     QPushButton *toggle_visibility_button_ = nullptr;

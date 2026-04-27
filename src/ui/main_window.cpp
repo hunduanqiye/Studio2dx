@@ -194,6 +194,27 @@ QString hierarchyParentNodeId(DocumentModule &documentModule)
     return rootNode != nullptr ? rootNode->nodeId : QString();
 }
 
+QStringList availableCreateNodeTypes()
+{
+    QStringList types = DocumentNodeFactory::supportedNodeTypes();
+    QSet<QString> knownTypes(types.begin(), types.end());
+    const QStringList customTypes = QSettings().value("customControlTypes").toStringList();
+    for (const QString &customTypeRaw : customTypes) {
+        const QString customType = customTypeRaw.trimmed();
+        if (customType.isEmpty()) {
+            continue;
+        }
+
+        const QString typeKey = QString("Custom:%1").arg(customType);
+        if (!knownTypes.contains(typeKey)) {
+            types.push_back(typeKey);
+            knownTypes.insert(typeKey);
+        }
+    }
+
+    return types;
+}
+
 QString safeTemplateBaseName(QString name)
 {
     name = name.trimmed();
@@ -1977,28 +1998,51 @@ void MainWindow::addChildNode()
         return;
     }
 
+    const QStringList types = availableCreateNodeTypes();
     const QString type = QInputDialog::getItem(
         this,
         tr("Add Node"),
         tr("Control Type"),
-        [&]() {
-            QStringList types = DocumentNodeFactory::supportedNodeTypes();
-            const QStringList customTypes = QSettings().value("customControlTypes").toStringList();
-            for (const QString &customType : customTypes) {
-                types.push_back(QString("Custom:%1").arg(customType));
-            }
-            return types;
-        }(),
+        types,
         0,
         false);
     if (type.isEmpty()) {
         return;
     }
 
+    addChildNodeOfType(type);
+}
+
+void MainWindow::addChildNodeOfType(const QString &type, const QString &parentNodeId)
+{
+    if (!context_.documentModule().hasOpenDocument() || type.trimmed().isEmpty()) {
+        return;
+    }
+
     DocumentModule &documentModule = context_.documentModule();
+    const QString targetParentNodeId = parentNodeId.isEmpty() ? hierarchyParentNodeId(documentModule) : parentNodeId;
+    if (targetParentNodeId.isEmpty()) {
+        return;
+    }
+
     handleDocumentResult(
-        context_.commandModule().addChildNode(hierarchyParentNodeId(documentModule), type),
+        context_.commandModule().addChildNode(targetParentNodeId, type),
         tr("Add Node Failed"));
+}
+
+void MainWindow::populateCreateNodeMenu(QMenu *menu, const QString &parentNodeId)
+{
+    if (menu == nullptr) {
+        return;
+    }
+
+    const QStringList types = availableCreateNodeTypes();
+    for (const QString &type : types) {
+        QAction *action = menu->addAction(type);
+        connect(action, &QAction::triggered, this, [this, type, parentNodeId]() {
+            addChildNodeOfType(type, parentNodeId);
+        });
+    }
 }
 
 void MainWindow::renameSelectedNode()
@@ -2714,25 +2758,21 @@ void MainWindow::setupHierarchyDock()
     buttonRow->setContentsMargins(0, 0, 0, 0);
     buttonRow->setSpacing(6);
 
-    add_node_button_ = new QPushButton(tr("Add"), container);
     rename_node_button_ = new QPushButton(tr("Rename"), container);
     toggle_lock_button_ = new QPushButton(tr("Lock"), container);
     toggle_visibility_button_ = new QPushButton(tr("Hide"), container);
     delete_node_button_ = new QPushButton(tr("Delete"), container);
 
-    add_node_button_->setToolTip(add_node_action_->toolTip());
     rename_node_button_->setToolTip(rename_node_action_->toolTip());
     toggle_lock_button_->setToolTip(toggle_lock_action_->toolTip());
     toggle_visibility_button_->setToolTip(toggle_visibility_action_->toolTip());
     delete_node_button_->setToolTip(delete_action_->toolTip());
 
-    connect(add_node_button_, &QPushButton::clicked, add_node_action_, &QAction::trigger);
     connect(rename_node_button_, &QPushButton::clicked, rename_node_action_, &QAction::trigger);
     connect(delete_node_button_, &QPushButton::clicked, delete_action_, &QAction::trigger);
     connect(toggle_lock_button_, &QPushButton::clicked, toggle_lock_action_, &QAction::trigger);
     connect(toggle_visibility_button_, &QPushButton::clicked, toggle_visibility_action_, &QAction::trigger);
 
-    buttonRow->addWidget(add_node_button_);
     buttonRow->addWidget(rename_node_button_);
     buttonRow->addWidget(toggle_lock_button_);
     buttonRow->addWidget(toggle_visibility_button_);
@@ -2762,13 +2802,22 @@ void MainWindow::setupHierarchyDock()
     connect(hierarchy_tree_, &QTreeWidget::itemSelectionChanged, this, &MainWindow::onHierarchySelectionChanged);
     connect(hierarchy_tree_, &QTreeWidget::customContextMenuRequested, this, [this](const QPoint &position) {
         QTreeWidgetItem *item = hierarchy_tree_->itemAt(position);
+        QString contextParentNodeId;
         if (item != nullptr && !item->isSelected()) {
             hierarchy_tree_->setCurrentItem(item);
             item->setSelected(true);
         }
+        if (item != nullptr) {
+            contextParentNodeId = item->data(0, Qt::UserRole).toString();
+        }
+        if (contextParentNodeId.isEmpty()) {
+            contextParentNodeId = hierarchyParentNodeId(context_.documentModule());
+        }
 
         QMenu menu(this);
-        menu.addAction(add_node_action_);
+        QMenu *createMenu = menu.addMenu(tr("Create"));
+        createMenu->setEnabled(context_.documentModule().hasOpenDocument());
+        populateCreateNodeMenu(createMenu, contextParentNodeId);
         menu.addAction(rename_node_action_);
         menu.addSeparator();
         menu.addAction(cut_action_);
@@ -3111,7 +3160,6 @@ void MainWindow::refreshUiState()
     locate_resource_button_->setEnabled(locate_resource_action_->isEnabled());
     lock_resource_button_->setEnabled(toggle_resource_lock_action_->isEnabled());
     recent_resource_combo_->setEnabled(hasResourceRoot);
-    add_node_button_->setEnabled(hasDocument);
     selected_branch_only_check_->setEnabled(hasDocument);
     add_keyframe_button_->setEnabled(hasDocument && context_.documentModule().selectedNode() != nullptr);
     add_event_button_->setEnabled(hasDocument);

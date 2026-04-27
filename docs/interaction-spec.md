@@ -337,3 +337,10 @@
 - Low-frequency migration, build, release check, and extension entries belong in `Tools` so they do not compete with daily editing commands.
 - Dock visibility and workspace reset belong in `Window`. Showing, hiding, tabbing, floating, or resetting panels is a view/workspace operation and must not enter undo history.
 - The default workspace puts `Hierarchy` above `Resources` on the left, `Inspector` with `Components` tabbed on the right, and `Output`, `History`, and `Animation` tabbed at the bottom. User-saved workspace state takes precedence over this default layout.
+
+## Hierarchy Right-Click Create
+
+- The Hierarchy context menu provides a `Create` submenu that lists all supported node types and registered custom control types.
+- Right-clicking a node creates new nodes under that node. Right-clicking blank space creates under the current selection, or under `root` when nothing is selected.
+- The Hierarchy top action row no longer includes an `Add` button. Node creation from this panel is done through right-click `Create`.
+- Creating nodes from right-click still goes through `CommandModule` and remains undoable as add-node commands.
