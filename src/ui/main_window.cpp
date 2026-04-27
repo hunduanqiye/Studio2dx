@@ -32,6 +32,7 @@
 #include <QKeySequenceEdit>
 #include <QLabel>
 #include <QLineEdit>
+#include <QListView>
 #include <QListWidget>
 #include <QListWidgetItem>
 #include <QMessageBox>
@@ -47,6 +48,7 @@
 #include <QSpinBox>
 #include <QStatusBar>
 #include <QStringList>
+#include <QSplitter>
 #include <QTextEdit>
 #include <QTimer>
 #include <QToolBar>
@@ -221,6 +223,55 @@ public:
 
 private:
     mutable QHash<QString, QIcon> thumbnail_cache_;
+};
+
+class DirectoryOnlyProxyModel : public QSortFilterProxyModel
+{
+public:
+    using QSortFilterProxyModel::QSortFilterProxyModel;
+
+protected:
+    bool filterAcceptsRow(int sourceRow, const QModelIndex &sourceParent) const override
+    {
+        const auto *fileSystemModel = qobject_cast<const QFileSystemModel *>(sourceModel());
+        if (fileSystemModel == nullptr) {
+            return false;
+        }
+
+        const QModelIndex sourceIndex = fileSystemModel->index(sourceRow, 0, sourceParent);
+        return sourceIndex.isValid() && fileSystemModel->isDir(sourceIndex);
+    }
+};
+
+class ResourceListFilterProxyModel : public QSortFilterProxyModel
+{
+public:
+    using QSortFilterProxyModel::QSortFilterProxyModel;
+
+protected:
+    bool filterAcceptsRow(int sourceRow, const QModelIndex &sourceParent) const override
+    {
+        const auto *fileSystemModel = qobject_cast<const QFileSystemModel *>(sourceModel());
+        if (fileSystemModel == nullptr) {
+            return false;
+        }
+
+        const QModelIndex sourceIndex = fileSystemModel->index(sourceRow, 0, sourceParent);
+        if (!sourceIndex.isValid()) {
+            return false;
+        }
+
+        if (fileSystemModel->isDir(sourceIndex)) {
+            return true;
+        }
+
+        const QString pattern = filterRegularExpression().pattern();
+        if (pattern.isEmpty()) {
+            return true;
+        }
+
+        return fileSystemModel->fileName(sourceIndex).contains(pattern, filterCaseSensitivity());
+    }
 };
 
 QString hierarchyParentNodeId(DocumentModule &documentModule)
@@ -2907,65 +2958,121 @@ void MainWindow::setupResourceDock()
     layout->setContentsMargins(8, 8, 8, 8);
     layout->setSpacing(8);
 
-    auto *refreshButton = new QPushButton(tr("Refresh"), container);
+    auto *splitter = new QSplitter(Qt::Horizontal, container);
+    splitter->setChildrenCollapsible(false);
+
+    auto *leftPanel = new QWidget(splitter);
+    auto *leftLayout = new QVBoxLayout(leftPanel);
+    leftLayout->setContentsMargins(0, 0, 0, 0);
+    leftLayout->setSpacing(6);
+
+    auto *rightPanel = new QWidget(splitter);
+    auto *rightLayout = new QVBoxLayout(rightPanel);
+    rightLayout->setContentsMargins(0, 0, 0, 0);
+    rightLayout->setSpacing(6);
+
+    auto *refreshButton = new QPushButton(tr("Refresh"), rightPanel);
+    refreshButton->setMinimumHeight(26);
     connect(refreshButton, &QPushButton::clicked, this, &MainWindow::updateResourcePanel);
 
-    recent_resource_combo_ = new QComboBox(container);
+    recent_resource_combo_ = new QComboBox(rightPanel);
     recent_resource_combo_->setEditable(false);
+    recent_resource_combo_->setMinimumHeight(26);
     recent_resource_combo_->setToolTip(tr("Recently applied resource paths."));
     connect(recent_resource_combo_, &QComboBox::textActivated, this, &MainWindow::applyRecentResourceToSelectedNode);
 
-    apply_resource_button_ = new QPushButton(tr("Apply to Selected"), container);
+    apply_resource_button_ = new QPushButton(tr("Apply to Selected"), rightPanel);
+    apply_resource_button_->setMinimumHeight(26);
     apply_resource_button_->setToolTip(apply_resource_action_->toolTip());
     connect(apply_resource_button_, &QPushButton::clicked, apply_resource_action_, &QAction::trigger);
 
-    unused_resources_button_ = new QPushButton(tr("Check Unused"), container);
+    unused_resources_button_ = new QPushButton(tr("Check Unused"), rightPanel);
+    unused_resources_button_->setMinimumHeight(26);
     unused_resources_button_->setToolTip(check_unused_resources_action_->toolTip());
     connect(unused_resources_button_, &QPushButton::clicked, check_unused_resources_action_, &QAction::trigger);
 
-    locate_resource_button_ = new QPushButton(tr("Locate References"), container);
+    locate_resource_button_ = new QPushButton(tr("Locate References"), rightPanel);
+    locate_resource_button_->setMinimumHeight(26);
     locate_resource_button_->setToolTip(locate_resource_action_->toolTip());
     connect(locate_resource_button_, &QPushButton::clicked, locate_resource_action_, &QAction::trigger);
 
-    lock_resource_button_ = new QPushButton(tr("Toggle Lock"), container);
+    lock_resource_button_ = new QPushButton(tr("Toggle Lock"), rightPanel);
+    lock_resource_button_->setMinimumHeight(26);
     lock_resource_button_->setToolTip(toggle_resource_lock_action_->toolTip());
     connect(lock_resource_button_, &QPushButton::clicked, toggle_resource_lock_action_, &QAction::trigger);
 
-    repair_resources_button_ = new QPushButton(tr("Repair Missing"), container);
+    repair_resources_button_ = new QPushButton(tr("Repair Missing"), rightPanel);
+    repair_resources_button_->setMinimumHeight(26);
     repair_resources_button_->setToolTip(repair_resources_action_->toolTip());
     connect(repair_resources_button_, &QPushButton::clicked, repair_resources_action_, &QAction::trigger);
 
-    resource_search_edit_ = new QLineEdit(container);
+    resource_search_edit_ = new QLineEdit(rightPanel);
+    resource_search_edit_->setMinimumHeight(26);
     resource_search_edit_->setPlaceholderText(tr("Search resources"));
 
     resource_model_ = new ResourceFileSystemModel(resource_dock_);
     resource_model_->setFilter(QDir::AllDirs | QDir::Files | QDir::NoDotAndDotDot);
 
-    resource_filter_model_ = new QSortFilterProxyModel(resource_dock_);
+    resource_directory_filter_model_ = new DirectoryOnlyProxyModel(resource_dock_);
+    resource_directory_filter_model_->setSourceModel(resource_model_);
+
+    resource_filter_model_ = new ResourceListFilterProxyModel(resource_dock_);
     resource_filter_model_->setSourceModel(resource_model_);
     resource_filter_model_->setFilterCaseSensitivity(Qt::CaseInsensitive);
     resource_filter_model_->setFilterKeyColumn(0);
-    resource_filter_model_->setRecursiveFilteringEnabled(true);
+    resource_filter_model_->setRecursiveFilteringEnabled(false);
     connect(resource_search_edit_, &QLineEdit::textChanged, this, [this](const QString &text) {
         resource_filter_model_->setFilterFixedString(text);
-        updateResourcePanel();
-    });
-
-    resource_tree_ = new QTreeView(container);
-    resource_tree_->setModel(resource_filter_model_);
-    resource_tree_->setHeaderHidden(false);
-    resource_tree_->setSelectionMode(QAbstractItemView::SingleSelection);
-    resource_tree_->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    resource_tree_->setDragEnabled(true);
-    resource_tree_->setIconSize(QSize(48, 48));
-    resource_tree_->setContextMenuPolicy(Qt::CustomContextMenu);
-    connect(resource_tree_->selectionModel(), &QItemSelectionModel::selectionChanged, this, [this]() {
         updateResourcePreview();
     });
-    connect(resource_tree_, &QTreeView::customContextMenuRequested, this, [this](const QPoint &position) {
-        const QModelIndex index = resource_tree_->indexAt(position);
+
+    resource_directory_tree_ = new QTreeView(leftPanel);
+    resource_directory_tree_->setModel(resource_directory_filter_model_);
+    resource_directory_tree_->setHeaderHidden(true);
+    resource_directory_tree_->setSelectionMode(QAbstractItemView::SingleSelection);
+    resource_directory_tree_->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    resource_directory_tree_->setContextMenuPolicy(Qt::NoContextMenu);
+    resource_directory_tree_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    connect(resource_directory_tree_->selectionModel(), &QItemSelectionModel::selectionChanged, this, [this]() {
+        if (resource_directory_tree_ == nullptr ||
+            resource_directory_filter_model_ == nullptr ||
+            resource_filter_model_ == nullptr ||
+            resource_list_ == nullptr) {
+            return;
+        }
+
+        const QModelIndex directoryProxyIndex = resource_directory_tree_->currentIndex();
+        if (!directoryProxyIndex.isValid()) {
+            return;
+        }
+
+        const QModelIndex sourceDirectoryIndex = resource_directory_filter_model_->mapToSource(directoryProxyIndex);
+        const QModelIndex listRootIndex = resource_filter_model_->mapFromSource(sourceDirectoryIndex);
+        resource_list_->setRootIndex(listRootIndex);
+        resource_list_->clearSelection();
+        updateResourcePreview();
+    });
+
+    resource_list_ = new QListView(rightPanel);
+    resource_list_->setModel(resource_filter_model_);
+    resource_list_->setSelectionMode(QAbstractItemView::SingleSelection);
+    resource_list_->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    resource_list_->setDragEnabled(true);
+    resource_list_->setContextMenuPolicy(Qt::CustomContextMenu);
+    resource_list_->setViewMode(QListView::IconMode);
+    resource_list_->setIconSize(QSize(64, 64));
+    resource_list_->setResizeMode(QListView::Adjust);
+    resource_list_->setMovement(QListView::Static);
+    resource_list_->setGridSize(QSize(104, 92));
+    resource_list_->setWordWrap(true);
+    resource_list_->setUniformItemSizes(true);
+    connect(resource_list_->selectionModel(), &QItemSelectionModel::selectionChanged, this, [this]() {
+        updateResourcePreview();
+    });
+    connect(resource_list_, &QListView::customContextMenuRequested, this, [this](const QPoint &position) {
+        const QModelIndex index = resource_list_->indexAt(position);
         if (index.isValid()) {
-            resource_tree_->setCurrentIndex(index);
+            resource_list_->setCurrentIndex(index);
             updateResourcePreview();
         }
 
@@ -2978,26 +3085,58 @@ void MainWindow::setupResourceDock()
         menu.addSeparator();
         menu.addAction(check_unused_resources_action_);
         menu.addAction(repair_resources_action_);
-        menu.exec(resource_tree_->viewport()->mapToGlobal(position));
+        menu.exec(resource_list_->viewport()->mapToGlobal(position));
     });
 
-    resource_preview_label_ = new QLabel(tr("No resource selected."), container);
+    resource_preview_label_ = new QLabel(tr("No resource selected."), rightPanel);
     resource_preview_label_->setFrameShape(QFrame::StyledPanel);
-    resource_preview_label_->setMinimumHeight(140);
+    resource_preview_label_->setMinimumHeight(110);
+    resource_preview_label_->setMaximumHeight(150);
     resource_preview_label_->setAlignment(Qt::AlignCenter);
     resource_preview_label_->setWordWrap(true);
     resource_preview_label_->setToolTip(tr("Preview of the selected image resource, or details for non-image resources."));
+    resource_preview_label_->setVisible(false);
 
-    layout->addWidget(refreshButton);
-    layout->addWidget(recent_resource_combo_);
-    layout->addWidget(apply_resource_button_);
-    layout->addWidget(unused_resources_button_);
-    layout->addWidget(locate_resource_button_);
-    layout->addWidget(lock_resource_button_);
-    layout->addWidget(repair_resources_button_);
-    layout->addWidget(resource_search_edit_);
-    layout->addWidget(resource_tree_);
-    layout->addWidget(resource_preview_label_);
+    resource_preview_info_label_ = new QLabel(QString(), rightPanel);
+    resource_preview_info_label_->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
+    resource_preview_info_label_->setWordWrap(true);
+    resource_preview_info_label_->setMinimumHeight(20);
+
+    auto *topRowLayout = new QHBoxLayout();
+    topRowLayout->setContentsMargins(0, 0, 0, 0);
+    topRowLayout->setSpacing(6);
+    topRowLayout->addWidget(refreshButton, 0);
+    topRowLayout->addWidget(resource_search_edit_, 1);
+
+    auto *secondRowLayout = new QHBoxLayout();
+    secondRowLayout->setContentsMargins(0, 0, 0, 0);
+    secondRowLayout->setSpacing(6);
+    secondRowLayout->addWidget(recent_resource_combo_, 1);
+    secondRowLayout->addWidget(apply_resource_button_, 0);
+
+    auto *actionRowLayout = new QHBoxLayout();
+    actionRowLayout->setContentsMargins(0, 0, 0, 0);
+    actionRowLayout->setSpacing(6);
+    actionRowLayout->addWidget(unused_resources_button_, 0);
+    actionRowLayout->addWidget(locate_resource_button_, 0);
+    actionRowLayout->addWidget(lock_resource_button_, 0);
+    actionRowLayout->addWidget(repair_resources_button_, 0);
+
+    leftLayout->addWidget(resource_directory_tree_);
+
+    rightLayout->addLayout(topRowLayout);
+    rightLayout->addLayout(secondRowLayout);
+    rightLayout->addLayout(actionRowLayout);
+    rightLayout->addWidget(resource_list_, 1);
+    rightLayout->addWidget(resource_preview_info_label_);
+
+    splitter->addWidget(leftPanel);
+    splitter->addWidget(rightPanel);
+    splitter->setStretchFactor(0, 0);
+    splitter->setStretchFactor(1, 1);
+    splitter->setSizes(QList<int>{220, 520});
+
+    layout->addWidget(splitter);
     resource_dock_->setWidget(container);
     addDockWidget(Qt::LeftDockWidgetArea, resource_dock_);
     window_menu_->addAction(resource_dock_->toggleViewAction());
@@ -3969,6 +4108,93 @@ void MainWindow::updateInspectorPanel()
         return combo;
     };
 
+    auto handleResourceEditResult = [this](const DocumentOperationResult &result, const QString &failureTitle) {
+        handleDocumentResult(result, failureTitle);
+        if (result.success) {
+            updateInspectorPanel();
+        }
+    };
+
+    auto makeInspectorResourcePreview = [this, selectedNode](const QStringList &fieldNames) -> QWidget * {
+        QString fieldName;
+        QString resourcePath;
+        for (const QString &candidate : fieldNames) {
+            const QString value = selectedNode->rawObject.value(candidate).toString().trimmed();
+            if (!value.isEmpty()) {
+                fieldName = candidate;
+                resourcePath = value;
+                break;
+            }
+        }
+
+        if (resourcePath.isEmpty()) {
+            return nullptr;
+        }
+
+        auto *container = new QWidget(inspector_content_);
+        auto *layout = new QHBoxLayout(container);
+        layout->setContentsMargins(0, 0, 0, 0);
+        layout->setSpacing(8);
+
+        auto *previewLabel = new QLabel(container);
+        previewLabel->setFixedSize(120, 120);
+        previewLabel->setFrameShape(QFrame::StyledPanel);
+        previewLabel->setAlignment(Qt::AlignCenter);
+        previewLabel->setText(tr("No preview"));
+
+        auto *infoLabel = new QLabel(container);
+        infoLabel->setWordWrap(true);
+        infoLabel->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
+
+        QStringList infoLines;
+        infoLines << QString("%1: %2").arg(fieldName, resourcePath);
+
+        const auto &project = context_.projectModule();
+        if (!project.hasOpenProject() || !project.resourceRootAvailable()) {
+            infoLines << tr("resourceRoot unavailable");
+            infoLabel->setText(infoLines.join('\n'));
+            layout->addWidget(previewLabel, 0, Qt::AlignTop);
+            layout->addWidget(infoLabel, 1);
+            return container;
+        }
+
+        const QString absolutePath = QDir(project.resourceRootPath()).filePath(resourcePath);
+        const QFileInfo fileInfo(absolutePath);
+        if (!fileInfo.exists()) {
+            infoLines << tr("missing: %1").arg(absolutePath);
+            infoLabel->setText(infoLines.join('\n'));
+            layout->addWidget(previewLabel, 0, Qt::AlignTop);
+            layout->addWidget(infoLabel, 1);
+            return container;
+        }
+
+        if (!fileInfo.isFile()) {
+            infoLines << tr("not a file");
+            infoLabel->setText(infoLines.join('\n'));
+            layout->addWidget(previewLabel, 0, Qt::AlignTop);
+            layout->addWidget(infoLabel, 1);
+            return container;
+        }
+
+        if (isSupportedImageResourcePath(absolutePath)) {
+            const QPixmap pixmap(absolutePath);
+            if (!pixmap.isNull()) {
+                previewLabel->setPixmap(pixmap.scaled(previewLabel->size(), Qt::KeepAspectRatio, Qt::SmoothTransformation));
+                previewLabel->setText(QString());
+                infoLines << QString("%1 x %2").arg(pixmap.width()).arg(pixmap.height());
+            } else {
+                infoLines << tr("image decode failed");
+            }
+        } else {
+            infoLines << tr("non-image resource");
+        }
+
+        infoLabel->setText(infoLines.join('\n'));
+        layout->addWidget(previewLabel, 0, Qt::AlignTop);
+        layout->addWidget(infoLabel, 1);
+        return container;
+    };
+
     if (selectedNode->type == "Label") {
         auto *textEdit = new QLineEdit(selectedNode->rawObject.value("text").toString(), inspector_content_);
         connect(textEdit, &QLineEdit::editingFinished, this, [this, textEdit, nodeId = selectedNode->nodeId]() {
@@ -4012,8 +4238,8 @@ void MainWindow::updateInspectorPanel()
         inspector_form_layout_->addRow(tr("Color"), makeColorEditor(selectedNode->rawObject, "color"));
     } else if (selectedNode->type == "Sprite" || selectedNode->type == "ImageView") {
         auto *resourceEdit = new QLineEdit(selectedNode->rawObject.value("resource").toString(), inspector_content_);
-        connect(resourceEdit, &QLineEdit::editingFinished, this, [this, resourceEdit, nodeId = selectedNode->nodeId]() {
-            handleDocumentResult(
+        connect(resourceEdit, &QLineEdit::editingFinished, this, [this, resourceEdit, nodeId = selectedNode->nodeId, handleResourceEditResult]() {
+            handleResourceEditResult(
                 context_.commandModule().setNodeResource(nodeId, resourceEdit->text()),
                 tr("Update Resource Failed"));
         });
@@ -4033,6 +4259,9 @@ void MainWindow::updateInspectorPanel()
                 tr("Cap Insets"),
                 makeInsetsEditor(selectedNode->rawObject, "capInsets", tr("Update Cap Insets Failed")));
         }
+        if (QWidget *preview = makeInspectorResourcePreview({"resource"})) {
+            inspector_form_layout_->addRow(tr("Resource Preview"), preview);
+        }
     } else if (selectedNode->type == "Button") {
         auto *normalResourceEdit =
             new QLineEdit(selectedNode->rawObject.value("normalResource").toString(), inspector_content_);
@@ -4040,8 +4269,8 @@ void MainWindow::updateInspectorPanel()
             normalResourceEdit,
             &QLineEdit::editingFinished,
             this,
-            [this, normalResourceEdit, nodeId = selectedNode->nodeId]() {
-                handleDocumentResult(
+            [this, normalResourceEdit, nodeId = selectedNode->nodeId, handleResourceEditResult]() {
+                handleResourceEditResult(
                     context_.commandModule().setButtonNormalResource(nodeId, normalResourceEdit->text()),
                     tr("Update Normal Resource Failed"));
             });
@@ -4053,8 +4282,8 @@ void MainWindow::updateInspectorPanel()
             pressedResourceEdit,
             &QLineEdit::editingFinished,
             this,
-            [this, pressedResourceEdit, nodeId = selectedNode->nodeId]() {
-                handleDocumentResult(
+            [this, pressedResourceEdit, nodeId = selectedNode->nodeId, handleResourceEditResult]() {
+                handleResourceEditResult(
                     context_.commandModule().setButtonPressedResource(nodeId, pressedResourceEdit->text()),
                     tr("Update Pressed Resource Failed"));
             });
@@ -4066,8 +4295,8 @@ void MainWindow::updateInspectorPanel()
             disabledResourceEdit,
             &QLineEdit::editingFinished,
             this,
-            [this, disabledResourceEdit, nodeId = selectedNode->nodeId]() {
-                handleDocumentResult(
+            [this, disabledResourceEdit, nodeId = selectedNode->nodeId, handleResourceEditResult]() {
+                handleResourceEditResult(
                     context_.commandModule().setButtonDisabledResource(nodeId, disabledResourceEdit->text()),
                     tr("Update Disabled Resource Failed"));
             });
@@ -4114,6 +4343,9 @@ void MainWindow::updateInspectorPanel()
         inspector_form_layout_->addRow(tr("Title Font Name"), titleFontNameEdit);
         inspector_form_layout_->addRow(tr("Title Font Size"), titleFontSizeSpin);
         inspector_form_layout_->addRow(tr("Title Color"), makeColorEditor(selectedNode->rawObject, "titleColor"));
+        if (QWidget *preview = makeInspectorResourcePreview({"normalResource", "pressedResource", "disabledResource"})) {
+            inspector_form_layout_->addRow(tr("Resource Preview"), preview);
+        }
     } else if (selectedNode->type == "Layout") {
         auto *backgroundResourceEdit =
             new QLineEdit(selectedNode->rawObject.value("backgroundResource").toString(), inspector_content_);
@@ -4121,8 +4353,8 @@ void MainWindow::updateInspectorPanel()
             backgroundResourceEdit,
             &QLineEdit::editingFinished,
             this,
-            [this, backgroundResourceEdit, nodeId = selectedNode->nodeId]() {
-                handleDocumentResult(
+            [this, backgroundResourceEdit, nodeId = selectedNode->nodeId, handleResourceEditResult]() {
+                handleResourceEditResult(
                     context_.commandModule().setLayoutBackgroundResource(nodeId, backgroundResourceEdit->text()),
                     tr("Update Background Resource Failed"));
             });
@@ -4157,6 +4389,9 @@ void MainWindow::updateInspectorPanel()
         inspector_form_layout_->addRow(
             tr("Padding"),
             makeInsetsEditor(selectedNode->rawObject, "padding", tr("Update Padding Failed")));
+        if (QWidget *preview = makeInspectorResourcePreview({"backgroundResource"})) {
+            inspector_form_layout_->addRow(tr("Resource Preview"), preview);
+        }
     } else if (selectedNode->type == "ScrollView") {
         auto *backgroundResourceEdit =
             new QLineEdit(selectedNode->rawObject.value("backgroundResource").toString(), inspector_content_);
@@ -4164,8 +4399,8 @@ void MainWindow::updateInspectorPanel()
             backgroundResourceEdit,
             &QLineEdit::editingFinished,
             this,
-            [this, backgroundResourceEdit, nodeId = selectedNode->nodeId]() {
-                handleDocumentResult(
+            [this, backgroundResourceEdit, nodeId = selectedNode->nodeId, handleResourceEditResult]() {
+                handleResourceEditResult(
                     context_.commandModule().setLayoutBackgroundResource(nodeId, backgroundResourceEdit->text()),
                     tr("Update Background Resource Failed"));
             });
@@ -4208,6 +4443,9 @@ void MainWindow::updateInspectorPanel()
                 tr("Update Clipping Failed"));
         });
         inspector_form_layout_->addRow(tr("Clipping Enabled"), clippingCheck);
+        if (QWidget *preview = makeInspectorResourcePreview({"backgroundResource"})) {
+            inspector_form_layout_->addRow(tr("Resource Preview"), preview);
+        }
     } else if (selectedNode->type == "ListView") {
         inspector_form_layout_->addRow(
             tr("Direction"),
@@ -4300,8 +4538,8 @@ void MainWindow::updateInspectorPanel()
         inspector_form_layout_->addRow(tr("Indicator Enabled"), indicatorCheck);
     } else if (selectedNode->type == "LoadingBar") {
         auto *resourceEdit = new QLineEdit(selectedNode->rawObject.value("resource").toString(), inspector_content_);
-        connect(resourceEdit, &QLineEdit::editingFinished, this, [this, resourceEdit, nodeId = selectedNode->nodeId]() {
-            handleDocumentResult(
+        connect(resourceEdit, &QLineEdit::editingFinished, this, [this, resourceEdit, nodeId = selectedNode->nodeId, handleResourceEditResult]() {
+            handleResourceEditResult(
                 context_.commandModule().setNodeResource(nodeId, resourceEdit->text()),
                 tr("Update Resource Failed"));
         });
@@ -4337,6 +4575,9 @@ void MainWindow::updateInspectorPanel()
             tr("Cap Insets"),
             makeInsetsEditor(selectedNode->rawObject, "capInsets", tr("Update Cap Insets Failed")));
         inspector_form_layout_->addRow(tr("Color"), makeColorEditor(selectedNode->rawObject, "color"));
+        if (QWidget *preview = makeInspectorResourcePreview({"resource"})) {
+            inspector_form_layout_->addRow(tr("Resource Preview"), preview);
+        }
     } else if (selectedNode->type == "Slider") {
         const QVector<QPair<QString, QString>> resourceRows = {
             {"barResource", tr("Bar Resource")},
@@ -4348,8 +4589,8 @@ void MainWindow::updateInspectorPanel()
                 resourceEdit,
                 &QLineEdit::editingFinished,
                 this,
-                [this, resourceEdit, nodeId = selectedNode->nodeId, fieldName = row.first]() {
-                    handleDocumentResult(
+                [this, resourceEdit, nodeId = selectedNode->nodeId, fieldName = row.first, handleResourceEditResult]() {
+                    handleResourceEditResult(
                         context_.commandModule().setNodeStringField(nodeId, fieldName, resourceEdit->text()),
                         tr("Update Slider Resource Failed"));
                 });
@@ -4378,6 +4619,9 @@ void MainWindow::updateInspectorPanel()
         inspector_form_layout_->addRow(
             tr("Cap Insets"),
             makeInsetsEditor(selectedNode->rawObject, "capInsets", tr("Update Cap Insets Failed")));
+        if (QWidget *preview = makeInspectorResourcePreview({"thumbResource", "progressResource", "barResource"})) {
+            inspector_form_layout_->addRow(tr("Resource Preview"), preview);
+        }
     } else if (selectedNode->type == "CheckBox") {
         const QVector<QPair<QString, QString>> resourceRows = {
             {"backgroundResource", tr("Background Resource")},
@@ -4391,8 +4635,8 @@ void MainWindow::updateInspectorPanel()
                 resourceEdit,
                 &QLineEdit::editingFinished,
                 this,
-                [this, resourceEdit, nodeId = selectedNode->nodeId, fieldName = row.first]() {
-                    handleDocumentResult(
+                [this, resourceEdit, nodeId = selectedNode->nodeId, fieldName = row.first, handleResourceEditResult]() {
+                    handleResourceEditResult(
                         context_.commandModule().setNodeStringField(nodeId, fieldName, resourceEdit->text()),
                         tr("Update CheckBox Resource Failed"));
                 });
@@ -4407,6 +4651,10 @@ void MainWindow::updateInspectorPanel()
                 tr("Update Selected Failed"));
         });
         inspector_form_layout_->addRow(tr("Selected"), selectedCheck);
+        if (QWidget *preview = makeInspectorResourcePreview(
+                {"crossResource", "backgroundSelectedResource", "backgroundResource"})) {
+            inspector_form_layout_->addRow(tr("Resource Preview"), preview);
+        }
     } else if (selectedNode->type == "TextField") {
         const QVector<QPair<QString, QString>> stringRows = {
             {"text", tr("Text")},
@@ -4505,7 +4753,7 @@ void MainWindow::updateInspectorPanel()
                 resourceEdit,
                 &QLineEdit::editingFinished,
                 this,
-                [this, resourceEdit, nodeId = selectedNode->nodeId, fieldName = row.first, committedValue = initialValue]() mutable {
+                [this, resourceEdit, nodeId = selectedNode->nodeId, fieldName = row.first, committedValue = initialValue, handleResourceEditResult]() mutable {
                     const QString fieldValue = resourceEdit->text().trimmed();
                     if (!isCompatibleParticleResourceField(fieldName, fieldValue)) {
                         const QString errorMessage = fieldName == "plistResource"
@@ -4520,7 +4768,7 @@ void MainWindow::updateInspectorPanel()
                     if (result.success) {
                         committedValue = fieldValue;
                     }
-                    handleDocumentResult(result, tr("Update Particle Resource Failed"));
+                    handleResourceEditResult(result, tr("Update Particle Resource Failed"));
                 });
             inspector_form_layout_->addRow(row.second, resourceEdit);
         }
@@ -4533,6 +4781,9 @@ void MainWindow::updateInspectorPanel()
                 tr("Update Auto Remove Failed"));
         });
         inspector_form_layout_->addRow(tr("Auto Remove On Finish"), autoRemoveCheck);
+        if (QWidget *preview = makeInspectorResourcePreview({"textureResource", "plistResource"})) {
+            inspector_form_layout_->addRow(tr("Resource Preview"), preview);
+        }
     }
 
     auto *customDataEditor = new QTextEdit(inspector_content_);
@@ -4577,35 +4828,56 @@ void MainWindow::updateInspectorPanel()
 
 void MainWindow::updateResourcePanel()
 {
-    if (resource_model_ == nullptr || resource_filter_model_ == nullptr || resource_tree_ == nullptr) {
+    if (resource_model_ == nullptr ||
+        resource_directory_filter_model_ == nullptr ||
+        resource_filter_model_ == nullptr ||
+        resource_directory_tree_ == nullptr ||
+        resource_list_ == nullptr) {
         return;
     }
 
     const auto &project = context_.projectModule();
     if (!project.hasOpenProject() || !project.resourceRootAvailable()) {
-        resource_tree_->setRootIndex(QModelIndex());
+        resource_directory_tree_->setRootIndex(QModelIndex());
+        resource_list_->setRootIndex(QModelIndex());
+        resource_list_->clearSelection();
+        updateResourcePreview();
         return;
     }
 
     const QModelIndex sourceRootIndex = resource_model_->setRootPath(project.resourceRootPath());
-    const QModelIndex proxyRootIndex = resource_filter_model_->mapFromSource(sourceRootIndex);
-    resource_tree_->setRootIndex(proxyRootIndex);
-    for (int column = 1; column < resource_model_->columnCount(); ++column) {
-        resource_tree_->hideColumn(column);
+    const QModelIndex directoryRootIndex = resource_directory_filter_model_->mapFromSource(sourceRootIndex);
+    const QModelIndex listRootIndex = resource_filter_model_->mapFromSource(sourceRootIndex);
+
+    resource_directory_tree_->setRootIndex(directoryRootIndex);
+    if (directoryRootIndex.isValid()) {
+        resource_directory_tree_->setCurrentIndex(directoryRootIndex);
+        resource_directory_tree_->expand(directoryRootIndex);
     }
+    for (int column = 1; column < resource_model_->columnCount(); ++column) {
+        resource_directory_tree_->hideColumn(column);
+    }
+
+    resource_list_->setRootIndex(listRootIndex);
+    resource_list_->clearSelection();
     updateResourcePreview();
 }
 
 void MainWindow::updateResourcePreview()
 {
-    if (resource_preview_label_ == nullptr || resource_tree_ == nullptr || resource_filter_model_ == nullptr || resource_model_ == nullptr) {
+    if (resource_preview_label_ == nullptr ||
+        resource_preview_info_label_ == nullptr ||
+        resource_list_ == nullptr ||
+        resource_filter_model_ == nullptr ||
+        resource_model_ == nullptr) {
         return;
     }
 
-    const QModelIndex proxyIndex = resource_tree_->currentIndex();
+    const QModelIndex proxyIndex = resource_list_->currentIndex();
     if (!proxyIndex.isValid()) {
         resource_preview_label_->setPixmap(QPixmap());
         resource_preview_label_->setText(tr("No resource selected."));
+        resource_preview_info_label_->setText(QString());
         return;
     }
 
@@ -4614,6 +4886,7 @@ void MainWindow::updateResourcePreview()
     if (QFileInfo(absolutePath).isDir()) {
         resource_preview_label_->setPixmap(QPixmap());
         resource_preview_label_->setText(tr("Folder: %1").arg(QFileInfo(absolutePath).fileName()));
+        resource_preview_info_label_->setText(absolutePath);
         return;
     }
 
@@ -4621,6 +4894,7 @@ void MainWindow::updateResourcePreview()
     if (pixmap.isNull()) {
         resource_preview_label_->setPixmap(QPixmap());
         resource_preview_label_->setText(tr("No preview available\n%1").arg(QFileInfo(absolutePath).fileName()));
+        resource_preview_info_label_->setText(QFileInfo(absolutePath).fileName());
         return;
     }
 
@@ -4634,12 +4908,17 @@ void MainWindow::updateResourcePreview()
         resource_preview_label_->size().boundedTo(QSize(260, 180)),
         Qt::KeepAspectRatio,
         Qt::SmoothTransformation));
+    resource_preview_info_label_->setText(
+        tr("%1  |  %2 x %3")
+            .arg(relativePath)
+            .arg(pixmap.width())
+            .arg(pixmap.height()));
     resource_preview_label_->setToolTip(relativePath);
 }
 
 void MainWindow::applySelectedResourceToSelectedNode()
 {
-    if (resource_tree_ == nullptr || resource_filter_model_ == nullptr || resource_model_ == nullptr) {
+    if (resource_list_ == nullptr || resource_filter_model_ == nullptr || resource_model_ == nullptr) {
         return;
     }
 
@@ -4648,7 +4927,7 @@ void MainWindow::applySelectedResourceToSelectedNode()
         return;
     }
 
-    const QModelIndex proxyIndex = resource_tree_->currentIndex();
+    const QModelIndex proxyIndex = resource_list_->currentIndex();
     if (!proxyIndex.isValid()) {
         QMessageBox::warning(this, tr("Apply Resource Failed"), tr("Select an image or plist resource first."));
         return;
@@ -4795,8 +5074,8 @@ void MainWindow::locateSelectedResourceReferences()
     }
 
     QString resourcePath;
-    if (resource_tree_ != nullptr && resource_filter_model_ != nullptr && resource_model_ != nullptr) {
-        const QModelIndex proxyIndex = resource_tree_->currentIndex();
+    if (resource_list_ != nullptr && resource_filter_model_ != nullptr && resource_model_ != nullptr) {
+        const QModelIndex proxyIndex = resource_list_->currentIndex();
         if (proxyIndex.isValid()) {
             const QModelIndex sourceIndex = resource_filter_model_->mapToSource(proxyIndex);
             const QString absolutePath = resource_model_->filePath(sourceIndex);
@@ -4838,11 +5117,11 @@ void MainWindow::locateSelectedResourceReferences()
 
 void MainWindow::toggleSelectedResourceLock()
 {
-    if (resource_tree_ == nullptr || resource_filter_model_ == nullptr || resource_model_ == nullptr) {
+    if (resource_list_ == nullptr || resource_filter_model_ == nullptr || resource_model_ == nullptr) {
         return;
     }
 
-    const QModelIndex proxyIndex = resource_tree_->currentIndex();
+    const QModelIndex proxyIndex = resource_list_->currentIndex();
     if (!proxyIndex.isValid()) {
         QMessageBox::warning(this, tr("Resource Lock"), tr("Select a resource first."));
         return;
