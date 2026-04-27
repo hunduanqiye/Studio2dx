@@ -238,14 +238,23 @@ void CanvasView::dropEvent(QDropEvent *event)
         return;
     }
 
+    bool handled = false;
     const QString targetNodeId = hitTest(event->position().toPoint());
     if (!targetNodeId.isEmpty() && replace_resource_handler_) {
         replace_resource_handler_(targetNodeId, resourcePath);
-    } else if (targetNodeId.isEmpty() && create_sprite_from_resource_handler_) {
+        handled = true;
+    } else if (targetNodeId.isEmpty() && create_sprite_from_resource_handler_ &&
+               isSupportedImageResource(resourcePath)) {
         const QPointF designPosition = screenToDesignPosition(event->position());
         create_sprite_from_resource_handler_(resourcePath, designPosition.x(), designPosition.y());
+        handled = true;
     }
-    event->acceptProposedAction();
+
+    if (handled) {
+        event->acceptProposedAction();
+    } else {
+        event->ignore();
+    }
 }
 
 void CanvasView::mouseMoveEvent(QMouseEvent *event)
@@ -849,6 +858,53 @@ void CanvasView::drawNodeBody(QPainter *painter, const NodeModel &node, const QP
     } else if (node.type == "Sprite" || node.type == "ImageView") {
         fill = QColor(209, 224, 244, std::max(55, alpha / 3));
         outline = QColor(62, 105, 155, alpha);
+    } else if (node.type == "ParticleSystem") {
+        fill = QColor(220, 214, 244, std::max(60, alpha / 3));
+        outline = QColor(108, 89, 165, alpha);
+    }
+
+    if (node.type == "ParticleSystem") {
+        painter->setBrush(fill);
+        painter->setPen(QPen(outline, 1.2));
+        painter->drawPolygon(polygon);
+
+        const QString plistResource = node.rawObject.value("plistResource").toString();
+        const QString textureResource = node.rawObject.value("textureResource").toString();
+        const auto resourceMissing = [this](const QString &resourcePath) {
+            if (resourcePath.trimmed().isEmpty() || resource_root_path_.isEmpty()) {
+                return false;
+            }
+            return !QFileInfo(QDir(resource_root_path_).filePath(resourcePath)).exists();
+        };
+        const bool missingPlist = resourceMissing(plistResource);
+        const bool missingTexture = resourceMissing(textureResource);
+        const bool hasMissingResource = missingPlist || missingTexture;
+
+        if (bounds.width() >= 90.0 && bounds.height() >= 34.0) {
+            QStringList lines;
+            lines.push_back(tr("Particle"));
+            lines.push_back(
+                plistResource.trimmed().isEmpty()
+                    ? tr("plist: (none)")
+                    : tr("plist: %1").arg(QFileInfo(plistResource).fileName()));
+            if (!textureResource.trimmed().isEmpty()) {
+                lines.push_back(tr("tex: %1").arg(QFileInfo(textureResource).fileName()));
+            }
+            if (hasMissingResource) {
+                QStringList missingFields;
+                if (missingPlist) {
+                    missingFields.push_back(tr("missing plist"));
+                }
+                if (missingTexture) {
+                    missingFields.push_back(tr("missing tex"));
+                }
+                lines.push_back(missingFields.join(", "));
+            }
+
+            painter->setPen(hasMissingResource ? QColor(146, 82, 56) : QColor(72, 59, 112));
+            painter->drawText(bounds.adjusted(6, 4, -6, -4), Qt::AlignCenter | Qt::TextWordWrap, lines.join('\n'));
+        }
+        return;
     }
 
     const QString resourcePath = resourcePathForNode(node);
@@ -869,7 +925,7 @@ void CanvasView::drawNodeBody(QPainter *painter, const NodeModel &node, const QP
     }
 
     if ((node.type == "Sprite" || node.type == "ImageView" || node.type == "Button" || node.type == "Layout" ||
-         node.type == "LoadingBar" || node.type == "Slider" || node.type == "CheckBox" || node.type == "ParticleSystem") &&
+         node.type == "LoadingBar" || node.type == "Slider" || node.type == "CheckBox") &&
         pixmap.isNull() && !resourcePath.isEmpty() && bounds.width() >= 80.0 && bounds.height() >= 28.0) {
         painter->setPen(QColor(146, 82, 56));
         painter->drawText(bounds.adjusted(6, 4, -6, -4), Qt::AlignCenter | Qt::TextWordWrap, tr("Missing\n%1").arg(QFileInfo(resourcePath).fileName()));
@@ -879,6 +935,9 @@ void CanvasView::drawNodeBody(QPainter *painter, const NodeModel &node, const QP
 void CanvasView::drawNodeLabel(QPainter *painter, const NodeModel &node, const QRectF &bounds) const
 {
     if (node.nodeId == "root") {
+        return;
+    }
+    if (node.type == "ParticleSystem") {
         return;
     }
 
@@ -1100,7 +1159,7 @@ QString CanvasView::resourcePathForNode(const NodeModel &node) const
         return node.rawObject.value("backgroundResource").toString();
     }
     if (node.type == "ParticleSystem") {
-        return node.rawObject.value("textureResource").toString();
+        return node.rawObject.value("plistResource").toString();
     }
 
     return QString();
@@ -1316,7 +1375,8 @@ QString CanvasView::resourcePathFromDrop(const QDropEvent &event) const
         }
 
         const QString absolutePath = QFileInfo(url.toLocalFile()).absoluteFilePath();
-        if (!isSupportedImageResource(absolutePath)) {
+        const QString suffix = QFileInfo(absolutePath).suffix().toLower();
+        if (!isSupportedImageResource(absolutePath) && suffix != "plist") {
             continue;
         }
 

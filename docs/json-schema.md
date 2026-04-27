@@ -483,8 +483,8 @@
 
 | 字段 | 类型 | 必填 | 默认值 | 说明 |
 | --- | --- | --- | --- | --- |
-| `plistResource` | `string` | 否 | `""` | 粒子配置资源 |
-| `textureResource` | `string` | 否 | `""` | 粒子贴图资源 |
+| `plistResource` | `string` | 否 | `""` | 粒子配置资源（建议 `.plist`） |
+| `textureResource` | `string` | 否 | `""` | 粒子贴图资源（图片资源） |
 | `autoRemoveOnFinish` | `boolean` | 否 | `false` | 播放结束后是否自动移除 |
 
 ## 默认值与回退规则

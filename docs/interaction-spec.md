@@ -160,12 +160,18 @@
 - 若目标节点支持对应资源字段，则替换对应字段
 - 若目标节点不支持资源字段，则拒绝替换并提示
 - 资源替换成功后只生成一条属性修改命令
+- `ParticleSystem` 节点上：
+- `.plist` 资源写入 `plistResource`
+- 图片资源写入 `textureResource`
+- 其他资源类型拒绝写入并提示
 
 ### 拖到属性面板字段
 
 - 若目标字段是资源路径字段，则直接写入该字段
 - 写入文档的路径必须始终是相对资源根目录路径
 - 若资源类型与字段不兼容，则拒绝写入并提示
+- `ParticleSystem.plistResource` 仅接受 `.plist`
+- `ParticleSystem.textureResource` 仅接受图片资源
 
 ### 失败处理
 

@@ -543,9 +543,15 @@
 - `textureResource`
 - `autoRemoveOnFinish`
 
+资源替换规则：
+
+- `.plist` 资源替换写入 `plistResource`
+- 图片资源替换写入 `textureResource`
+
 ### 限制
 
 - 当前不编辑粒子参数，只引用已有粒子配置资源
+- 画布中以占位信息显示粒子资源，不在编辑器内实时播放粒子效果
 
 ## 创建与替换规则
 

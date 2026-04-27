@@ -123,6 +123,30 @@ bool isSupportedImageResourcePath(const QString &path)
     return suffix == "png" || suffix == "jpg" || suffix == "jpeg" || suffix == "bmp" || suffix == "webp";
 }
 
+bool isSupportedParticlePlistResourcePath(const QString &path)
+{
+    return QFileInfo(path).suffix().toLower() == "plist";
+}
+
+bool isSupportedNodeResourcePath(const QString &path)
+{
+    return isSupportedImageResourcePath(path) || isSupportedParticlePlistResourcePath(path);
+}
+
+bool isCompatibleParticleResourceField(const QString &fieldName, const QString &resourcePath)
+{
+    if (resourcePath.trimmed().isEmpty()) {
+        return true;
+    }
+    if (fieldName == "plistResource") {
+        return isSupportedParticlePlistResourcePath(resourcePath);
+    }
+    if (fieldName == "textureResource") {
+        return isSupportedImageResourcePath(resourcePath);
+    }
+    return true;
+}
+
 class ResourceFileSystemModel : public QFileSystemModel
 {
 public:
@@ -4189,15 +4213,28 @@ void MainWindow::updateInspectorPanel()
             {"plistResource", tr("Plist Resource")},
             {"textureResource", tr("Texture Resource")}};
         for (const auto &row : resourceRows) {
-            auto *resourceEdit = new QLineEdit(selectedNode->rawObject.value(row.first).toString(), inspector_content_);
+            const QString initialValue = selectedNode->rawObject.value(row.first).toString();
+            auto *resourceEdit = new QLineEdit(initialValue, inspector_content_);
             connect(
                 resourceEdit,
                 &QLineEdit::editingFinished,
                 this,
-                [this, resourceEdit, nodeId = selectedNode->nodeId, fieldName = row.first]() {
-                    handleDocumentResult(
-                        context_.commandModule().setNodeStringField(nodeId, fieldName, resourceEdit->text()),
-                        tr("Update Particle Resource Failed"));
+                [this, resourceEdit, nodeId = selectedNode->nodeId, fieldName = row.first, committedValue = initialValue]() mutable {
+                    const QString fieldValue = resourceEdit->text().trimmed();
+                    if (!isCompatibleParticleResourceField(fieldName, fieldValue)) {
+                        const QString errorMessage = fieldName == "plistResource"
+                                                         ? tr("Plist Resource only accepts .plist files.")
+                                                         : tr("Texture Resource only accepts image files.");
+                        QMessageBox::warning(this, tr("Update Particle Resource Failed"), errorMessage);
+                        resourceEdit->setText(committedValue);
+                        return;
+                    }
+                    const DocumentOperationResult result =
+                        context_.commandModule().setNodeStringField(nodeId, fieldName, fieldValue);
+                    if (result.success) {
+                        committedValue = fieldValue;
+                    }
+                    handleDocumentResult(result, tr("Update Particle Resource Failed"));
                 });
             inspector_form_layout_->addRow(row.second, resourceEdit);
         }
@@ -4327,14 +4364,14 @@ void MainWindow::applySelectedResourceToSelectedNode()
 
     const QModelIndex proxyIndex = resource_tree_->currentIndex();
     if (!proxyIndex.isValid()) {
-        QMessageBox::warning(this, tr("Apply Resource Failed"), tr("Select an image resource first."));
+        QMessageBox::warning(this, tr("Apply Resource Failed"), tr("Select an image or plist resource first."));
         return;
     }
 
     const QModelIndex sourceIndex = resource_filter_model_->mapToSource(proxyIndex);
     const QString absolutePath = resource_model_->filePath(sourceIndex);
-    if (!isSupportedImageResourcePath(absolutePath)) {
-        QMessageBox::warning(this, tr("Apply Resource Failed"), tr("Selected resource is not a supported image."));
+    if (!isSupportedNodeResourcePath(absolutePath)) {
+        QMessageBox::warning(this, tr("Apply Resource Failed"), tr("Selected resource must be an image or plist file."));
         return;
     }
 

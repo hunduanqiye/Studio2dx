@@ -1,5 +1,7 @@
 #include "modules/command/command_module.h"
 
+#include <QFileInfo>
+
 #include "modules/document/document_module.h"
 #include "modules/document/node_model.h"
 
@@ -19,6 +21,17 @@ DocumentOperationResult makeSuccessResult(const QString &message)
     result.success = true;
     result.message = message;
     return result;
+}
+
+bool isSupportedImageResourcePath(const QString &path)
+{
+    const QString suffix = QFileInfo(path).suffix().toLower();
+    return suffix == "png" || suffix == "jpg" || suffix == "jpeg" || suffix == "bmp" || suffix == "webp";
+}
+
+bool isParticlePlistResourcePath(const QString &path)
+{
+    return QFileInfo(path).suffix().toLower() == "plist";
 }
 }
 
@@ -676,7 +689,14 @@ DocumentOperationResult CommandModule::replaceResource(const QString &nodeId, co
         return setNodeStringField(nodeId, "backgroundResource", resource);
     }
     if (node->type == "ParticleSystem") {
-        return setNodeStringField(nodeId, "plistResource", resource);
+        if (isParticlePlistResourcePath(resource)) {
+            return setNodeStringField(nodeId, "plistResource", resource);
+        }
+        if (isSupportedImageResourcePath(resource)) {
+            return setNodeStringField(nodeId, "textureResource", resource);
+        }
+        return makeFailureResult(
+            QString("ParticleSystem only accepts image or plist resources: %1").arg(resource));
     }
 
     return makeFailureResult(QString("Node type does not support resource replacement: %1").arg(node->type));
