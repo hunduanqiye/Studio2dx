@@ -196,6 +196,12 @@ bool isCompatibleParticleResourceField(const QString &fieldName, const QString &
     return true;
 }
 
+bool hasHiddenProjectSegment(const QString &path)
+{
+    const QString normalized = QDir::cleanPath(QFileInfo(path).absoluteFilePath()).toLower();
+    return normalized.contains("/.cocoseditor/") || normalized.endsWith("/.cocoseditor");
+}
+
 class ResourceFileSystemModel : public QFileSystemModel
 {
 public:
@@ -244,7 +250,11 @@ protected:
         }
 
         const QModelIndex sourceIndex = fileSystemModel->index(sourceRow, 0, sourceParent);
-        return sourceIndex.isValid() && fileSystemModel->isDir(sourceIndex);
+        if (!sourceIndex.isValid() || !fileSystemModel->isDir(sourceIndex)) {
+            return false;
+        }
+
+        return !hasHiddenProjectSegment(fileSystemModel->filePath(sourceIndex));
     }
 };
 
@@ -263,6 +273,10 @@ protected:
 
         const QModelIndex sourceIndex = fileSystemModel->index(sourceRow, 0, sourceParent);
         if (!sourceIndex.isValid()) {
+            return false;
+        }
+
+        if (hasHiddenProjectSegment(fileSystemModel->filePath(sourceIndex))) {
             return false;
         }
 
@@ -285,6 +299,11 @@ public:
     explicit ResourceListView(QWidget *parent = nullptr)
         : QListView(parent)
     {
+    }
+
+    void setResourceRootPath(const QString &resourceRootPath)
+    {
+        resource_root_path_ = resourceRootPath;
     }
 
 protected:
@@ -389,8 +408,21 @@ private:
             }
 
             const QString absolutePath = info.absoluteFilePath();
+            if (!resource_root_path_.trimmed().isEmpty()) {
+                const QString relativePath = QDir(resource_root_path_).relativeFilePath(absolutePath);
+                if (relativePath.startsWith("../") || relativePath == "..") {
+                    continue;
+                }
+            }
             urls.push_back(QUrl::fromLocalFile(absolutePath));
-            textLines.push_back(absolutePath);
+            if (!resource_root_path_.trimmed().isEmpty()) {
+                QString relativePath = QDir(resource_root_path_).relativeFilePath(absolutePath);
+                relativePath = QDir::cleanPath(relativePath);
+                relativePath.replace('\\', '/');
+                textLines.push_back(relativePath);
+            } else {
+                textLines.push_back(absolutePath);
+            }
         }
 
         if (urls.isEmpty()) {
@@ -421,6 +453,7 @@ private:
 
     QModelIndex drag_start_index_;
     QPoint drag_start_pos_;
+    QString resource_root_path_;
 };
 
 QString hierarchyParentNodeId(DocumentModule &documentModule)
@@ -1219,6 +1252,7 @@ void collectTemplateInstanceRefs(
 void MainWindow::openDocument()
 {
     const QString startDirectory = context_.projectModule().uiRootPath();
+    const QString projectRootPath = context_.projectModule().projectRootPath();
     const QString filePath = QFileDialog::getOpenFileName(
         this,
         tr("Open UI"),
@@ -1228,8 +1262,8 @@ void MainWindow::openDocument()
         return;
     }
 
-    if (!isPathInsideDirectory(filePath, startDirectory)) {
-        QMessageBox::warning(this, tr("Open UI Failed"), tr("UI files must be opened from the current project's uiRoot."));
+    if (!isPathInsideDirectory(filePath, projectRootPath)) {
+        QMessageBox::warning(this, tr("Open UI Failed"), tr("UI files must stay inside the current project."));
         return;
     }
 
@@ -1846,8 +1880,8 @@ void MainWindow::saveDocument()
         targetFilePath += ".ui.json";
     }
 
-    if (!isPathInsideDirectory(targetFilePath, context_.projectModule().uiRootPath())) {
-        QMessageBox::warning(this, tr("Save UI Failed"), tr("UI files must be saved inside the current project's uiRoot."));
+    if (!isPathInsideDirectory(targetFilePath, context_.projectModule().projectRootPath())) {
+        QMessageBox::warning(this, tr("Save UI Failed"), tr("UI files must stay inside the current project."));
         return;
     }
 
@@ -1879,8 +1913,8 @@ void MainWindow::saveDocumentAs()
         targetFilePath += ".ui.json";
     }
 
-    if (!isPathInsideDirectory(targetFilePath, context_.projectModule().uiRootPath())) {
-        QMessageBox::warning(this, tr("Save UI Failed"), tr("UI files must be saved inside the current project's uiRoot."));
+    if (!isPathInsideDirectory(targetFilePath, context_.projectModule().projectRootPath())) {
+        QMessageBox::warning(this, tr("Save UI Failed"), tr("UI files must stay inside the current project."));
         return;
     }
 
@@ -1923,11 +1957,11 @@ void MainWindow::closeDocument()
                     targetFilePath += ".ui.json";
                 }
 
-                if (!isPathInsideDirectory(targetFilePath, context_.projectModule().uiRootPath())) {
+                if (!isPathInsideDirectory(targetFilePath, context_.projectModule().projectRootPath())) {
                     QMessageBox::warning(
                         this,
                         tr("Save UI Failed"),
-                        tr("UI files must be saved inside the current project's uiRoot."));
+                        tr("UI files must stay inside the current project."));
                     return;
                 }
             }
@@ -3284,7 +3318,7 @@ void MainWindow::setupInspectorDock()
 
 void MainWindow::setupResourceDock()
 {
-    resource_dock_ = new QDockWidget(tr("Resources"), this);
+    resource_dock_ = new QDockWidget(tr("Project"), this);
     resource_dock_->setObjectName("ResourcesDock");
     resource_dock_->setFeatures(QDockWidget::DockWidgetClosable | QDockWidget::DockWidgetMovable | QDockWidget::DockWidgetFloatable);
     auto *container = new QWidget(resource_dock_);
@@ -3342,7 +3376,7 @@ void MainWindow::setupResourceDock()
 
     resource_search_edit_ = new QLineEdit(rightPanel);
     resource_search_edit_->setMinimumHeight(26);
-    resource_search_edit_->setPlaceholderText(tr("Search resources"));
+    resource_search_edit_->setPlaceholderText(tr("Search project"));
 
     resource_model_ = new ResourceFileSystemModel(resource_dock_);
     resource_model_->setFilter(QDir::AllDirs | QDir::Files | QDir::NoDotAndDotDot);
@@ -3387,25 +3421,27 @@ void MainWindow::setupResourceDock()
         updateResourcePreview();
     });
 
-    resource_list_ = new ResourceListView(rightPanel);
-    resource_list_->setModel(resource_filter_model_);
-    resource_list_->setSelectionMode(QAbstractItemView::SingleSelection);
-    resource_list_->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    resource_list_->setDragEnabled(true);
-    resource_list_->setDragDropMode(QAbstractItemView::DragOnly);
-    resource_list_->setDefaultDropAction(Qt::CopyAction);
-    resource_list_->setContextMenuPolicy(Qt::CustomContextMenu);
-    resource_list_->setViewMode(QListView::IconMode);
-    resource_list_->setIconSize(QSize(64, 64));
-    resource_list_->setResizeMode(QListView::Adjust);
-    resource_list_->setMovement(QListView::Static);
-    resource_list_->setGridSize(QSize(104, 92));
-    resource_list_->setWordWrap(true);
-    resource_list_->setUniformItemSizes(true);
-    connect(resource_list_->selectionModel(), &QItemSelectionModel::selectionChanged, this, [this]() {
+    auto *resourceListView = new ResourceListView(rightPanel);
+    resourceListView->setModel(resource_filter_model_);
+    resourceListView->setSelectionMode(QAbstractItemView::SingleSelection);
+    resourceListView->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    resourceListView->setDragEnabled(true);
+    resourceListView->setDragDropMode(QAbstractItemView::DragOnly);
+    resourceListView->setDefaultDropAction(Qt::CopyAction);
+    resourceListView->setContextMenuPolicy(Qt::CustomContextMenu);
+    resourceListView->setViewMode(QListView::IconMode);
+    resourceListView->setIconSize(QSize(64, 64));
+    resourceListView->setResizeMode(QListView::Adjust);
+    resourceListView->setMovement(QListView::Static);
+    resourceListView->setGridSize(QSize(104, 92));
+    resourceListView->setWordWrap(true);
+    resourceListView->setUniformItemSizes(true);
+    resourceListView->setResourceRootPath(context_.projectModule().resourceRootPath());
+    resource_list_ = resourceListView;
+    connect(resourceListView->selectionModel(), &QItemSelectionModel::selectionChanged, this, [this]() {
         updateResourcePreview();
     });
-    connect(resource_list_, &QListView::doubleClicked, this, [this](const QModelIndex &proxyIndex) {
+    connect(resourceListView, &QListView::doubleClicked, this, [this](const QModelIndex &proxyIndex) {
         if (!proxyIndex.isValid() ||
             resource_filter_model_ == nullptr ||
             resource_model_ == nullptr ||
@@ -3434,14 +3470,23 @@ void MainWindow::setupResourceDock()
             return;
         }
 
+        if (absolutePath.endsWith(".ui.json", Qt::CaseInsensitive)) {
+            const DocumentOperationResult result = context_.documentModule().openDocument(absolutePath);
+            if (result.success) {
+                context_.commandModule().clear();
+            }
+            handleDocumentResult(result, tr("Open UI Failed"));
+            return;
+        }
+
         if (!QDesktopServices::openUrl(QUrl::fromLocalFile(absolutePath))) {
             statusBar()->showMessage(tr("Could not open resource file."), 4000);
         }
     });
-    connect(resource_list_, &QListView::customContextMenuRequested, this, [this](const QPoint &position) {
-        const QModelIndex index = resource_list_->indexAt(position);
+    connect(resourceListView, &QListView::customContextMenuRequested, this, [this, resourceListView](const QPoint &position) {
+        const QModelIndex index = resourceListView->indexAt(position);
         if (index.isValid()) {
-            resource_list_->setCurrentIndex(index);
+            resourceListView->setCurrentIndex(index);
             updateResourcePreview();
         }
 
@@ -3454,7 +3499,7 @@ void MainWindow::setupResourceDock()
         menu.addSeparator();
         menu.addAction(check_unused_resources_action_);
         menu.addAction(repair_resources_action_);
-        menu.exec(resource_list_->viewport()->mapToGlobal(position));
+        menu.exec(resourceListView->viewport()->mapToGlobal(position));
     });
 
     resource_preview_label_ = new QLabel(tr("No resource selected."), rightPanel);
@@ -3706,7 +3751,7 @@ void MainWindow::refreshUiState()
     history_dock_->setEnabled(hasDocument);
     animation_dock_->setEnabled(hasDocument);
     component_dock_->setEnabled(hasProject);
-    resource_dock_->setEnabled(hasResourceRoot);
+    resource_dock_->setEnabled(hasProject);
     apply_resource_action_->setEnabled(
         hasDocument &&
         hasResourceRoot &&
@@ -3792,6 +3837,50 @@ bool MainWindow::isPathInsideDirectory(const QString &filePath, const QString &d
     const QDir directory(directoryPath);
     const QString relativePath = directory.relativeFilePath(absoluteFilePath);
     return !relativePath.startsWith("../") && relativePath != "..";
+}
+
+QString MainWindow::selectedProjectFilePath() const
+{
+    if (resource_list_ == nullptr || resource_filter_model_ == nullptr || resource_model_ == nullptr) {
+        return QString();
+    }
+
+    const QModelIndex proxyIndex = resource_list_->currentIndex();
+    if (!proxyIndex.isValid()) {
+        return QString();
+    }
+
+    const QModelIndex sourceIndex = resource_filter_model_->mapToSource(proxyIndex);
+    if (!sourceIndex.isValid()) {
+        return QString();
+    }
+
+    return QFileInfo(resource_model_->filePath(sourceIndex)).absoluteFilePath();
+}
+
+bool MainWindow::isPathInsideResourceRoot(const QString &path) const
+{
+    const auto &project = context_.projectModule();
+    return project.hasOpenProject() &&
+           project.resourceRootAvailable() &&
+           isPathInsideDirectory(path, project.resourceRootPath());
+}
+
+QString MainWindow::selectedResourceRelativePath(const QString &absolutePath) const
+{
+    if (absolutePath.trimmed().isEmpty() || !isPathInsideResourceRoot(absolutePath)) {
+        return QString();
+    }
+
+    const QDir resourceRoot(context_.projectModule().resourceRootPath());
+    QString relativePath = resourceRoot.relativeFilePath(QFileInfo(absolutePath).absoluteFilePath());
+    relativePath = QDir::cleanPath(relativePath);
+    relativePath.replace('\\', '/');
+    if (relativePath.startsWith("../") || relativePath == "..") {
+        return QString();
+    }
+
+    return relativePath;
 }
 
 void MainWindow::populateHierarchyTree()
@@ -5227,7 +5316,7 @@ void MainWindow::updateResourcePanel()
     }
 
     const auto &project = context_.projectModule();
-    if (!project.hasOpenProject() || !project.resourceRootAvailable()) {
+    if (!project.hasOpenProject()) {
         resource_directory_tree_->setRootIndex(QModelIndex());
         resource_list_->setRootIndex(QModelIndex());
         resource_list_->clearSelection();
@@ -5235,7 +5324,9 @@ void MainWindow::updateResourcePanel()
         return;
     }
 
-    const QModelIndex sourceRootIndex = resource_model_->setRootPath(project.resourceRootPath());
+    static_cast<ResourceListView *>(resource_list_)->setResourceRootPath(project.resourceRootPath());
+
+    const QModelIndex sourceRootIndex = resource_model_->setRootPath(project.projectRootPath());
     const QModelIndex directoryRootIndex = resource_directory_filter_model_->mapFromSource(sourceRootIndex);
     const QModelIndex listRootIndex = resource_filter_model_->mapFromSource(sourceRootIndex);
 
@@ -5273,10 +5364,15 @@ void MainWindow::updateResourcePreview()
 
     const QModelIndex sourceIndex = resource_filter_model_->mapToSource(proxyIndex);
     const QString absolutePath = resource_model_->filePath(sourceIndex);
+    const QString projectRelativePath = context_.projectModule().hasOpenProject()
+                                            ? normalizedProjectRelativePath(context_.projectModule().projectRootPath(), absolutePath)
+                                            : QFileInfo(absolutePath).fileName();
+    const QString resourceRelativePath = selectedResourceRelativePath(absolutePath);
+
     if (QFileInfo(absolutePath).isDir()) {
         resource_preview_label_->setPixmap(QPixmap());
         resource_preview_label_->setText(tr("Folder: %1").arg(QFileInfo(absolutePath).fileName()));
-        resource_preview_info_label_->setText(absolutePath);
+        resource_preview_info_label_->setText(projectRelativePath);
         return;
     }
 
@@ -5284,61 +5380,51 @@ void MainWindow::updateResourcePreview()
     if (pixmap.isNull()) {
         resource_preview_label_->setPixmap(QPixmap());
         resource_preview_label_->setText(tr("No preview available\n%1").arg(QFileInfo(absolutePath).fileName()));
-        resource_preview_info_label_->setText(QFileInfo(absolutePath).fileName());
+        resource_preview_info_label_->setText(projectRelativePath);
         return;
     }
 
-    const QDir resourceRoot(context_.projectModule().resourceRootPath());
-    QString relativePath = resourceRoot.relativeFilePath(QFileInfo(absolutePath).absoluteFilePath());
-    relativePath = QDir::cleanPath(relativePath);
-    relativePath.replace('\\', '/');
-
-    resource_preview_label_->setText(relativePath);
+    const QString displayPath = resourceRelativePath.isEmpty() ? projectRelativePath : resourceRelativePath;
+    resource_preview_label_->setText(displayPath);
     resource_preview_label_->setPixmap(pixmap.scaled(
         resource_preview_label_->size().boundedTo(QSize(260, 180)),
         Qt::KeepAspectRatio,
         Qt::SmoothTransformation));
+    const QString pathDescription = resourceRelativePath.isEmpty()
+                                        ? projectRelativePath
+                                        : tr("%1 (resource: %2)").arg(projectRelativePath, resourceRelativePath);
     resource_preview_info_label_->setText(
         tr("%1  |  %2 x %3")
-            .arg(relativePath)
+            .arg(pathDescription)
             .arg(pixmap.width())
             .arg(pixmap.height()));
-    resource_preview_label_->setToolTip(relativePath);
+    resource_preview_label_->setToolTip(pathDescription);
 }
 
 void MainWindow::applySelectedResourceToSelectedNode()
 {
-    if (resource_list_ == nullptr || resource_filter_model_ == nullptr || resource_model_ == nullptr) {
-        return;
-    }
-
     const NodeModel *selectedNode = context_.documentModule().selectedNode();
     if (selectedNode == nullptr) {
         return;
     }
 
-    const QModelIndex proxyIndex = resource_list_->currentIndex();
-    if (!proxyIndex.isValid()) {
+    const QString absolutePath = selectedProjectFilePath();
+    if (absolutePath.isEmpty()) {
         QMessageBox::warning(this, tr("Apply Resource Failed"), tr("Select an image or plist resource first."));
         return;
     }
 
-    const QModelIndex sourceIndex = resource_filter_model_->mapToSource(proxyIndex);
-    const QString absolutePath = resource_model_->filePath(sourceIndex);
     if (!isSupportedNodeResourcePath(absolutePath)) {
         QMessageBox::warning(this, tr("Apply Resource Failed"), tr("Selected resource must be an image or plist file."));
         return;
     }
 
-    const QDir resourceRoot(context_.projectModule().resourceRootPath());
-    QString relativePath = resourceRoot.relativeFilePath(QFileInfo(absolutePath).absoluteFilePath());
-    if (relativePath.startsWith("../") || relativePath == "..") {
+    const QString relativePath = selectedResourceRelativePath(absolutePath);
+    if (relativePath.isEmpty()) {
         QMessageBox::warning(this, tr("Apply Resource Failed"), tr("Selected resource is outside resourceRoot."));
         return;
     }
 
-    relativePath = QDir::cleanPath(relativePath);
-    relativePath.replace('\\', '/');
     const DocumentOperationResult result = context_.commandModule().replaceResource(selectedNode->nodeId, relativePath);
     if (result.success) {
         addRecentResourcePath(relativePath);
@@ -5464,17 +5550,12 @@ void MainWindow::locateSelectedResourceReferences()
     }
 
     QString resourcePath;
-    if (resource_list_ != nullptr && resource_filter_model_ != nullptr && resource_model_ != nullptr) {
-        const QModelIndex proxyIndex = resource_list_->currentIndex();
-        if (proxyIndex.isValid()) {
-            const QModelIndex sourceIndex = resource_filter_model_->mapToSource(proxyIndex);
-            const QString absolutePath = resource_model_->filePath(sourceIndex);
-            if (QFileInfo(absolutePath).isFile()) {
-                const QDir resourceRoot(context_.projectModule().resourceRootPath());
-                resourcePath = resourceRoot.relativeFilePath(QFileInfo(absolutePath).absoluteFilePath());
-                resourcePath = QDir::cleanPath(resourcePath);
-                resourcePath.replace('\\', '/');
-            }
+    bool selectedOutsideResourceRoot = false;
+    const QString selectedFilePath = selectedProjectFilePath();
+    if (!selectedFilePath.isEmpty() && QFileInfo(selectedFilePath).isFile()) {
+        resourcePath = selectedResourceRelativePath(selectedFilePath);
+        if (resourcePath.isEmpty()) {
+            selectedOutsideResourceRoot = true;
         }
     }
 
@@ -5486,6 +5567,10 @@ void MainWindow::locateSelectedResourceReferences()
     }
 
     if (resourcePath.isEmpty()) {
+        if (selectedOutsideResourceRoot) {
+            QMessageBox::warning(this, tr("Locate References"), tr("Selected file is outside resourceRoot."));
+            return;
+        }
         QMessageBox::warning(this, tr("Locate References"), tr("Select a resource first."));
         return;
     }
@@ -5507,19 +5592,18 @@ void MainWindow::locateSelectedResourceReferences()
 
 void MainWindow::toggleSelectedResourceLock()
 {
-    if (resource_list_ == nullptr || resource_filter_model_ == nullptr || resource_model_ == nullptr) {
-        return;
-    }
-
-    const QModelIndex proxyIndex = resource_list_->currentIndex();
-    if (!proxyIndex.isValid()) {
+    const QString absolutePath = selectedProjectFilePath();
+    if (absolutePath.isEmpty()) {
         QMessageBox::warning(this, tr("Resource Lock"), tr("Select a resource first."));
         return;
     }
 
-    const QModelIndex sourceIndex = resource_filter_model_->mapToSource(proxyIndex);
-    const QString absolutePath = resource_model_->filePath(sourceIndex);
     if (!QFileInfo(absolutePath).isFile()) {
+        return;
+    }
+
+    if (selectedResourceRelativePath(absolutePath).isEmpty()) {
+        QMessageBox::warning(this, tr("Resource Lock"), tr("Selected file is outside resourceRoot."));
         return;
     }
 

@@ -127,6 +127,9 @@ private:
     void refreshComponentTemplates();
     void updateResourcePanel();
     void updateResourcePreview();
+    QString selectedProjectFilePath() const;
+    bool isPathInsideResourceRoot(const QString &path) const;
+    QString selectedResourceRelativePath(const QString &absolutePath) const;
     void applySelectedResourceToSelectedNode();
     void applyRecentResourceToSelectedNode(const QString &resourcePath);
     void addRecentResourcePath(const QString &resourcePath);
