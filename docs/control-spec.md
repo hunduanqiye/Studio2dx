@@ -18,7 +18,7 @@
 
 ## 首版控件集合
 
-首版只覆盖以下 6 个基础控件：
+首版核心只覆盖以下 6 个基础控件：
 
 - `Node`
 - `Sprite`
@@ -27,13 +27,23 @@
 - `Label`
 - `Layout`
 
-以下控件明确不在本版规格内：
+增强项当前已补充以下控件：
 
 - `ScrollView`
 - `ListView`
 - `PageView`
+- `LoadingBar`
+- `Slider`
+- `CheckBox`
+- `TextField`
 - `RichText`
 - `ParticleSystem`
+
+以下能力明确不在本版规格内：
+
+- 动画系统
+- 自定义控件注册
+- 插件系统
 
 ## 通用规则
 
@@ -322,11 +332,226 @@
 - 首版不定义子节点布局参数
 - 首版中 `padding` 主要作为编辑器语义和导出字段，运行时可暂不消费
 
+## `ScrollView`
+
+### 用途
+
+`ScrollView` 是可滚动容器，用于静态 UI 中承载超出显示区域的子节点内容。
+
+### 画布表现
+
+- 显示视口边界和背景图
+- 子节点仍按节点树层级显示和选择
+- 画布中不模拟滚动交互，只展示编辑时的静态结构
+
+### 属性面板
+
+通用字段之外，支持以下专有字段：
+
+- `innerSize`
+- `direction`
+- `bounceEnabled`
+- `scrollBarEnabled`
+- `clippingEnabled`
+- `backgroundResource`
+
+推荐面板项：
+
+- 内容尺寸输入
+- 滚动方向选择
+- 回弹开关
+- 滚动条开关
+- 裁剪开关
+- 背景图资源选择器
+
+### 子节点规则
+
+- 允许挂接任意已支持控件作为子节点
+
+### 限制
+
+- 当前不支持编辑初始滚动位置
+- 当前不支持滚动事件绑定
+- 当前不支持独立滚动条样式配置
+
+## `ListView`
+
+### 用途
+
+`ListView` 是线性滚动容器，用于静态 UI 中按水平或垂直方向排列子项。
+
+### 属性面板
+
+通用字段之外，支持以下专有字段：
+
+- `direction`
+- `gravity`
+- `itemMargin`
+- `bounceEnabled`
+- `scrollBarEnabled`
+- `clippingEnabled`
+
+### 子节点规则
+
+- 允许挂接任意已支持控件作为列表项
+
+### 限制
+
+- 当前不自动生成列表项模板
+- 当前不定义数据绑定和运行时刷新规则
+
+## `PageView`
+
+### 用途
+
+`PageView` 是分页滚动容器，用于静态 UI 中组织多个页面。
+
+### 属性面板
+
+通用字段之外，支持以下专有字段：
+
+- `direction`
+- `pageIndex`
+- `bounceEnabled`
+- `indicatorEnabled`
+
+### 子节点规则
+
+- 允许挂接任意已支持控件作为页面内容
+
+### 限制
+
+- 当前不支持页面切换事件绑定
+- 当前不支持独立指示器样式配置
+
+## `LoadingBar`
+
+### 用途
+
+`LoadingBar` 用于展示静态进度条。
+
+### 属性面板
+
+通用字段之外，支持以下专有字段：
+
+- `resource`
+- `percent`
+- `direction`
+- `scale9Enabled`
+- `capInsets`
+- `color`
+
+### 限制
+
+- 当前只支持静态百分比，不包含动画填充
+
+## `Slider`
+
+### 用途
+
+`Slider` 用于展示或编辑滑动条外观。
+
+### 属性面板
+
+通用字段之外，支持以下专有字段：
+
+- `barResource`
+- `progressResource`
+- `thumbResource`
+- `percent`
+- `scale9Enabled`
+- `capInsets`
+
+### 限制
+
+- 当前不定义数值回调和脚本绑定
+
+## `CheckBox`
+
+### 用途
+
+`CheckBox` 用于展示勾选状态控件。
+
+### 属性面板
+
+通用字段之外，支持以下专有字段：
+
+- `backgroundResource`
+- `backgroundSelectedResource`
+- `crossResource`
+- `backgroundDisabledResource`
+- `crossDisabledResource`
+- `selected`
+
+### 限制
+
+- 当前不定义点击回调和脚本绑定
+
+## `TextField`
+
+### 用途
+
+`TextField` 用于展示输入框控件的静态初始状态。
+
+### 属性面板
+
+通用字段之外，支持以下专有字段：
+
+- `text`
+- `placeholder`
+- `fontName`
+- `fontSize`
+- `color`
+- `maxLengthEnabled`
+- `maxLength`
+- `passwordEnabled`
+
+### 限制
+
+- 当前只保存输入框初始状态，不定义运行时输入事件处理
+
+## `RichText`
+
+### 用途
+
+`RichText` 用于展示简单富文本占位。
+
+### 属性面板
+
+通用字段之外，支持以下专有字段：
+
+- `text`
+- `fontName`
+- `fontSize`
+- `color`
+
+### 限制
+
+- 当前只支持单段文本样式，不支持多段富文本结构
+
+## `ParticleSystem`
+
+### 用途
+
+`ParticleSystem` 用于在静态 UI 中放置粒子效果节点。
+
+### 属性面板
+
+通用字段之外，支持以下专有字段：
+
+- `plistResource`
+- `textureResource`
+- `autoRemoveOnFinish`
+
+### 限制
+
+- 当前不编辑粒子参数，只引用已有粒子配置资源
+
 ## 创建与替换规则
 
 ### 新增控件
 
-- 通过节点树新增时，控件类型必须来自首版控件集合
+- 通过节点树新增时，控件类型必须来自当前已支持控件集合
 - 新增后的默认字段按 [json-schema.md](./json-schema.md) 默认值初始化
 - `Sprite`、`ImageView`、`Button`、`Label` 在无专有数据时也应创建成功，再由属性面板补充字段
 

@@ -267,6 +267,121 @@
 - 首版只定义容器级 `layoutType`，不定义子节点布局参数
 - `backgroundResource` 为空时表示无背景图
 
+### `ScrollView`
+
+`ScrollView` 在通用字段之外支持以下专有字段：
+
+| 字段 | 类型 | 必填 | 默认值 | 说明 |
+| --- | --- | --- | --- | --- |
+| `innerSize` | `object` | 是 | 同视口尺寸 | 可滚动内容区域尺寸 |
+| `direction` | `string` | 否 | `"vertical"` | 滚动方向 |
+| `bounceEnabled` | `boolean` | 否 | `false` | 是否启用边界回弹 |
+| `scrollBarEnabled` | `boolean` | 否 | `true` | 是否显示滚动条 |
+| `clippingEnabled` | `boolean` | 否 | `true` | 是否裁剪到视口 |
+| `backgroundResource` | `string` | 否 | `""` | 背景图资源路径 |
+
+`innerSize` 使用与 `size` 相同的结构：
+
+| 字段 | 类型 | 必填 | 默认值 | 说明 |
+| --- | --- | --- | --- | --- |
+| `width` | `number` | 是 | 视口宽度 | 内容区域宽度 |
+| `height` | `number` | 是 | 视口高度 | 内容区域高度 |
+
+`direction` 允许值：
+
+- `"vertical"`
+- `"horizontal"`
+- `"both"`
+
+说明：
+
+- `size` 表示 ScrollView 视口尺寸
+- `innerSize` 表示可滚动内容尺寸，通常不小于视口尺寸
+- `backgroundResource` 为空时表示无背景图
+
+### `ListView`
+
+| 字段 | 类型 | 必填 | 默认值 | 说明 |
+| --- | --- | --- | --- | --- |
+| `direction` | `string` | 否 | `"vertical"` | 列表方向，允许 `"vertical"` / `"horizontal"` |
+| `gravity` | `string` | 否 | `"center"` | 子项对齐，允许 `"left"` / `"center"` / `"right"` |
+| `itemMargin` | `number` | 否 | `0` | 子项间距 |
+| `bounceEnabled` | `boolean` | 否 | `false` | 是否启用边界回弹 |
+| `scrollBarEnabled` | `boolean` | 否 | `true` | 是否显示滚动条 |
+| `clippingEnabled` | `boolean` | 否 | `true` | 是否裁剪到视口 |
+
+### `PageView`
+
+| 字段 | 类型 | 必填 | 默认值 | 说明 |
+| --- | --- | --- | --- | --- |
+| `direction` | `string` | 否 | `"horizontal"` | 翻页方向，允许 `"horizontal"` / `"vertical"` |
+| `pageIndex` | `number` | 否 | `0` | 初始页索引 |
+| `bounceEnabled` | `boolean` | 否 | `false` | 是否启用边界回弹 |
+| `indicatorEnabled` | `boolean` | 否 | `false` | 是否显示页指示器 |
+
+### `LoadingBar`
+
+| 字段 | 类型 | 必填 | 默认值 | 说明 |
+| --- | --- | --- | --- | --- |
+| `resource` | `string` | 是 | 无 | 进度条图片资源 |
+| `percent` | `number` | 否 | `100` | 进度百分比，范围 `0-100` |
+| `direction` | `string` | 否 | `"leftToRight"` | 填充方向，允许 `"leftToRight"` / `"rightToLeft"` |
+| `scale9Enabled` | `boolean` | 否 | `false` | 是否启用九宫格 |
+| `capInsets` | `object` | 否 | `0` 边距 | 九宫格边距 |
+| `color` | `object` | 否 | 白色 | 节点颜色 |
+
+### `Slider`
+
+| 字段 | 类型 | 必填 | 默认值 | 说明 |
+| --- | --- | --- | --- | --- |
+| `barResource` | `string` | 否 | `""` | 滑动条背景资源 |
+| `progressResource` | `string` | 否 | `""` | 进度资源 |
+| `thumbResource` | `string` | 否 | `""` | 滑块资源 |
+| `percent` | `number` | 否 | `50` | 当前百分比，范围 `0-100` |
+| `scale9Enabled` | `boolean` | 否 | `false` | 是否启用九宫格 |
+| `capInsets` | `object` | 否 | `0` 边距 | 九宫格边距 |
+
+### `CheckBox`
+
+| 字段 | 类型 | 必填 | 默认值 | 说明 |
+| --- | --- | --- | --- | --- |
+| `backgroundResource` | `string` | 否 | `""` | 未选中背景 |
+| `backgroundSelectedResource` | `string` | 否 | `""` | 选中背景 |
+| `crossResource` | `string` | 否 | `""` | 勾选标记 |
+| `backgroundDisabledResource` | `string` | 否 | `""` | 禁用背景 |
+| `crossDisabledResource` | `string` | 否 | `""` | 禁用勾选标记 |
+| `selected` | `boolean` | 否 | `false` | 是否选中 |
+
+### `TextField`
+
+| 字段 | 类型 | 必填 | 默认值 | 说明 |
+| --- | --- | --- | --- | --- |
+| `text` | `string` | 否 | `""` | 初始文本 |
+| `placeholder` | `string` | 否 | `"Input"` | 占位文本 |
+| `fontName` | `string` | 否 | `""` | 字体路径或名称 |
+| `fontSize` | `number` | 否 | `24` | 字号 |
+| `color` | `object` | 否 | 白色 | 文本颜色 |
+| `maxLengthEnabled` | `boolean` | 否 | `false` | 是否限制长度 |
+| `maxLength` | `number` | 否 | `0` | 最大长度 |
+| `passwordEnabled` | `boolean` | 否 | `false` | 是否密码输入 |
+
+### `RichText`
+
+| 字段 | 类型 | 必填 | 默认值 | 说明 |
+| --- | --- | --- | --- | --- |
+| `text` | `string` | 否 | `"RichText"` | 单段文本内容 |
+| `fontName` | `string` | 否 | `""` | 字体路径或名称 |
+| `fontSize` | `number` | 否 | `24` | 字号 |
+| `color` | `object` | 否 | 白色 | 文本颜色 |
+
+### `ParticleSystem`
+
+| 字段 | 类型 | 必填 | 默认值 | 说明 |
+| --- | --- | --- | --- | --- |
+| `plistResource` | `string` | 否 | `""` | 粒子配置资源 |
+| `textureResource` | `string` | 否 | `""` | 粒子贴图资源 |
+| `autoRemoveOnFinish` | `boolean` | 否 | `false` | 播放结束后是否自动移除 |
+
 ## 默认值与回退规则
 
 ### 通用默认值
@@ -284,6 +399,8 @@
 - `Button.pressedResource` 缺失时回退到 `normalResource`
 - `Button.disabledResource` 缺失时回退到 `normalResource`
 - `Layout.backgroundResource` 为空时不创建背景图
+- `ScrollView.backgroundResource` 为空时不创建背景图
+- 空资源字段按缺失资源处理，但不得导致导入或运行时加载整体失败
 
 ### 导入容错规则
 
@@ -443,11 +560,6 @@
 
 ## 本版不包含
 
-- `ScrollView`
-- `ListView`
-- `PageView`
-- `RichText`
-- `ParticleSystem`
 - 动画轨道
 - 组件化描述
 - 自定义控件注册

@@ -44,8 +44,17 @@
 - `Button`
 - `Label`
 - `Layout`
+- `ScrollView`（增强项）
+- `ListView`（增强项）
+- `PageView`（增强项）
+- `LoadingBar`（增强项）
+- `Slider`（增强项）
+- `CheckBox`（增强项）
+- `TextField`（增强项）
+- `RichText`（增强项）
+- `ParticleSystem`（增强项）
 
-增强项中的 `ParticleSystem` 当前只表示“后续支持”，不纳入这轮核心规格闭环。
+二期能力仍只表示“后续支持”，不纳入这轮核心规格闭环。
 
 ## 开发主线
 

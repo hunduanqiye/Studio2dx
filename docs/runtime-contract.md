@@ -71,6 +71,15 @@ cocos2d::Node* loadFromJson(const std::string& path);
 | `Button` | `cocos2d::ui::Button` | UI 按钮控件 |
 | `Label` | `cocos2d::ui::Text` | UI 文本控件 |
 | `Layout` | `cocos2d::ui::Layout` | UI 容器节点 |
+| `ScrollView` | `cocos2d::ui::ScrollView` | UI 滚动容器 |
+| `ListView` | `cocos2d::ui::ListView` | UI 列表容器 |
+| `PageView` | `cocos2d::ui::PageView` | UI 分页容器 |
+| `LoadingBar` | `cocos2d::ui::LoadingBar` | UI 进度条 |
+| `Slider` | `cocos2d::ui::Slider` | UI 滑动条 |
+| `CheckBox` | `cocos2d::ui::CheckBox` | UI 勾选框 |
+| `TextField` | `cocos2d::ui::TextField` | UI 输入框 |
+| `RichText` | `cocos2d::ui::RichText` | UI 富文本 |
+| `ParticleSystem` | `cocos2d::ParticleSystemQuad` | 粒子节点 |
 
 `Label` 在首版固定映射到 `cocos2d::ui::Text`，不使用 `cocos2d::Label`。这样可以与 `Button`、`ImageView`、`Layout` 保持同一套 UI 控件体系，也更符合当前编辑器定位。
 
@@ -219,6 +228,161 @@ cocos2d::Node* loadFromJson(const std::string& path);
 
 `padding` 当前没有直接对应的通用 cocos2d-x 容器级属性，因此首版运行时可忽略，但不得因此报错。
 
+### `ScrollView`
+
+需要处理以下字段：
+
+- `innerSize`
+- `direction`
+- `bounceEnabled`
+- `scrollBarEnabled`
+- `clippingEnabled`
+- `backgroundResource`
+
+运行时规则：
+
+- 使用 `cocos2d::ui::ScrollView` 创建节点
+- `size` 映射为视口尺寸
+- `innerSize` 映射到内部容器尺寸
+- `direction` 映射到 `cocos2d::ui::ScrollView::Direction`
+- `bounceEnabled` 映射到回弹开关
+- `scrollBarEnabled` 映射到滚动条开关
+- `clippingEnabled` 映射到裁剪开关
+- `backgroundResource` 非空时设置背景图
+- 子节点继续按 JSON 层级递归挂接
+
+### `ListView`
+
+需要处理以下字段：
+
+- `direction`
+- `gravity`
+- `itemMargin`
+- `bounceEnabled`
+- `scrollBarEnabled`
+- `clippingEnabled`
+
+运行时规则：
+
+- 使用 `cocos2d::ui::ListView` 创建节点
+- `direction` 映射到滚动方向
+- `gravity` 映射到列表子项对齐
+- `itemMargin` 映射到列表项间距
+- 子节点继续按 JSON 层级递归挂接
+
+### `PageView`
+
+需要处理以下字段：
+
+- `direction`
+- `pageIndex`
+- `bounceEnabled`
+- `indicatorEnabled`
+
+运行时规则：
+
+- 使用 `cocos2d::ui::PageView` 创建节点
+- `pageIndex` 映射到当前页索引
+- 子节点继续按 JSON 层级递归挂接
+
+### `LoadingBar`
+
+需要处理以下字段：
+
+- `resource`
+- `percent`
+- `direction`
+- `scale9Enabled`
+- `capInsets`
+- `color`
+
+运行时规则：
+
+- 使用 `cocos2d::ui::LoadingBar` 创建节点
+- `resource` 缺失时保留控件实例并记录错误
+- `percent` 映射到进度百分比
+
+### `Slider`
+
+需要处理以下字段：
+
+- `barResource`
+- `progressResource`
+- `thumbResource`
+- `percent`
+- `scale9Enabled`
+- `capInsets`
+
+运行时规则：
+
+- 使用 `cocos2d::ui::Slider` 创建节点
+- 资源字段非空时加载对应贴图
+- `percent` 映射到当前百分比
+
+### `CheckBox`
+
+需要处理以下字段：
+
+- `backgroundResource`
+- `backgroundSelectedResource`
+- `crossResource`
+- `backgroundDisabledResource`
+- `crossDisabledResource`
+- `selected`
+
+运行时规则：
+
+- 使用 `cocos2d::ui::CheckBox` 创建节点
+- `selected` 映射到选中状态
+
+### `TextField`
+
+需要处理以下字段：
+
+- `text`
+- `placeholder`
+- `fontName`
+- `fontSize`
+- `color`
+- `maxLengthEnabled`
+- `maxLength`
+- `passwordEnabled`
+
+运行时规则：
+
+- 使用 `cocos2d::ui::TextField` 创建节点
+- `text` 和 `placeholder` 允许为空字符串
+- 字体加载失败时回退到默认字体并记录错误
+
+### `RichText`
+
+需要处理以下字段：
+
+- `text`
+- `fontName`
+- `fontSize`
+- `color`
+
+运行时规则：
+
+- 使用 `cocos2d::ui::RichText` 创建节点
+- 当前运行时按单段文本元素还原
+
+### `ParticleSystem`
+
+需要处理以下字段：
+
+- `plistResource`
+- `textureResource`
+- `autoRemoveOnFinish`
+
+运行时规则：
+
+- 使用 `cocos2d::ParticleSystemQuad` 创建节点
+- `plistResource` 缺失时保留空粒子节点并记录错误
+- `textureResource` 非空时尝试加载为粒子贴图
+- `autoRemoveOnFinish` 映射到自动移除开关
+
 ## 资源加载规则
 
 - 所有资源路径均通过 `cocos2d::FileUtils` 搜索路径解析
@@ -234,6 +398,20 @@ cocos2d::Node* loadFromJson(const std::string& path);
 - `Button.pressedResource`
 - `Button.disabledResource`
 - `Layout.backgroundResource`
+- `ScrollView.backgroundResource`
+- `LoadingBar.resource`
+- `Slider.barResource`
+- `Slider.progressResource`
+- `Slider.thumbResource`
+- `CheckBox.backgroundResource`
+- `CheckBox.backgroundSelectedResource`
+- `CheckBox.crossResource`
+- `CheckBox.backgroundDisabledResource`
+- `CheckBox.crossDisabledResource`
+- `TextField.fontName`
+- `RichText.fontName`
+- `ParticleSystem.plistResource`
+- `ParticleSystem.textureResource`
 - `Label.fontName`
 - `Button.titleFontName`
 
@@ -291,7 +469,6 @@ cocos2d::Node* loadFromJson(const std::string& path);
 - 编辑器定义字段语义，运行时定义落地行为
 - 未知字段不要求运行时立即支持，但不应影响已知字段解析
 - 编辑器和运行时必须共享同一份类型命名
-- `ParticleSystem` 不在当前运行时契约范围内
 
 ## 验收场景
 
@@ -329,11 +506,6 @@ cocos2d::Node* loadFromJson(const std::string& path);
 
 ## 本版不包含
 
-- `ScrollView`
-- `ListView`
-- `PageView`
-- `RichText`
-- `ParticleSystem`
 - 动画轨道和时间轴
 - 自定义控件注册
 - 动态数据注入

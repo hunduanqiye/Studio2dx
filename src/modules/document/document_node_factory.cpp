@@ -72,7 +72,22 @@ QJsonObject createBaseNode(const QString &type, const QString &name)
 
 QStringList DocumentNodeFactory::supportedNodeTypes()
 {
-    return {"Node", "Sprite", "ImageView", "Button", "Label", "Layout"};
+    return {
+        "Node",
+        "Sprite",
+        "ImageView",
+        "Button",
+        "Label",
+        "Layout",
+        "ScrollView",
+        "ListView",
+        "PageView",
+        "LoadingBar",
+        "Slider",
+        "CheckBox",
+        "TextField",
+        "RichText",
+        "ParticleSystem"};
 }
 
 bool DocumentNodeFactory::isSupportedNodeType(const QString &type)

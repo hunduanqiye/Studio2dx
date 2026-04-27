@@ -8,7 +8,7 @@ Build a Qt-based cocos2d-x UI editor for static UI authoring, JSON export, and r
 
 ## Active Scope
 
-First-wave controls only:
+First-wave controls:
 
 - `Node`
 - `Sprite`
@@ -17,9 +17,20 @@ First-wave controls only:
 - `Label`
 - `Layout`
 
+Enhanced controls currently implemented:
+
+- `ScrollView`
+- `ListView`
+- `PageView`
+- `LoadingBar`
+- `Slider`
+- `CheckBox`
+- `TextField`
+- `RichText`
+- `ParticleSystem`
+
 Out of scope unless explicitly requested:
 
-- `ScrollView`, `ListView`, `PageView`, `RichText`, `ParticleSystem`
 - animation system
 - plugin system
 - team collaboration

@@ -3039,6 +3039,45 @@ void MainWindow::updateInspectorPanel()
         return container;
     };
 
+    auto makeSizeObjectEditor = [this, nodeId = selectedNode->nodeId](
+                                    const QJsonObject &source,
+                                    const QString &fieldName,
+                                    const QString &failureTitle) {
+        QJsonObject size = source.value(fieldName).toObject();
+        auto *container = new QWidget(inspector_content_);
+        auto *layout = new QHBoxLayout(container);
+        layout->setContentsMargins(0, 0, 0, 0);
+        layout->setSpacing(6);
+
+        auto makeDimensionSpin = [container](int value) {
+            auto *spin = new QSpinBox(container);
+            spin->setRange(0, 999999);
+            spin->setKeyboardTracking(false);
+            spin->setValue(value);
+            return spin;
+        };
+
+        auto *widthSpin = makeDimensionSpin(size.value("width").toInt(0));
+        auto *heightSpin = makeDimensionSpin(size.value("height").toInt(0));
+
+        layout->addWidget(new QLabel(tr("W"), container));
+        layout->addWidget(widthSpin);
+        layout->addWidget(new QLabel(tr("H"), container));
+        layout->addWidget(heightSpin);
+
+        auto updateSize = [this, nodeId, fieldName, failureTitle, widthSpin, heightSpin]() {
+            QJsonObject nextSize;
+            nextSize.insert("width", widthSpin->value());
+            nextSize.insert("height", heightSpin->value());
+            handleDocumentResult(
+                context_.commandModule().setNodeObjectField(nodeId, fieldName, nextSize),
+                failureTitle);
+        };
+        connect(widthSpin, &QSpinBox::valueChanged, this, updateSize);
+        connect(heightSpin, &QSpinBox::valueChanged, this, updateSize);
+        return container;
+    };
+
     auto makeStringCombo = [this, nodeId = selectedNode->nodeId](
                                const QString &fieldName,
                                const QStringList &values,
@@ -3244,6 +3283,369 @@ void MainWindow::updateInspectorPanel()
         inspector_form_layout_->addRow(
             tr("Padding"),
             makeInsetsEditor(selectedNode->rawObject, "padding", tr("Update Padding Failed")));
+    } else if (selectedNode->type == "ScrollView") {
+        auto *backgroundResourceEdit =
+            new QLineEdit(selectedNode->rawObject.value("backgroundResource").toString(), inspector_content_);
+        connect(
+            backgroundResourceEdit,
+            &QLineEdit::editingFinished,
+            this,
+            [this, backgroundResourceEdit, nodeId = selectedNode->nodeId]() {
+                handleDocumentResult(
+                    context_.commandModule().setLayoutBackgroundResource(nodeId, backgroundResourceEdit->text()),
+                    tr("Update Background Resource Failed"));
+            });
+        inspector_form_layout_->addRow(tr("Background Resource"), backgroundResourceEdit);
+
+        inspector_form_layout_->addRow(
+            tr("Inner Size"),
+            makeSizeObjectEditor(selectedNode->rawObject, "innerSize", tr("Update Inner Size Failed")));
+        inspector_form_layout_->addRow(
+            tr("Direction"),
+            makeStringCombo(
+                "direction",
+                {"vertical", "horizontal", "both"},
+                selectedNode->rawObject.value("direction").toString("vertical"),
+                tr("Update Scroll Direction Failed")));
+
+        auto *bounceCheck = new QCheckBox(inspector_content_);
+        bounceCheck->setChecked(selectedNode->rawObject.value("bounceEnabled").toBool(false));
+        connect(bounceCheck, &QCheckBox::toggled, this, [this, nodeId = selectedNode->nodeId](bool checked) {
+            handleDocumentResult(
+                context_.commandModule().setNodeBoolField(nodeId, "bounceEnabled", checked),
+                tr("Update Bounce Failed"));
+        });
+        inspector_form_layout_->addRow(tr("Bounce Enabled"), bounceCheck);
+
+        auto *scrollBarCheck = new QCheckBox(inspector_content_);
+        scrollBarCheck->setChecked(selectedNode->rawObject.value("scrollBarEnabled").toBool(true));
+        connect(scrollBarCheck, &QCheckBox::toggled, this, [this, nodeId = selectedNode->nodeId](bool checked) {
+            handleDocumentResult(
+                context_.commandModule().setNodeBoolField(nodeId, "scrollBarEnabled", checked),
+                tr("Update Scroll Bar Failed"));
+        });
+        inspector_form_layout_->addRow(tr("Scroll Bar Enabled"), scrollBarCheck);
+
+        auto *clippingCheck = new QCheckBox(inspector_content_);
+        clippingCheck->setChecked(selectedNode->rawObject.value("clippingEnabled").toBool(true));
+        connect(clippingCheck, &QCheckBox::toggled, this, [this, nodeId = selectedNode->nodeId](bool checked) {
+            handleDocumentResult(
+                context_.commandModule().setNodeBoolField(nodeId, "clippingEnabled", checked),
+                tr("Update Clipping Failed"));
+        });
+        inspector_form_layout_->addRow(tr("Clipping Enabled"), clippingCheck);
+    } else if (selectedNode->type == "ListView") {
+        inspector_form_layout_->addRow(
+            tr("Direction"),
+            makeStringCombo(
+                "direction",
+                {"vertical", "horizontal"},
+                selectedNode->rawObject.value("direction").toString("vertical"),
+                tr("Update List Direction Failed")));
+        inspector_form_layout_->addRow(
+            tr("Gravity"),
+            makeStringCombo(
+                "gravity",
+                {"left", "center", "right"},
+                selectedNode->rawObject.value("gravity").toString("center"),
+                tr("Update List Gravity Failed")));
+
+        auto *itemMarginSpin = new QSpinBox(inspector_content_);
+        itemMarginSpin->setRange(0, 999999);
+        itemMarginSpin->setKeyboardTracking(false);
+        itemMarginSpin->setValue(selectedNode->rawObject.value("itemMargin").toInt(0));
+        connect(itemMarginSpin, &QSpinBox::valueChanged, this, [this, nodeId = selectedNode->nodeId](int value) {
+            handleDocumentResult(
+                context_.commandModule().setNodeIntField(nodeId, "itemMargin", value),
+                tr("Update Item Margin Failed"));
+        });
+        inspector_form_layout_->addRow(tr("Item Margin"), itemMarginSpin);
+
+        auto *bounceCheck = new QCheckBox(inspector_content_);
+        bounceCheck->setChecked(selectedNode->rawObject.value("bounceEnabled").toBool(false));
+        connect(bounceCheck, &QCheckBox::toggled, this, [this, nodeId = selectedNode->nodeId](bool checked) {
+            handleDocumentResult(
+                context_.commandModule().setNodeBoolField(nodeId, "bounceEnabled", checked),
+                tr("Update Bounce Failed"));
+        });
+        inspector_form_layout_->addRow(tr("Bounce Enabled"), bounceCheck);
+
+        auto *scrollBarCheck = new QCheckBox(inspector_content_);
+        scrollBarCheck->setChecked(selectedNode->rawObject.value("scrollBarEnabled").toBool(true));
+        connect(scrollBarCheck, &QCheckBox::toggled, this, [this, nodeId = selectedNode->nodeId](bool checked) {
+            handleDocumentResult(
+                context_.commandModule().setNodeBoolField(nodeId, "scrollBarEnabled", checked),
+                tr("Update Scroll Bar Failed"));
+        });
+        inspector_form_layout_->addRow(tr("Scroll Bar Enabled"), scrollBarCheck);
+
+        auto *clippingCheck = new QCheckBox(inspector_content_);
+        clippingCheck->setChecked(selectedNode->rawObject.value("clippingEnabled").toBool(true));
+        connect(clippingCheck, &QCheckBox::toggled, this, [this, nodeId = selectedNode->nodeId](bool checked) {
+            handleDocumentResult(
+                context_.commandModule().setNodeBoolField(nodeId, "clippingEnabled", checked),
+                tr("Update Clipping Failed"));
+        });
+        inspector_form_layout_->addRow(tr("Clipping Enabled"), clippingCheck);
+    } else if (selectedNode->type == "PageView") {
+        inspector_form_layout_->addRow(
+            tr("Direction"),
+            makeStringCombo(
+                "direction",
+                {"horizontal", "vertical"},
+                selectedNode->rawObject.value("direction").toString("horizontal"),
+                tr("Update Page Direction Failed")));
+
+        auto *pageIndexSpin = new QSpinBox(inspector_content_);
+        pageIndexSpin->setRange(0, 999999);
+        pageIndexSpin->setKeyboardTracking(false);
+        pageIndexSpin->setValue(selectedNode->rawObject.value("pageIndex").toInt(0));
+        connect(pageIndexSpin, &QSpinBox::valueChanged, this, [this, nodeId = selectedNode->nodeId](int value) {
+            handleDocumentResult(
+                context_.commandModule().setNodeIntField(nodeId, "pageIndex", value),
+                tr("Update Page Index Failed"));
+        });
+        inspector_form_layout_->addRow(tr("Page Index"), pageIndexSpin);
+
+        auto *bounceCheck = new QCheckBox(inspector_content_);
+        bounceCheck->setChecked(selectedNode->rawObject.value("bounceEnabled").toBool(false));
+        connect(bounceCheck, &QCheckBox::toggled, this, [this, nodeId = selectedNode->nodeId](bool checked) {
+            handleDocumentResult(
+                context_.commandModule().setNodeBoolField(nodeId, "bounceEnabled", checked),
+                tr("Update Bounce Failed"));
+        });
+        inspector_form_layout_->addRow(tr("Bounce Enabled"), bounceCheck);
+
+        auto *indicatorCheck = new QCheckBox(inspector_content_);
+        indicatorCheck->setChecked(selectedNode->rawObject.value("indicatorEnabled").toBool(false));
+        connect(indicatorCheck, &QCheckBox::toggled, this, [this, nodeId = selectedNode->nodeId](bool checked) {
+            handleDocumentResult(
+                context_.commandModule().setNodeBoolField(nodeId, "indicatorEnabled", checked),
+                tr("Update Indicator Failed"));
+        });
+        inspector_form_layout_->addRow(tr("Indicator Enabled"), indicatorCheck);
+    } else if (selectedNode->type == "LoadingBar") {
+        auto *resourceEdit = new QLineEdit(selectedNode->rawObject.value("resource").toString(), inspector_content_);
+        connect(resourceEdit, &QLineEdit::editingFinished, this, [this, resourceEdit, nodeId = selectedNode->nodeId]() {
+            handleDocumentResult(
+                context_.commandModule().setNodeResource(nodeId, resourceEdit->text()),
+                tr("Update Resource Failed"));
+        });
+        inspector_form_layout_->addRow(tr("Resource"), resourceEdit);
+
+        auto *percentSpin = new QSpinBox(inspector_content_);
+        percentSpin->setRange(0, 100);
+        percentSpin->setKeyboardTracking(false);
+        percentSpin->setValue(selectedNode->rawObject.value("percent").toInt(100));
+        connect(percentSpin, &QSpinBox::valueChanged, this, [this, nodeId = selectedNode->nodeId](int value) {
+            handleDocumentResult(
+                context_.commandModule().setNodeIntField(nodeId, "percent", value),
+                tr("Update Percent Failed"));
+        });
+        inspector_form_layout_->addRow(tr("Percent"), percentSpin);
+        inspector_form_layout_->addRow(
+            tr("Direction"),
+            makeStringCombo(
+                "direction",
+                {"leftToRight", "rightToLeft"},
+                selectedNode->rawObject.value("direction").toString("leftToRight"),
+                tr("Update Loading Direction Failed")));
+
+        auto *scale9Check = new QCheckBox(inspector_content_);
+        scale9Check->setChecked(selectedNode->rawObject.value("scale9Enabled").toBool(false));
+        connect(scale9Check, &QCheckBox::toggled, this, [this, nodeId = selectedNode->nodeId](bool checked) {
+            handleDocumentResult(
+                context_.commandModule().setNodeBoolField(nodeId, "scale9Enabled", checked),
+                tr("Update Scale9 Failed"));
+        });
+        inspector_form_layout_->addRow(tr("Scale9 Enabled"), scale9Check);
+        inspector_form_layout_->addRow(
+            tr("Cap Insets"),
+            makeInsetsEditor(selectedNode->rawObject, "capInsets", tr("Update Cap Insets Failed")));
+        inspector_form_layout_->addRow(tr("Color"), makeColorEditor(selectedNode->rawObject, "color"));
+    } else if (selectedNode->type == "Slider") {
+        const QVector<QPair<QString, QString>> resourceRows = {
+            {"barResource", tr("Bar Resource")},
+            {"progressResource", tr("Progress Resource")},
+            {"thumbResource", tr("Thumb Resource")}};
+        for (const auto &row : resourceRows) {
+            auto *resourceEdit = new QLineEdit(selectedNode->rawObject.value(row.first).toString(), inspector_content_);
+            connect(
+                resourceEdit,
+                &QLineEdit::editingFinished,
+                this,
+                [this, resourceEdit, nodeId = selectedNode->nodeId, fieldName = row.first]() {
+                    handleDocumentResult(
+                        context_.commandModule().setNodeStringField(nodeId, fieldName, resourceEdit->text()),
+                        tr("Update Slider Resource Failed"));
+                });
+            inspector_form_layout_->addRow(row.second, resourceEdit);
+        }
+
+        auto *percentSpin = new QSpinBox(inspector_content_);
+        percentSpin->setRange(0, 100);
+        percentSpin->setKeyboardTracking(false);
+        percentSpin->setValue(selectedNode->rawObject.value("percent").toInt(50));
+        connect(percentSpin, &QSpinBox::valueChanged, this, [this, nodeId = selectedNode->nodeId](int value) {
+            handleDocumentResult(
+                context_.commandModule().setNodeIntField(nodeId, "percent", value),
+                tr("Update Percent Failed"));
+        });
+        inspector_form_layout_->addRow(tr("Percent"), percentSpin);
+
+        auto *scale9Check = new QCheckBox(inspector_content_);
+        scale9Check->setChecked(selectedNode->rawObject.value("scale9Enabled").toBool(false));
+        connect(scale9Check, &QCheckBox::toggled, this, [this, nodeId = selectedNode->nodeId](bool checked) {
+            handleDocumentResult(
+                context_.commandModule().setNodeBoolField(nodeId, "scale9Enabled", checked),
+                tr("Update Scale9 Failed"));
+        });
+        inspector_form_layout_->addRow(tr("Scale9 Enabled"), scale9Check);
+        inspector_form_layout_->addRow(
+            tr("Cap Insets"),
+            makeInsetsEditor(selectedNode->rawObject, "capInsets", tr("Update Cap Insets Failed")));
+    } else if (selectedNode->type == "CheckBox") {
+        const QVector<QPair<QString, QString>> resourceRows = {
+            {"backgroundResource", tr("Background Resource")},
+            {"backgroundSelectedResource", tr("Selected Background")},
+            {"crossResource", tr("Cross Resource")},
+            {"backgroundDisabledResource", tr("Disabled Background")},
+            {"crossDisabledResource", tr("Disabled Cross")}};
+        for (const auto &row : resourceRows) {
+            auto *resourceEdit = new QLineEdit(selectedNode->rawObject.value(row.first).toString(), inspector_content_);
+            connect(
+                resourceEdit,
+                &QLineEdit::editingFinished,
+                this,
+                [this, resourceEdit, nodeId = selectedNode->nodeId, fieldName = row.first]() {
+                    handleDocumentResult(
+                        context_.commandModule().setNodeStringField(nodeId, fieldName, resourceEdit->text()),
+                        tr("Update CheckBox Resource Failed"));
+                });
+            inspector_form_layout_->addRow(row.second, resourceEdit);
+        }
+
+        auto *selectedCheck = new QCheckBox(inspector_content_);
+        selectedCheck->setChecked(selectedNode->rawObject.value("selected").toBool(false));
+        connect(selectedCheck, &QCheckBox::toggled, this, [this, nodeId = selectedNode->nodeId](bool checked) {
+            handleDocumentResult(
+                context_.commandModule().setNodeBoolField(nodeId, "selected", checked),
+                tr("Update Selected Failed"));
+        });
+        inspector_form_layout_->addRow(tr("Selected"), selectedCheck);
+    } else if (selectedNode->type == "TextField") {
+        const QVector<QPair<QString, QString>> stringRows = {
+            {"text", tr("Text")},
+            {"placeholder", tr("Placeholder")},
+            {"fontName", tr("Font Name")}};
+        for (const auto &row : stringRows) {
+            auto *textEdit = new QLineEdit(selectedNode->rawObject.value(row.first).toString(), inspector_content_);
+            connect(
+                textEdit,
+                &QLineEdit::editingFinished,
+                this,
+                [this, textEdit, nodeId = selectedNode->nodeId, fieldName = row.first]() {
+                    handleDocumentResult(
+                        context_.commandModule().setNodeStringField(nodeId, fieldName, textEdit->text()),
+                        tr("Update TextField Failed"));
+                });
+            inspector_form_layout_->addRow(row.second, textEdit);
+        }
+
+        auto *fontSizeSpin = new QSpinBox(inspector_content_);
+        fontSizeSpin->setRange(1, 9999);
+        fontSizeSpin->setKeyboardTracking(false);
+        fontSizeSpin->setValue(selectedNode->rawObject.value("fontSize").toInt(24));
+        connect(fontSizeSpin, &QSpinBox::valueChanged, this, [this, nodeId = selectedNode->nodeId](int value) {
+            handleDocumentResult(
+                context_.commandModule().setNodeIntField(nodeId, "fontSize", value),
+                tr("Update Font Size Failed"));
+        });
+        inspector_form_layout_->addRow(tr("Font Size"), fontSizeSpin);
+        inspector_form_layout_->addRow(tr("Color"), makeColorEditor(selectedNode->rawObject, "color"));
+
+        auto *maxLengthEnabledCheck = new QCheckBox(inspector_content_);
+        maxLengthEnabledCheck->setChecked(selectedNode->rawObject.value("maxLengthEnabled").toBool(false));
+        connect(maxLengthEnabledCheck, &QCheckBox::toggled, this, [this, nodeId = selectedNode->nodeId](bool checked) {
+            handleDocumentResult(
+                context_.commandModule().setNodeBoolField(nodeId, "maxLengthEnabled", checked),
+                tr("Update Max Length Enabled Failed"));
+        });
+        inspector_form_layout_->addRow(tr("Max Length Enabled"), maxLengthEnabledCheck);
+
+        auto *maxLengthSpin = new QSpinBox(inspector_content_);
+        maxLengthSpin->setRange(0, 999999);
+        maxLengthSpin->setKeyboardTracking(false);
+        maxLengthSpin->setValue(selectedNode->rawObject.value("maxLength").toInt(0));
+        connect(maxLengthSpin, &QSpinBox::valueChanged, this, [this, nodeId = selectedNode->nodeId](int value) {
+            handleDocumentResult(
+                context_.commandModule().setNodeIntField(nodeId, "maxLength", value),
+                tr("Update Max Length Failed"));
+        });
+        inspector_form_layout_->addRow(tr("Max Length"), maxLengthSpin);
+
+        auto *passwordEnabledCheck = new QCheckBox(inspector_content_);
+        passwordEnabledCheck->setChecked(selectedNode->rawObject.value("passwordEnabled").toBool(false));
+        connect(passwordEnabledCheck, &QCheckBox::toggled, this, [this, nodeId = selectedNode->nodeId](bool checked) {
+            handleDocumentResult(
+                context_.commandModule().setNodeBoolField(nodeId, "passwordEnabled", checked),
+                tr("Update Password Enabled Failed"));
+        });
+        inspector_form_layout_->addRow(tr("Password Enabled"), passwordEnabledCheck);
+    } else if (selectedNode->type == "RichText") {
+        auto *textEdit = new QLineEdit(selectedNode->rawObject.value("text").toString(), inspector_content_);
+        connect(textEdit, &QLineEdit::editingFinished, this, [this, textEdit, nodeId = selectedNode->nodeId]() {
+            handleDocumentResult(
+                context_.commandModule().setNodeText(nodeId, textEdit->text()),
+                tr("Update Rich Text Failed"));
+        });
+        inspector_form_layout_->addRow(tr("Text"), textEdit);
+
+        auto *fontNameEdit = new QLineEdit(selectedNode->rawObject.value("fontName").toString(), inspector_content_);
+        connect(fontNameEdit, &QLineEdit::editingFinished, this, [this, fontNameEdit, nodeId = selectedNode->nodeId]() {
+            handleDocumentResult(
+                context_.commandModule().setNodeStringField(nodeId, "fontName", fontNameEdit->text()),
+                tr("Update Font Name Failed"));
+        });
+        inspector_form_layout_->addRow(tr("Font Name"), fontNameEdit);
+
+        auto *fontSizeSpin = new QSpinBox(inspector_content_);
+        fontSizeSpin->setRange(1, 9999);
+        fontSizeSpin->setKeyboardTracking(false);
+        fontSizeSpin->setValue(selectedNode->rawObject.value("fontSize").toInt(24));
+        connect(fontSizeSpin, &QSpinBox::valueChanged, this, [this, nodeId = selectedNode->nodeId](int value) {
+            handleDocumentResult(
+                context_.commandModule().setNodeIntField(nodeId, "fontSize", value),
+                tr("Update Font Size Failed"));
+        });
+        inspector_form_layout_->addRow(tr("Font Size"), fontSizeSpin);
+        inspector_form_layout_->addRow(tr("Color"), makeColorEditor(selectedNode->rawObject, "color"));
+    } else if (selectedNode->type == "ParticleSystem") {
+        const QVector<QPair<QString, QString>> resourceRows = {
+            {"plistResource", tr("Plist Resource")},
+            {"textureResource", tr("Texture Resource")}};
+        for (const auto &row : resourceRows) {
+            auto *resourceEdit = new QLineEdit(selectedNode->rawObject.value(row.first).toString(), inspector_content_);
+            connect(
+                resourceEdit,
+                &QLineEdit::editingFinished,
+                this,
+                [this, resourceEdit, nodeId = selectedNode->nodeId, fieldName = row.first]() {
+                    handleDocumentResult(
+                        context_.commandModule().setNodeStringField(nodeId, fieldName, resourceEdit->text()),
+                        tr("Update Particle Resource Failed"));
+                });
+            inspector_form_layout_->addRow(row.second, resourceEdit);
+        }
+
+        auto *autoRemoveCheck = new QCheckBox(inspector_content_);
+        autoRemoveCheck->setChecked(selectedNode->rawObject.value("autoRemoveOnFinish").toBool(false));
+        connect(autoRemoveCheck, &QCheckBox::toggled, this, [this, nodeId = selectedNode->nodeId](bool checked) {
+            handleDocumentResult(
+                context_.commandModule().setNodeBoolField(nodeId, "autoRemoveOnFinish", checked),
+                tr("Update Auto Remove Failed"));
+        });
+        inspector_form_layout_->addRow(tr("Auto Remove On Finish"), autoRemoveCheck);
     }
 
     auto *customDataEditor = new QTextEdit(inspector_content_);

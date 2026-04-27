@@ -366,15 +366,15 @@
 
 ### 5. 控件支持
 
-- ScrollView
-- ListView
-- PageView
-- LoadingBar
-- Slider
-- CheckBox
-- TextField
-- RichText
-- ParticleSystem
+- [x] ScrollView
+- [x] ListView
+- [x] PageView
+- [x] LoadingBar
+- [x] Slider
+- [x] CheckBox
+- [x] TextField
+- [x] RichText
+- [x] ParticleSystem
 
 ### 6. 属性编辑
 

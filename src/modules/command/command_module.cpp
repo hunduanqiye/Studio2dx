@@ -629,7 +629,7 @@ DocumentOperationResult CommandModule::replaceResource(const QString &nodeId, co
     if (node->type == "Button") {
         return setButtonNormalResource(nodeId, resource);
     }
-    if (node->type == "Layout") {
+    if (node->type == "Layout" || node->type == "ScrollView") {
         return setLayoutBackgroundResource(nodeId, resource);
     }
     if (node->type == "LoadingBar") {

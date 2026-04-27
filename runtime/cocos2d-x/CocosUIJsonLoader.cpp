@@ -106,6 +106,18 @@ cocos2d::Rect rectValue(const JsonValue &object, const char *field)
         floatValue(*rect, "bottom", 0.0F));
 }
 
+cocos2d::Size sizeValue(const JsonValue &object, const char *field, const cocos2d::Size &fallback)
+{
+    const JsonValue *size = objectValue(object, field);
+    if (size == nullptr) {
+        return fallback;
+    }
+
+    return cocos2d::Size(
+        floatValue(*size, "width", fallback.width),
+        floatValue(*size, "height", fallback.height));
+}
+
 bool resourceExists(const std::string &resource)
 {
     return resource.empty() || cocos2d::FileUtils::getInstance()->isFileExist(resource);
@@ -133,6 +145,57 @@ cocos2d::ui::Layout::Type layoutTypeValue(const std::string &layoutType)
     }
 
     return cocos2d::ui::Layout::Type::ABSOLUTE;
+}
+
+cocos2d::ui::ScrollView::Direction scrollDirectionValue(const std::string &direction)
+{
+    if (direction == "horizontal") {
+        return cocos2d::ui::ScrollView::Direction::HORIZONTAL;
+    }
+    if (direction == "both") {
+        return cocos2d::ui::ScrollView::Direction::BOTH;
+    }
+
+    return cocos2d::ui::ScrollView::Direction::VERTICAL;
+}
+
+cocos2d::ui::ListView::Gravity listGravityValue(const std::string &gravity, const std::string &direction)
+{
+    if (direction == "horizontal") {
+        if (gravity == "left") {
+            return cocos2d::ui::ListView::Gravity::LEFT;
+        }
+        if (gravity == "right") {
+            return cocos2d::ui::ListView::Gravity::RIGHT;
+        }
+        return cocos2d::ui::ListView::Gravity::CENTER_VERTICAL;
+    }
+
+    if (gravity == "left") {
+        return cocos2d::ui::ListView::Gravity::LEFT;
+    }
+    if (gravity == "right") {
+        return cocos2d::ui::ListView::Gravity::RIGHT;
+    }
+    return cocos2d::ui::ListView::Gravity::CENTER_HORIZONTAL;
+}
+
+cocos2d::ui::PageView::Direction pageDirectionValue(const std::string &direction)
+{
+    if (direction == "vertical") {
+        return cocos2d::ui::PageView::Direction::VERTICAL;
+    }
+
+    return cocos2d::ui::PageView::Direction::HORIZONTAL;
+}
+
+cocos2d::ui::LoadingBar::Direction loadingBarDirectionValue(const std::string &direction)
+{
+    if (direction == "rightToLeft") {
+        return cocos2d::ui::LoadingBar::Direction::RIGHT;
+    }
+
+    return cocos2d::ui::LoadingBar::Direction::LEFT;
 }
 
 cocos2d::TextHAlignment horizontalAlignmentValue(const std::string &value)
@@ -247,6 +310,157 @@ cocos2d::Node *createNodeForType(const JsonValue &nodeObject, const std::string 
             }
         }
         return layout;
+    }
+
+    if (type == "ScrollView") {
+        auto *scrollView = cocos2d::ui::ScrollView::create();
+        scrollView->setDirection(scrollDirectionValue(stringValue(nodeObject, "direction", "vertical")));
+        scrollView->setInnerContainerSize(sizeValue(nodeObject, "innerSize", scrollView->getContentSize()));
+        scrollView->setBounceEnabled(boolValue(nodeObject, "bounceEnabled", false));
+        scrollView->setScrollBarEnabled(boolValue(nodeObject, "scrollBarEnabled", true));
+        scrollView->setClippingEnabled(boolValue(nodeObject, "clippingEnabled", true));
+
+        const std::string backgroundResource = stringValue(nodeObject, "backgroundResource", "");
+        if (!backgroundResource.empty()) {
+            logMissingResource(file, name, type, "backgroundResource", backgroundResource);
+            scrollView->setBackGroundImage(backgroundResource);
+        }
+        return scrollView;
+    }
+
+    if (type == "ListView") {
+        auto *listView = cocos2d::ui::ListView::create();
+        const std::string direction = stringValue(nodeObject, "direction", "vertical");
+        listView->setDirection(scrollDirectionValue(direction));
+        listView->setGravity(listGravityValue(stringValue(nodeObject, "gravity", "center"), direction));
+        listView->setItemsMargin(floatValue(nodeObject, "itemMargin", 0.0F));
+        listView->setBounceEnabled(boolValue(nodeObject, "bounceEnabled", false));
+        listView->setScrollBarEnabled(boolValue(nodeObject, "scrollBarEnabled", true));
+        listView->setClippingEnabled(boolValue(nodeObject, "clippingEnabled", true));
+        return listView;
+    }
+
+    if (type == "PageView") {
+        auto *pageView = cocos2d::ui::PageView::create();
+        pageView->setDirection(pageDirectionValue(stringValue(nodeObject, "direction", "horizontal")));
+        pageView->setCurrentPageIndex(static_cast<ssize_t>(intValue(nodeObject, "pageIndex", 0)));
+        pageView->setBounceEnabled(boolValue(nodeObject, "bounceEnabled", false));
+        pageView->setIndicatorEnabled(boolValue(nodeObject, "indicatorEnabled", false));
+        return pageView;
+    }
+
+    if (type == "LoadingBar") {
+        const std::string resource = stringValue(nodeObject, "resource", "");
+        logMissingResource(file, name, type, "resource", resource);
+        auto *loadingBar = cocos2d::ui::LoadingBar::create(resource);
+        loadingBar->setPercent(floatValue(nodeObject, "percent", 100.0F));
+        loadingBar->setDirection(loadingBarDirectionValue(stringValue(nodeObject, "direction", "leftToRight")));
+        loadingBar->setScale9Enabled(boolValue(nodeObject, "scale9Enabled", false));
+        if (boolValue(nodeObject, "scale9Enabled", false)) {
+            loadingBar->setCapInsets(rectValue(nodeObject, "capInsets"));
+        }
+        loadingBar->setColor(colorValue(nodeObject, "color", cocos2d::Color3B::WHITE));
+        return loadingBar;
+    }
+
+    if (type == "Slider") {
+        auto *slider = cocos2d::ui::Slider::create();
+        const std::string barResource = stringValue(nodeObject, "barResource", "");
+        const std::string progressResource = stringValue(nodeObject, "progressResource", "");
+        const std::string thumbResource = stringValue(nodeObject, "thumbResource", "");
+        logMissingResource(file, name, type, "barResource", barResource);
+        logMissingResource(file, name, type, "progressResource", progressResource);
+        logMissingResource(file, name, type, "thumbResource", thumbResource);
+        if (!barResource.empty()) {
+            slider->loadBarTexture(barResource);
+        }
+        if (!progressResource.empty()) {
+            slider->loadProgressBarTexture(progressResource);
+        }
+        if (!thumbResource.empty()) {
+            slider->loadSlidBallTextures(thumbResource, thumbResource, thumbResource);
+        }
+        slider->setPercent(intValue(nodeObject, "percent", 50));
+        slider->setScale9Enabled(boolValue(nodeObject, "scale9Enabled", false));
+        if (boolValue(nodeObject, "scale9Enabled", false)) {
+            slider->setCapInsets(rectValue(nodeObject, "capInsets"));
+        }
+        return slider;
+    }
+
+    if (type == "CheckBox") {
+        const std::string backgroundResource = stringValue(nodeObject, "backgroundResource", "");
+        const std::string backgroundSelectedResource = stringValue(nodeObject, "backgroundSelectedResource", "");
+        const std::string crossResource = stringValue(nodeObject, "crossResource", "");
+        const std::string backgroundDisabledResource = stringValue(nodeObject, "backgroundDisabledResource", "");
+        const std::string crossDisabledResource = stringValue(nodeObject, "crossDisabledResource", "");
+        logMissingResource(file, name, type, "backgroundResource", backgroundResource);
+        logMissingResource(file, name, type, "backgroundSelectedResource", backgroundSelectedResource);
+        logMissingResource(file, name, type, "crossResource", crossResource);
+        logMissingResource(file, name, type, "backgroundDisabledResource", backgroundDisabledResource);
+        logMissingResource(file, name, type, "crossDisabledResource", crossDisabledResource);
+        auto *checkBox = cocos2d::ui::CheckBox::create(
+            backgroundResource,
+            backgroundSelectedResource,
+            crossResource,
+            backgroundDisabledResource,
+            crossDisabledResource);
+        checkBox->setSelected(boolValue(nodeObject, "selected", false));
+        return checkBox;
+    }
+
+    if (type == "TextField") {
+        const std::string fontName = stringValue(nodeObject, "fontName", "");
+        if (!fontName.empty()) {
+            logMissingResource(file, name, type, "fontName", fontName);
+        }
+        auto *textField = cocos2d::ui::TextField::create(
+            stringValue(nodeObject, "placeholder", ""),
+            fontName,
+            floatValue(nodeObject, "fontSize", 24.0F));
+        textField->setString(stringValue(nodeObject, "text", ""));
+        const cocos2d::Color3B color = colorValue(nodeObject, "color", cocos2d::Color3B::WHITE);
+        textField->setTextColor(cocos2d::Color4B(color));
+        textField->setMaxLengthEnabled(boolValue(nodeObject, "maxLengthEnabled", false));
+        textField->setMaxLength(intValue(nodeObject, "maxLength", 0));
+        textField->setPasswordEnabled(boolValue(nodeObject, "passwordEnabled", false));
+        return textField;
+    }
+
+    if (type == "RichText") {
+        const std::string fontName = stringValue(nodeObject, "fontName", "");
+        if (!fontName.empty()) {
+            logMissingResource(file, name, type, "fontName", fontName);
+        }
+        auto *richText = cocos2d::ui::RichText::create();
+        richText->pushBackElement(cocos2d::ui::RichElementText::create(
+            0,
+            colorValue(nodeObject, "color", cocos2d::Color3B::WHITE),
+            255,
+            stringValue(nodeObject, "text", ""),
+            fontName,
+            floatValue(nodeObject, "fontSize", 24.0F)));
+        return richText;
+    }
+
+    if (type == "ParticleSystem") {
+        const std::string plistResource = stringValue(nodeObject, "plistResource", "");
+        const std::string textureResource = stringValue(nodeObject, "textureResource", "");
+        logMissingResource(file, name, type, "plistResource", plistResource);
+        logMissingResource(file, name, type, "textureResource", textureResource);
+        cocos2d::ParticleSystemQuad *particle =
+            plistResource.empty() ? cocos2d::ParticleSystemQuad::create() : cocos2d::ParticleSystemQuad::create(plistResource);
+        if (particle == nullptr) {
+            particle = cocos2d::ParticleSystemQuad::create();
+        }
+        if (!textureResource.empty()) {
+            auto *texture = cocos2d::Director::getInstance()->getTextureCache()->addImage(textureResource);
+            if (texture != nullptr) {
+                particle->setTexture(texture);
+            }
+        }
+        particle->setAutoRemoveOnFinish(boolValue(nodeObject, "autoRemoveOnFinish", false));
+        return particle;
     }
 
     logError(file, name, type, "type", type, "unknown control type, using placeholder Node");
