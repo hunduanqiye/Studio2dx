@@ -47,6 +47,7 @@
 #include <QStringList>
 #include <QTextEdit>
 #include <QTimer>
+#include <QToolBar>
 #include <QTreeWidget>
 #include <QTreeWidgetItem>
 #include <QTreeView>
@@ -72,6 +73,7 @@ MainWindow::MainWindow(ApplicationContext &context, QWidget *parent)
 {
     setupWindow();
     setupMenus();
+    setupMainToolBar();
     setupStatusBar();
     setupCentralCanvas();
     setupOutputDock();
@@ -1232,7 +1234,7 @@ void MainWindow::addCustomPanelExtension()
     label->setAlignment(Qt::AlignCenter);
     dock->setWidget(label);
     addDockWidget(Qt::RightDockWidgetArea, dock);
-    view_menu_->addAction(dock->toggleViewAction());
+    window_menu_->addAction(dock->toggleViewAction());
 }
 
 void MainWindow::importCsbFile()
@@ -1969,6 +1971,84 @@ void MainWindow::selectAllNodes()
     }
 }
 
+void MainWindow::addChildNode()
+{
+    if (!context_.documentModule().hasOpenDocument()) {
+        return;
+    }
+
+    const QString type = QInputDialog::getItem(
+        this,
+        tr("Add Node"),
+        tr("Control Type"),
+        [&]() {
+            QStringList types = DocumentNodeFactory::supportedNodeTypes();
+            const QStringList customTypes = QSettings().value("customControlTypes").toStringList();
+            for (const QString &customType : customTypes) {
+                types.push_back(QString("Custom:%1").arg(customType));
+            }
+            return types;
+        }(),
+        0,
+        false);
+    if (type.isEmpty()) {
+        return;
+    }
+
+    DocumentModule &documentModule = context_.documentModule();
+    handleDocumentResult(
+        context_.commandModule().addChildNode(hierarchyParentNodeId(documentModule), type),
+        tr("Add Node Failed"));
+}
+
+void MainWindow::renameSelectedNode()
+{
+    const NodeModel *selectedNode = context_.documentModule().selectedNode();
+    if (selectedNode == nullptr) {
+        return;
+    }
+
+    bool confirmed = false;
+    const QString newName = QInputDialog::getText(
+        this,
+        tr("Rename Node"),
+        tr("Node Name"),
+        QLineEdit::Normal,
+        selectedNode->name,
+        &confirmed);
+    if (!confirmed) {
+        return;
+    }
+
+    handleDocumentResult(
+        context_.commandModule().renameNode(selectedNode->nodeId, newName),
+        tr("Rename Node Failed"));
+}
+
+void MainWindow::toggleSelectedNodeLock()
+{
+    const NodeModel *selectedNode = context_.documentModule().selectedNode();
+    if (selectedNode == nullptr || selectedNode->nodeId == "root") {
+        return;
+    }
+
+    handleDocumentResult(
+        context_.commandModule().setNodeBoolField(selectedNode->nodeId, "locked", !selectedNode->locked),
+        tr("Update Lock Failed"));
+}
+
+void MainWindow::toggleSelectedNodeVisibility()
+{
+    const NodeModel *selectedNode = context_.documentModule().selectedNode();
+    if (selectedNode == nullptr || selectedNode->nodeId == "root") {
+        return;
+    }
+
+    handleDocumentResult(
+        context_.commandModule().setNodeVisible(selectedNode->nodeId, !selectedNode->visible),
+        tr("Update Visibility Failed"));
+}
+
 void MainWindow::setDesignResolution()
 {
     if (!context_.documentModule().hasOpenDocument()) {
@@ -2059,41 +2139,41 @@ void MainWindow::setupWindow()
 
 void MainWindow::setupMenus()
 {
+    auto describeAction = [](QAction *action, const QString &description) {
+        action->setStatusTip(description);
+        action->setToolTip(description);
+    };
+
     file_menu_ = menuBar()->addMenu(tr("&File"));
     edit_menu_ = menuBar()->addMenu(tr("&Edit"));
+    node_menu_ = menuBar()->addMenu(tr("&Node"));
+    arrange_menu_ = menuBar()->addMenu(tr("&Arrange"));
     view_menu_ = menuBar()->addMenu(tr("&View"));
+    resources_menu_ = menuBar()->addMenu(tr("&Resources"));
+    tools_menu_ = menuBar()->addMenu(tr("&Tools"));
+    window_menu_ = menuBar()->addMenu(tr("&Window"));
     help_menu_ = menuBar()->addMenu(tr("&Help"));
 
-    new_project_action_ = file_menu_->addAction(tr("New Project"));
-    open_project_action_ = file_menu_->addAction(tr("Open Project"));
+    new_project_action_ = file_menu_->addAction(tr("New Project"), this, &MainWindow::createProject);
+    open_project_action_ = file_menu_->addAction(tr("Open Project"), this, &MainWindow::openProject);
     recent_projects_menu_ = file_menu_->addMenu(tr("Recent Projects"));
     favorite_projects_menu_ = file_menu_->addMenu(tr("Favorite Projects"));
     toggle_favorite_project_action_ = file_menu_->addAction(tr("Add Project to Favorites"));
     project_settings_action_ = file_menu_->addAction(tr("Project Settings"), this, &MainWindow::editProjectSettings);
-    preferences_action_ = file_menu_->addAction(tr("Preferences"), this, &MainWindow::editEditorPreferences);
-    register_custom_control_action_ = file_menu_->addAction(tr("Register Custom Control"), this, &MainWindow::registerCustomControlType);
-    team_shared_template_action_ = file_menu_->addAction(tr("Export Team Shared Template"), this, &MainWindow::exportTeamSharedTemplate);
-    change_diff_action_ = file_menu_->addAction(tr("Compare Document Changes"), this, &MainWindow::showDocumentChangeDiff);
-    file_menu_->addAction(tr("Manage Plugins"), this, &MainWindow::managePlugins);
-    file_menu_->addAction(tr("Create Custom Exporter"), this, &MainWindow::createCustomExporter);
-    file_menu_->addAction(tr("Add Custom Panel"), this, &MainWindow::addCustomPanelExtension);
-    file_menu_->addAction(tr("Import CSB"), this, &MainWindow::importCsbFile);
-    file_menu_->addAction(tr("Migrate Cocostudio Project"), this, &MainWindow::migrateCocostudioProject);
-    file_menu_->addAction(tr("Convert Legacy Data"), this, &MainWindow::convertLegacyData);
-    file_menu_->addAction(tr("Build Script Entry"), this, &MainWindow::openBuildScriptEntry);
-    file_menu_->addAction(tr("Package Entry"), this, &MainWindow::createPackageEntry);
-    file_menu_->addAction(tr("Release Check"), this, &MainWindow::runReleaseCheck);
-    file_menu_->addAction(tr("Resource Spec Check"), this, &MainWindow::runResourceSpecCheck);
     file_menu_->addSeparator();
-    new_ui_action_ = file_menu_->addAction(tr("New UI"));
-    open_ui_action_ = file_menu_->addAction(tr("Open UI"));
-    save_action_ = file_menu_->addAction(tr("Save"));
+    new_ui_action_ = file_menu_->addAction(tr("New UI"), this, &MainWindow::createDocument);
+    new_ui_action_->setShortcut(QKeySequence::New);
+    open_ui_action_ = file_menu_->addAction(tr("Open UI"), this, &MainWindow::openDocument);
+    open_ui_action_->setShortcut(QKeySequence::Open);
+    save_action_ = file_menu_->addAction(tr("Save"), this, &MainWindow::saveDocument);
     save_action_->setShortcut(QKeySequence::Save);
     save_as_action_ = file_menu_->addAction(tr("Save As"), this, &MainWindow::saveDocumentAs);
     save_as_action_->setShortcut(QKeySequence::SaveAs);
     close_ui_action_ = file_menu_->addAction(tr("Close UI"), this, &MainWindow::closeDocument);
     recover_autosave_action_ = file_menu_->addAction(tr("Recover Autosave"), this, &MainWindow::recoverAutoSavedDocument);
-    export_action_ = file_menu_->addAction(tr("Export UI JSON"));
+    file_menu_->addSeparator();
+    export_action_ = file_menu_->addAction(tr("Export UI JSON"), this, &MainWindow::exportDocument);
+    change_diff_action_ = file_menu_->addAction(tr("Compare Document Changes"), this, &MainWindow::showDocumentChangeDiff);
     file_menu_->addSeparator();
     file_menu_->addAction(tr("Exit"), this, &QWidget::close);
 
@@ -2108,6 +2188,7 @@ void MainWindow::setupMenus()
     repeat_action_ = edit_menu_->addAction(tr("Repeat Last Step"), [this]() {
         handleDocumentResult(context_.commandModule().repeatLast(), tr("Repeat Last Step Failed"));
     });
+    repeat_action_->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_R));
     edit_menu_->addSeparator();
     cut_action_ = edit_menu_->addAction(tr("Cut"), this, &MainWindow::cutSelectedNode);
     cut_action_->setShortcut(QKeySequence::Cut);
@@ -2115,26 +2196,35 @@ void MainWindow::setupMenus()
     copy_action_->setShortcut(QKeySequence::Copy);
     paste_action_ = edit_menu_->addAction(tr("Paste"), this, &MainWindow::pasteNode);
     paste_action_->setShortcut(QKeySequence::Paste);
-    group_action_ = edit_menu_->addAction(tr("Group"), this, &MainWindow::groupSelectedNodes);
-    group_action_->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_G));
-    ungroup_action_ = edit_menu_->addAction(tr("Ungroup"), this, &MainWindow::ungroupSelectedNode);
-    ungroup_action_->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_G));
-    batch_rename_action_ = edit_menu_->addAction(tr("Batch Rename"), this, &MainWindow::batchRenameSelectedNodes);
-    favorite_properties_action_ = edit_menu_->addAction(tr("Favorite Properties"), this, &MainWindow::configureFavoriteProperties);
-    reset_defaults_action_ = edit_menu_->addAction(tr("Reset Selected to Defaults"), this, &MainWindow::resetSelectedNodeToDefaults);
-    find_replace_names_action_ = edit_menu_->addAction(tr("Find/Replace Node Names"), this, &MainWindow::findReplaceNodeNames);
-    script_binding_action_ = edit_menu_->addAction(tr("Script Binding Placeholder"), this, &MainWindow::editScriptBindingPlaceholder);
-    runtime_data_action_ = edit_menu_->addAction(tr("Runtime Data Injection"), this, &MainWindow::editRuntimeDataInjection);
-    delete_action_ = edit_menu_->addAction(tr("Delete"), this, &MainWindow::deleteSelectedNode);
-    delete_action_->setShortcut(QKeySequence::Delete);
     select_all_action_ = edit_menu_->addAction(tr("Select All"), this, &MainWindow::selectAllNodes);
     select_all_action_->setShortcut(QKeySequence::SelectAll);
     edit_menu_->addSeparator();
-    center_node_action_ = edit_menu_->addAction(tr("Center In Parent"), [this]() {
+    batch_rename_action_ = edit_menu_->addAction(tr("Batch Rename"), this, &MainWindow::batchRenameSelectedNodes);
+    find_replace_names_action_ = edit_menu_->addAction(tr("Find/Replace Node Names"), this, &MainWindow::findReplaceNodeNames);
+    favorite_properties_action_ = edit_menu_->addAction(tr("Favorite Properties"), this, &MainWindow::configureFavoriteProperties);
+    preferences_action_ = edit_menu_->addAction(tr("Preferences"), this, &MainWindow::editEditorPreferences);
+
+    add_node_action_ = node_menu_->addAction(tr("Add Child Node"), this, &MainWindow::addChildNode);
+    rename_node_action_ = node_menu_->addAction(tr("Rename"), this, &MainWindow::renameSelectedNode);
+    toggle_lock_action_ = node_menu_->addAction(tr("Lock"), this, &MainWindow::toggleSelectedNodeLock);
+    toggle_visibility_action_ = node_menu_->addAction(tr("Hide"), this, &MainWindow::toggleSelectedNodeVisibility);
+    delete_action_ = node_menu_->addAction(tr("Delete"), this, &MainWindow::deleteSelectedNode);
+    delete_action_->setShortcut(QKeySequence::Delete);
+    node_menu_->addSeparator();
+    group_action_ = node_menu_->addAction(tr("Group"), this, &MainWindow::groupSelectedNodes);
+    group_action_->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_G));
+    ungroup_action_ = node_menu_->addAction(tr("Ungroup"), this, &MainWindow::ungroupSelectedNode);
+    ungroup_action_->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_G));
+    reset_defaults_action_ = node_menu_->addAction(tr("Reset Selected to Defaults"), this, &MainWindow::resetSelectedNodeToDefaults);
+    node_menu_->addSeparator();
+    script_binding_action_ = node_menu_->addAction(tr("Script Binding Placeholder"), this, &MainWindow::editScriptBindingPlaceholder);
+    runtime_data_action_ = node_menu_->addAction(tr("Runtime Data Injection"), this, &MainWindow::editRuntimeDataInjection);
+
+    center_node_action_ = arrange_menu_->addAction(tr("Center In Parent"), [this]() {
         alignSelectedNodes("parentCenter");
     });
-    edit_menu_->addSeparator();
-    align_menu_ = edit_menu_->addMenu(tr("Align"));
+    arrange_menu_->addSeparator();
+    align_menu_ = arrange_menu_->addMenu(tr("Align"));
     align_left_action_ = align_menu_->addAction(tr("Left"), [this]() {
         alignSelectedNodes("left");
     });
@@ -2180,12 +2270,13 @@ void MainWindow::setupMenus()
         alignSelectedNodes("parentVerticalCenter");
     });
 
-    view_menu_->addAction(tr("Reset Workspace"), this, &MainWindow::resetWorkspaceLayout);
-    view_menu_->addAction(tr("Design Resolution"), this, &MainWindow::setDesignResolution);
+    design_resolution_action_ = view_menu_->addAction(tr("Design Resolution"), this, &MainWindow::setDesignResolution);
     switch_orientation_action_ = view_menu_->addAction(tr("Switch Orientation"), this, &MainWindow::switchOrientation);
+    view_menu_->addSeparator();
     static_preview_action_ = view_menu_->addAction(tr("Static Preview"), this, &MainWindow::showStaticPreview);
     quick_preview_action_ = view_menu_->addAction(tr("Quick Run Preview"), this, &MainWindow::showStaticPreview);
     quick_preview_action_->setShortcut(QKeySequence(Qt::Key_F5));
+    view_menu_->addSeparator();
     rulers_action_ = view_menu_->addAction(tr("Rulers"), [this](bool checked) {
         canvas_view_->setRulersVisible(checked);
     });
@@ -2224,19 +2315,80 @@ void MainWindow::setupMenus()
     }
     fit_free_action_->setChecked(true);
 
+    apply_resource_action_ = resources_menu_->addAction(tr("Apply Selected Resource"), this, &MainWindow::applySelectedResourceToSelectedNode);
+    apply_recent_resource_action_ = resources_menu_->addAction(tr("Apply Current Recent Resource"), this, &MainWindow::applyCurrentRecentResourceToSelectedNode);
+    resources_menu_->addSeparator();
+    locate_resource_action_ = resources_menu_->addAction(tr("Locate References"), this, &MainWindow::locateSelectedResourceReferences);
+    check_unused_resources_action_ = resources_menu_->addAction(tr("Check Unused Resources"), this, &MainWindow::checkUnusedResources);
+    repair_resources_action_ = resources_menu_->addAction(tr("Repair Missing Resources"), this, &MainWindow::repairMissingResources);
+    toggle_resource_lock_action_ = resources_menu_->addAction(tr("Toggle Resource Lock"), this, &MainWindow::toggleSelectedResourceLock);
+
+    import_csb_action_ = tools_menu_->addAction(tr("Import CSB"), this, &MainWindow::importCsbFile);
+    migrate_cocostudio_action_ = tools_menu_->addAction(tr("Migrate Cocostudio Project"), this, &MainWindow::migrateCocostudioProject);
+    convert_legacy_data_action_ = tools_menu_->addAction(tr("Convert Legacy Data"), this, &MainWindow::convertLegacyData);
+    tools_menu_->addSeparator();
+    release_check_action_ = tools_menu_->addAction(tr("Release Check"), this, &MainWindow::runReleaseCheck);
+    resource_spec_check_action_ = tools_menu_->addAction(tr("Resource Spec Check"), this, &MainWindow::runResourceSpecCheck);
+    build_script_action_ = tools_menu_->addAction(tr("Build Script Entry"), this, &MainWindow::openBuildScriptEntry);
+    package_action_ = tools_menu_->addAction(tr("Package Entry"), this, &MainWindow::createPackageEntry);
+    tools_menu_->addSeparator();
+    register_custom_control_action_ = tools_menu_->addAction(tr("Register Custom Control"), this, &MainWindow::registerCustomControlType);
+    team_shared_template_action_ = tools_menu_->addAction(tr("Export Team Shared Template"), this, &MainWindow::exportTeamSharedTemplate);
+    manage_plugins_action_ = tools_menu_->addAction(tr("Manage Plugins"), this, &MainWindow::managePlugins);
+    create_custom_exporter_action_ = tools_menu_->addAction(tr("Create Custom Exporter"), this, &MainWindow::createCustomExporter);
+    add_custom_panel_action_ = tools_menu_->addAction(tr("Add Custom Panel"), this, &MainWindow::addCustomPanelExtension);
+
+    reset_workspace_action_ = window_menu_->addAction(tr("Reset Workspace"), this, &MainWindow::resetWorkspaceLayout);
+    window_menu_->addSeparator();
+
     help_menu_->addAction(tr("About"), [this]() {
         showPlaceholderMessage("CocosEditor skeleton is running. Core editor features come next.");
     });
 
-    connect(new_project_action_, &QAction::triggered, this, &MainWindow::createProject);
-    connect(open_project_action_, &QAction::triggered, this, &MainWindow::openProject);
     connect(toggle_favorite_project_action_, &QAction::triggered, this, &MainWindow::toggleCurrentProjectFavorite);
-    connect(new_ui_action_, &QAction::triggered, this, &MainWindow::createDocument);
-    connect(open_ui_action_, &QAction::triggered, this, &MainWindow::openDocument);
-    connect(save_action_, &QAction::triggered, this, &MainWindow::saveDocument);
-    connect(export_action_, &QAction::triggered, this, &MainWindow::exportDocument);
     refreshRecentProjectsMenu();
     refreshFavoriteProjectsMenu();
+
+    describeAction(new_project_action_, tr("Create a new CocosEditor project."));
+    describeAction(open_project_action_, tr("Open an existing CocosEditor project."));
+    describeAction(new_ui_action_, tr("Create a new UI document in the open project."));
+    describeAction(open_ui_action_, tr("Open a UI document from the open project."));
+    describeAction(save_action_, tr("Save the current UI document."));
+    describeAction(export_action_, tr("Export the current UI document as runtime JSON."));
+    describeAction(add_node_action_, tr("Add a child node under the selected node, or under the root when nothing is selected."));
+    describeAction(rename_node_action_, tr("Rename the selected node."));
+    describeAction(toggle_lock_action_, tr("Toggle whether the selected node can be hit or moved on the canvas."));
+    describeAction(toggle_visibility_action_, tr("Toggle the selected node visibility."));
+    describeAction(delete_action_, tr("Delete the selected non-root node."));
+    describeAction(quick_preview_action_, tr("Open a static preview of the current UI document."));
+    describeAction(apply_resource_action_, tr("Apply the selected resource to the selected node."));
+    describeAction(apply_recent_resource_action_, tr("Apply the currently selected recent resource to the selected node."));
+    describeAction(locate_resource_action_, tr("Select nodes that reference the current resource."));
+    describeAction(check_unused_resources_action_, tr("Scan the resource root for assets not referenced by the current document."));
+    describeAction(repair_resources_action_, tr("Try to repair missing resource references by matching filenames under the resource root."));
+    describeAction(toggle_resource_lock_action_, tr("Create or remove a .lock marker beside the selected resource."));
+    describeAction(reset_workspace_action_, tr("Restore the default editor panel layout."));
+}
+
+void MainWindow::setupMainToolBar()
+{
+    QToolBar *toolbar = addToolBar(tr("Main"));
+    toolbar->setObjectName("MainToolBar");
+    toolbar->setMovable(false);
+    toolbar->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+
+    toolbar->addAction(new_ui_action_);
+    toolbar->addAction(open_ui_action_);
+    toolbar->addAction(save_action_);
+    toolbar->addSeparator();
+    toolbar->addAction(undo_action_);
+    toolbar->addAction(redo_action_);
+    toolbar->addSeparator();
+    toolbar->addAction(add_node_action_);
+    toolbar->addAction(delete_action_);
+    toolbar->addSeparator();
+    toolbar->addAction(quick_preview_action_);
+    toolbar->addAction(export_action_);
 }
 
 void MainWindow::setupStatusBar()
@@ -2332,7 +2484,7 @@ void MainWindow::setupOutputDock()
     module_summary_label_->setFrameShape(QFrame::StyledPanel);
     output_dock_->setWidget(module_summary_label_);
     addDockWidget(Qt::BottomDockWidgetArea, output_dock_);
-    view_menu_->addAction(output_dock_->toggleViewAction());
+    window_menu_->addAction(output_dock_->toggleViewAction());
 }
 
 void MainWindow::setupHistoryDock()
@@ -2345,7 +2497,7 @@ void MainWindow::setupHistoryDock()
     addDockWidget(Qt::BottomDockWidgetArea, history_dock_);
     tabifyDockWidget(output_dock_, history_dock_);
     output_dock_->raise();
-    view_menu_->addAction(history_dock_->toggleViewAction());
+    window_menu_->addAction(history_dock_->toggleViewAction());
 }
 
 void MainWindow::setupAnimationDock()
@@ -2507,7 +2659,7 @@ void MainWindow::setupAnimationDock()
     addDockWidget(Qt::BottomDockWidgetArea, animation_dock_);
     tabifyDockWidget(output_dock_, animation_dock_);
     output_dock_->raise();
-    view_menu_->addAction(animation_dock_->toggleViewAction());
+    window_menu_->addAction(animation_dock_->toggleViewAction());
 }
 
 void MainWindow::setupComponentDock()
@@ -2545,7 +2697,7 @@ void MainWindow::setupComponentDock()
     layout->addWidget(component_list_);
     component_dock_->setWidget(container);
     addDockWidget(Qt::RightDockWidgetArea, component_dock_);
-    view_menu_->addAction(component_dock_->toggleViewAction());
+    window_menu_->addAction(component_dock_->toggleViewAction());
 }
 
 void MainWindow::setupHierarchyDock()
@@ -2568,75 +2720,17 @@ void MainWindow::setupHierarchyDock()
     toggle_visibility_button_ = new QPushButton(tr("Hide"), container);
     delete_node_button_ = new QPushButton(tr("Delete"), container);
 
-    connect(add_node_button_, &QPushButton::clicked, this, [this]() {
-        const QString type = QInputDialog::getItem(
-            this,
-            tr("Add Node"),
-            tr("Control Type"),
-            [&]() {
-                QStringList types = DocumentNodeFactory::supportedNodeTypes();
-                const QStringList customTypes = QSettings().value("customControlTypes").toStringList();
-                for (const QString &customType : customTypes) {
-                    types.push_back(QString("Custom:%1").arg(customType));
-                }
-                return types;
-            }(),
-            0,
-            false);
-        if (type.isEmpty()) {
-            return;
-        }
+    add_node_button_->setToolTip(add_node_action_->toolTip());
+    rename_node_button_->setToolTip(rename_node_action_->toolTip());
+    toggle_lock_button_->setToolTip(toggle_lock_action_->toolTip());
+    toggle_visibility_button_->setToolTip(toggle_visibility_action_->toolTip());
+    delete_node_button_->setToolTip(delete_action_->toolTip());
 
-        DocumentModule &documentModule = context_.documentModule();
-        handleDocumentResult(
-            context_.commandModule().addChildNode(hierarchyParentNodeId(documentModule), type),
-            tr("Add Node Failed"));
-    });
-
-    connect(rename_node_button_, &QPushButton::clicked, this, [this]() {
-        const NodeModel *selectedNode = context_.documentModule().selectedNode();
-        if (selectedNode == nullptr) {
-            return;
-        }
-
-        bool confirmed = false;
-        const QString newName = QInputDialog::getText(
-            this,
-            tr("Rename Node"),
-            tr("Node Name"),
-            QLineEdit::Normal,
-            selectedNode->name,
-            &confirmed);
-        if (!confirmed) {
-            return;
-        }
-
-        handleDocumentResult(
-            context_.commandModule().renameNode(selectedNode->nodeId, newName),
-            tr("Rename Node Failed"));
-    });
-
-    connect(delete_node_button_, &QPushButton::clicked, this, &MainWindow::deleteSelectedNode);
-    connect(toggle_lock_button_, &QPushButton::clicked, this, [this]() {
-        const NodeModel *selectedNode = context_.documentModule().selectedNode();
-        if (selectedNode == nullptr || selectedNode->nodeId == "root") {
-            return;
-        }
-
-        handleDocumentResult(
-            context_.commandModule().setNodeBoolField(selectedNode->nodeId, "locked", !selectedNode->locked),
-            tr("Update Lock Failed"));
-    });
-    connect(toggle_visibility_button_, &QPushButton::clicked, this, [this]() {
-        const NodeModel *selectedNode = context_.documentModule().selectedNode();
-        if (selectedNode == nullptr || selectedNode->nodeId == "root") {
-            return;
-        }
-
-        handleDocumentResult(
-            context_.commandModule().setNodeVisible(selectedNode->nodeId, !selectedNode->visible),
-            tr("Update Visibility Failed"));
-    });
+    connect(add_node_button_, &QPushButton::clicked, add_node_action_, &QAction::trigger);
+    connect(rename_node_button_, &QPushButton::clicked, rename_node_action_, &QAction::trigger);
+    connect(delete_node_button_, &QPushButton::clicked, delete_action_, &QAction::trigger);
+    connect(toggle_lock_button_, &QPushButton::clicked, toggle_lock_action_, &QAction::trigger);
+    connect(toggle_visibility_button_, &QPushButton::clicked, toggle_visibility_action_, &QAction::trigger);
 
     buttonRow->addWidget(add_node_button_);
     buttonRow->addWidget(rename_node_button_);
@@ -2661,10 +2755,35 @@ void MainWindow::setupHierarchyDock()
     hierarchy_tree_->setDropIndicatorShown(true);
     hierarchy_tree_->setDragDropMode(QAbstractItemView::DragDrop);
     hierarchy_tree_->setDefaultDropAction(Qt::MoveAction);
+    hierarchy_tree_->setContextMenuPolicy(Qt::CustomContextMenu);
     hierarchyTree->setMoveNodeHandler([this](const QString &sourceNodeId, const QString &targetParentNodeId, int targetIndex) {
         moveHierarchyNode(sourceNodeId, targetParentNodeId, targetIndex);
     });
     connect(hierarchy_tree_, &QTreeWidget::itemSelectionChanged, this, &MainWindow::onHierarchySelectionChanged);
+    connect(hierarchy_tree_, &QTreeWidget::customContextMenuRequested, this, [this](const QPoint &position) {
+        QTreeWidgetItem *item = hierarchy_tree_->itemAt(position);
+        if (item != nullptr && !item->isSelected()) {
+            hierarchy_tree_->setCurrentItem(item);
+            item->setSelected(true);
+        }
+
+        QMenu menu(this);
+        menu.addAction(add_node_action_);
+        menu.addAction(rename_node_action_);
+        menu.addSeparator();
+        menu.addAction(cut_action_);
+        menu.addAction(copy_action_);
+        menu.addAction(paste_action_);
+        menu.addAction(delete_action_);
+        menu.addSeparator();
+        menu.addAction(toggle_lock_action_);
+        menu.addAction(toggle_visibility_action_);
+        menu.addSeparator();
+        menu.addAction(group_action_);
+        menu.addAction(ungroup_action_);
+        menu.addAction(reset_defaults_action_);
+        menu.exec(hierarchy_tree_->viewport()->mapToGlobal(position));
+    });
 
     layout->addLayout(buttonRow);
     layout->addWidget(hierarchy_search_edit_);
@@ -2672,7 +2791,7 @@ void MainWindow::setupHierarchyDock()
     layout->addWidget(hierarchy_tree_);
     hierarchy_dock_->setWidget(container);
     addDockWidget(Qt::LeftDockWidgetArea, hierarchy_dock_);
-    view_menu_->addAction(hierarchy_dock_->toggleViewAction());
+    window_menu_->addAction(hierarchy_dock_->toggleViewAction());
 }
 
 void MainWindow::setupInspectorDock()
@@ -2686,7 +2805,7 @@ void MainWindow::setupInspectorDock()
     inspector_form_layout_->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
     inspector_dock_->setWidget(inspector_content_);
     addDockWidget(Qt::RightDockWidgetArea, inspector_dock_);
-    view_menu_->addAction(inspector_dock_->toggleViewAction());
+    window_menu_->addAction(inspector_dock_->toggleViewAction());
 }
 
 void MainWindow::setupResourceDock()
@@ -2704,22 +2823,28 @@ void MainWindow::setupResourceDock()
 
     recent_resource_combo_ = new QComboBox(container);
     recent_resource_combo_->setEditable(false);
+    recent_resource_combo_->setToolTip(tr("Recently applied resource paths."));
     connect(recent_resource_combo_, &QComboBox::textActivated, this, &MainWindow::applyRecentResourceToSelectedNode);
 
     apply_resource_button_ = new QPushButton(tr("Apply to Selected"), container);
-    connect(apply_resource_button_, &QPushButton::clicked, this, &MainWindow::applySelectedResourceToSelectedNode);
+    apply_resource_button_->setToolTip(apply_resource_action_->toolTip());
+    connect(apply_resource_button_, &QPushButton::clicked, apply_resource_action_, &QAction::trigger);
 
     unused_resources_button_ = new QPushButton(tr("Check Unused"), container);
-    connect(unused_resources_button_, &QPushButton::clicked, this, &MainWindow::checkUnusedResources);
+    unused_resources_button_->setToolTip(check_unused_resources_action_->toolTip());
+    connect(unused_resources_button_, &QPushButton::clicked, check_unused_resources_action_, &QAction::trigger);
 
     locate_resource_button_ = new QPushButton(tr("Locate References"), container);
-    connect(locate_resource_button_, &QPushButton::clicked, this, &MainWindow::locateSelectedResourceReferences);
+    locate_resource_button_->setToolTip(locate_resource_action_->toolTip());
+    connect(locate_resource_button_, &QPushButton::clicked, locate_resource_action_, &QAction::trigger);
 
     lock_resource_button_ = new QPushButton(tr("Toggle Lock"), container);
-    connect(lock_resource_button_, &QPushButton::clicked, this, &MainWindow::toggleSelectedResourceLock);
+    lock_resource_button_->setToolTip(toggle_resource_lock_action_->toolTip());
+    connect(lock_resource_button_, &QPushButton::clicked, toggle_resource_lock_action_, &QAction::trigger);
 
     repair_resources_button_ = new QPushButton(tr("Repair Missing"), container);
-    connect(repair_resources_button_, &QPushButton::clicked, this, &MainWindow::repairMissingResources);
+    repair_resources_button_->setToolTip(repair_resources_action_->toolTip());
+    connect(repair_resources_button_, &QPushButton::clicked, repair_resources_action_, &QAction::trigger);
 
     resource_search_edit_ = new QLineEdit(container);
     resource_search_edit_->setPlaceholderText(tr("Search resources"));
@@ -2744,8 +2869,27 @@ void MainWindow::setupResourceDock()
     resource_tree_->setEditTriggers(QAbstractItemView::NoEditTriggers);
     resource_tree_->setDragEnabled(true);
     resource_tree_->setIconSize(QSize(48, 48));
+    resource_tree_->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(resource_tree_->selectionModel(), &QItemSelectionModel::selectionChanged, this, [this]() {
         updateResourcePreview();
+    });
+    connect(resource_tree_, &QTreeView::customContextMenuRequested, this, [this](const QPoint &position) {
+        const QModelIndex index = resource_tree_->indexAt(position);
+        if (index.isValid()) {
+            resource_tree_->setCurrentIndex(index);
+            updateResourcePreview();
+        }
+
+        QMenu menu(this);
+        menu.addAction(apply_resource_action_);
+        menu.addAction(apply_recent_resource_action_);
+        menu.addSeparator();
+        menu.addAction(locate_resource_action_);
+        menu.addAction(toggle_resource_lock_action_);
+        menu.addSeparator();
+        menu.addAction(check_unused_resources_action_);
+        menu.addAction(repair_resources_action_);
+        menu.exec(resource_tree_->viewport()->mapToGlobal(position));
     });
 
     resource_preview_label_ = new QLabel(tr("No resource selected."), container);
@@ -2753,6 +2897,7 @@ void MainWindow::setupResourceDock()
     resource_preview_label_->setMinimumHeight(140);
     resource_preview_label_->setAlignment(Qt::AlignCenter);
     resource_preview_label_->setWordWrap(true);
+    resource_preview_label_->setToolTip(tr("Preview of the selected image resource, or details for non-image resources."));
 
     layout->addWidget(refreshButton);
     layout->addWidget(recent_resource_combo_);
@@ -2766,7 +2911,7 @@ void MainWindow::setupResourceDock()
     layout->addWidget(resource_preview_label_);
     resource_dock_->setWidget(container);
     addDockWidget(Qt::LeftDockWidgetArea, resource_dock_);
-    view_menu_->addAction(resource_dock_->toggleViewAction());
+    window_menu_->addAction(resource_dock_->toggleViewAction());
 }
 
 void MainWindow::setupAutoSave()
@@ -2798,6 +2943,8 @@ void MainWindow::restoreWorkspaceLayout()
     const QByteArray state = settings.value("workspace/windowState").toByteArray();
     if (!state.isEmpty()) {
         restoreState(state, 1);
+    } else {
+        applyDefaultWorkspaceLayout(false);
     }
 }
 
@@ -2808,20 +2955,18 @@ void MainWindow::saveWorkspaceLayout() const
     settings.setValue("workspace/windowState", saveState(1));
 }
 
-void MainWindow::resetWorkspaceLayout()
+void MainWindow::applyDefaultWorkspaceLayout(bool showMessage)
 {
-    QSettings settings;
-    settings.remove("workspace/windowGeometry");
-    settings.remove("workspace/windowState");
-
     addDockWidget(Qt::LeftDockWidgetArea, hierarchy_dock_);
     addDockWidget(Qt::LeftDockWidgetArea, resource_dock_);
     splitDockWidget(hierarchy_dock_, resource_dock_, Qt::Vertical);
     addDockWidget(Qt::RightDockWidgetArea, inspector_dock_);
+    addDockWidget(Qt::RightDockWidgetArea, component_dock_);
+    tabifyDockWidget(inspector_dock_, component_dock_);
+    inspector_dock_->raise();
     addDockWidget(Qt::BottomDockWidgetArea, output_dock_);
     addDockWidget(Qt::BottomDockWidgetArea, history_dock_);
     addDockWidget(Qt::BottomDockWidgetArea, animation_dock_);
-    addDockWidget(Qt::RightDockWidgetArea, component_dock_);
     tabifyDockWidget(output_dock_, history_dock_);
     tabifyDockWidget(output_dock_, animation_dock_);
     output_dock_->raise();
@@ -2830,7 +2975,18 @@ void MainWindow::resetWorkspaceLayout()
         dock->show();
     }
 
-    statusBar()->showMessage(tr("Workspace layout reset."), 3000);
+    if (showMessage) {
+        statusBar()->showMessage(tr("Workspace layout reset."), 3000);
+    }
+}
+
+void MainWindow::resetWorkspaceLayout()
+{
+    QSettings settings;
+    settings.remove("workspace/windowGeometry");
+    settings.remove("workspace/windowState");
+
+    applyDefaultWorkspaceLayout(true);
 }
 
 void MainWindow::refreshUiState()
@@ -2838,13 +2994,24 @@ void MainWindow::refreshUiState()
     const bool hasProject = context_.projectModule().hasOpenProject();
     const bool hasDocument = context_.documentModule().hasOpenDocument();
     const bool documentDirty = context_.documentModule().isDirty();
+    const bool hasSelectedNode = context_.documentModule().selectedNode() != nullptr;
+    const bool hasEditableSelectedNode =
+        hasSelectedNode && context_.documentModule().selectedNode()->nodeId != "root";
+    const bool hasResourceRoot = hasProject && context_.projectModule().resourceRootAvailable();
+    const bool hasRecentResource =
+        recent_resource_combo_ != nullptr &&
+        recent_resource_combo_->currentIndex() > 0 &&
+        !recent_resource_combo_->currentText().trimmed().isEmpty();
     project_settings_action_->setEnabled(hasProject);
     toggle_favorite_project_action_->setEnabled(hasProject);
+    add_custom_panel_action_->setEnabled(hasProject);
+    create_custom_exporter_action_->setEnabled(hasProject);
+    manage_plugins_action_->setEnabled(hasProject);
     team_shared_template_action_->setEnabled(
         hasDocument &&
-        context_.documentModule().selectedNode() != nullptr &&
-        context_.documentModule().selectedNode()->nodeId != "root");
+        hasEditableSelectedNode);
     change_diff_action_->setEnabled(hasDocument);
+    register_custom_control_action_->setEnabled(hasProject);
     toggle_favorite_project_action_->setText(
         hasProject && isProjectFavorite(context_.projectModule().projectRootPath())
             ? tr("Remove Project from Favorites")
@@ -2859,34 +3026,27 @@ void MainWindow::refreshUiState()
     undo_action_->setEnabled(hasDocument && context_.commandModule().canUndo());
     redo_action_->setEnabled(hasDocument && context_.commandModule().canRedo());
     repeat_action_->setEnabled(hasDocument && context_.commandModule().canUndo());
-    cut_action_->setEnabled(
-        hasDocument &&
-        context_.documentModule().selectedNode() != nullptr &&
-        context_.documentModule().selectedNode()->nodeId != "root");
-    copy_action_->setEnabled(
-        hasDocument &&
-        context_.documentModule().selectedNode() != nullptr &&
-        context_.documentModule().selectedNode()->nodeId != "root");
+    cut_action_->setEnabled(hasDocument && hasEditableSelectedNode);
+    copy_action_->setEnabled(hasDocument && hasEditableSelectedNode);
     paste_action_->setEnabled(hasDocument && has_copied_node_);
+    add_node_action_->setEnabled(hasDocument);
+    rename_node_action_->setEnabled(hasDocument && hasSelectedNode);
+    toggle_lock_action_->setEnabled(hasDocument && hasEditableSelectedNode);
+    toggle_visibility_action_->setEnabled(hasDocument && hasEditableSelectedNode);
+    delete_action_->setEnabled(hasDocument && hasEditableSelectedNode);
     group_action_->setEnabled(hasDocument && context_.documentModule().selection().selectedNodeIds.size() > 1);
     ungroup_action_->setEnabled(
         hasDocument &&
-        context_.documentModule().selectedNode() != nullptr &&
+        hasSelectedNode &&
         !context_.documentModule().selectedNode()->children.isEmpty());
     batch_rename_action_->setEnabled(hasDocument && context_.documentModule().selection().selectedNodeIds.size() > 1);
     favorite_properties_action_->setEnabled(hasDocument);
-    reset_defaults_action_->setEnabled(
-        hasDocument &&
-        context_.documentModule().selectedNode() != nullptr &&
-        context_.documentModule().selectedNode()->nodeId != "root");
+    reset_defaults_action_->setEnabled(hasDocument && hasEditableSelectedNode);
     find_replace_names_action_->setEnabled(hasDocument);
-    script_binding_action_->setEnabled(hasDocument && context_.documentModule().selectedNode() != nullptr);
-    runtime_data_action_->setEnabled(hasDocument && context_.documentModule().selectedNode() != nullptr);
-    delete_action_->setEnabled(
-        hasDocument &&
-        context_.documentModule().selectedNode() != nullptr &&
-        context_.documentModule().selectedNode()->nodeId != "root");
+    script_binding_action_->setEnabled(hasDocument && hasSelectedNode);
+    runtime_data_action_->setEnabled(hasDocument && hasSelectedNode);
     select_all_action_->setEnabled(hasDocument);
+    design_resolution_action_->setEnabled(hasDocument);
     switch_orientation_action_->setEnabled(hasDocument);
     static_preview_action_->setEnabled(hasDocument);
     quick_preview_action_->setEnabled(hasDocument);
@@ -2925,26 +3085,32 @@ void MainWindow::refreshUiState()
     history_dock_->setEnabled(hasDocument);
     animation_dock_->setEnabled(hasDocument);
     component_dock_->setEnabled(hasProject);
-    resource_dock_->setEnabled(hasProject && context_.projectModule().resourceRootAvailable());
-    apply_resource_button_->setEnabled(
+    resource_dock_->setEnabled(hasResourceRoot);
+    apply_resource_action_->setEnabled(
         hasDocument &&
-        hasProject &&
-        context_.projectModule().resourceRootAvailable() &&
-        context_.documentModule().selectedNode() != nullptr);
-    repair_resources_button_->setEnabled(
+        hasResourceRoot &&
+        hasSelectedNode);
+    apply_recent_resource_action_->setEnabled(
         hasDocument &&
-        hasProject &&
-        context_.projectModule().resourceRootAvailable());
-    unused_resources_button_->setEnabled(
+        hasResourceRoot &&
+        hasSelectedNode &&
+        hasRecentResource);
+    repair_resources_action_->setEnabled(
         hasDocument &&
-        hasProject &&
-        context_.projectModule().resourceRootAvailable());
-    locate_resource_button_->setEnabled(
+        hasResourceRoot);
+    check_unused_resources_action_->setEnabled(
         hasDocument &&
-        hasProject &&
-        context_.projectModule().resourceRootAvailable());
-    lock_resource_button_->setEnabled(hasProject && context_.projectModule().resourceRootAvailable());
-    recent_resource_combo_->setEnabled(hasProject && context_.projectModule().resourceRootAvailable());
+        hasResourceRoot);
+    locate_resource_action_->setEnabled(
+        hasDocument &&
+        hasResourceRoot);
+    toggle_resource_lock_action_->setEnabled(hasResourceRoot);
+    apply_resource_button_->setEnabled(apply_resource_action_->isEnabled());
+    repair_resources_button_->setEnabled(repair_resources_action_->isEnabled());
+    unused_resources_button_->setEnabled(check_unused_resources_action_->isEnabled());
+    locate_resource_button_->setEnabled(locate_resource_action_->isEnabled());
+    lock_resource_button_->setEnabled(toggle_resource_lock_action_->isEnabled());
+    recent_resource_combo_->setEnabled(hasResourceRoot);
     add_node_button_->setEnabled(hasDocument);
     selected_branch_only_check_->setEnabled(hasDocument);
     add_keyframe_button_->setEnabled(hasDocument && context_.documentModule().selectedNode() != nullptr);
@@ -2955,25 +3121,20 @@ void MainWindow::refreshUiState()
     save_fragment_button_->setEnabled(hasProject && hasDocument && context_.documentModule().selectedNode() != nullptr);
     insert_prefab_button_->setEnabled(hasProject && hasDocument);
     sync_prefab_button_->setEnabled(hasProject && hasDocument);
-    rename_node_button_->setEnabled(hasDocument && context_.documentModule().selectedNode() != nullptr);
-    toggle_lock_button_->setEnabled(
-        hasDocument &&
-        context_.documentModule().selectedNode() != nullptr &&
-        context_.documentModule().selectedNode()->nodeId != "root");
+    rename_node_button_->setEnabled(rename_node_action_->isEnabled());
+    toggle_lock_button_->setEnabled(toggle_lock_action_->isEnabled());
     if (context_.documentModule().selectedNode() != nullptr) {
-        toggle_lock_button_->setText(context_.documentModule().selectedNode()->locked ? tr("Unlock") : tr("Lock"));
+        const QString lockText = context_.documentModule().selectedNode()->locked ? tr("Unlock") : tr("Lock");
+        toggle_lock_button_->setText(lockText);
+        toggle_lock_action_->setText(lockText);
     }
-    toggle_visibility_button_->setEnabled(
-        hasDocument &&
-        context_.documentModule().selectedNode() != nullptr &&
-        context_.documentModule().selectedNode()->nodeId != "root");
+    toggle_visibility_button_->setEnabled(toggle_visibility_action_->isEnabled());
     if (context_.documentModule().selectedNode() != nullptr) {
-        toggle_visibility_button_->setText(context_.documentModule().selectedNode()->visible ? tr("Hide") : tr("Show"));
+        const QString visibilityText = context_.documentModule().selectedNode()->visible ? tr("Hide") : tr("Show");
+        toggle_visibility_button_->setText(visibilityText);
+        toggle_visibility_action_->setText(visibilityText);
     }
-    delete_node_button_->setEnabled(
-        hasDocument &&
-        context_.documentModule().selectedNode() != nullptr &&
-        context_.documentModule().selectedNode()->nodeId != "root");
+    delete_node_button_->setEnabled(delete_action_->isEnabled());
     populateHierarchyTree();
     syncHierarchySelection();
     updateInspectorPanel();
@@ -4405,6 +4566,15 @@ void MainWindow::applyRecentResourceToSelectedNode(const QString &resourcePath)
     handleDocumentResult(result, tr("Apply Recent Resource Failed"));
 }
 
+void MainWindow::applyCurrentRecentResourceToSelectedNode()
+{
+    if (recent_resource_combo_ == nullptr) {
+        return;
+    }
+
+    applyRecentResourceToSelectedNode(recent_resource_combo_->currentText());
+}
+
 void MainWindow::addRecentResourcePath(const QString &resourcePath)
 {
     if (resourcePath.trimmed().isEmpty()) {
@@ -4443,6 +4613,15 @@ void MainWindow::refreshRecentResources()
         recent_resource_combo_->setCurrentIndex(0);
     }
     recent_resource_combo_->blockSignals(false);
+
+    if (apply_recent_resource_action_ != nullptr) {
+        apply_recent_resource_action_->setEnabled(
+            context_.documentModule().hasOpenDocument() &&
+            context_.documentModule().selectedNode() != nullptr &&
+            context_.projectModule().hasOpenProject() &&
+            context_.projectModule().resourceRootAvailable() &&
+            recent_resource_combo_->currentIndex() > 0);
+    }
 }
 
 void MainWindow::checkUnusedResources()
@@ -5614,12 +5793,19 @@ void MainWindow::onHierarchySelectionChanged()
         currentItem != nullptr ? currentItem->data(0, Qt::UserRole).toString() : selectedNodeIds.back();
     if (context_.documentModule().selectNodes(selectedNodeIds, primaryNodeId)) {
         const NodeModel *selectedNode = context_.documentModule().selectedNode();
+        rename_node_action_->setEnabled(true);
         rename_node_button_->setEnabled(true);
+        toggle_lock_action_->setEnabled(primaryNodeId != "root");
         toggle_lock_button_->setEnabled(primaryNodeId != "root");
+        toggle_visibility_action_->setEnabled(primaryNodeId != "root");
         toggle_visibility_button_->setEnabled(primaryNodeId != "root");
         if (selectedNode != nullptr) {
-            toggle_lock_button_->setText(selectedNode->locked ? tr("Unlock") : tr("Lock"));
-            toggle_visibility_button_->setText(selectedNode->visible ? tr("Hide") : tr("Show"));
+            const QString lockText = selectedNode->locked ? tr("Unlock") : tr("Lock");
+            const QString visibilityText = selectedNode->visible ? tr("Hide") : tr("Show");
+            toggle_lock_button_->setText(lockText);
+            toggle_lock_action_->setText(lockText);
+            toggle_visibility_button_->setText(visibilityText);
+            toggle_visibility_action_->setText(visibilityText);
         }
         delete_node_button_->setEnabled(primaryNodeId != "root");
         delete_action_->setEnabled(primaryNodeId != "root");

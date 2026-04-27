@@ -329,3 +329,11 @@
 - 左右上下对齐、居中、等距分布都以选中包围盒规则执行
 - 相对父节点对齐以父节点内容区域为参照
 - 吸附在拖拽结束后只生成一条移动命令
+
+## Workspace and Menu Organization
+
+- The top-level menus are organized by workflow: `File`, `Edit`, `Node`, `Arrange`, `View`, `Resources`, `Tools`, `Window`, and `Help`.
+- Daily UI editing commands should stay in the primary workflow menus: project and document lifecycle in `File`, selection and clipboard in `Edit`, node mutations in `Node`, layout commands in `Arrange`, canvas preview/display options in `View`, and asset operations in `Resources`.
+- Low-frequency migration, build, release check, and extension entries belong in `Tools` so they do not compete with daily editing commands.
+- Dock visibility and workspace reset belong in `Window`. Showing, hiding, tabbing, floating, or resetting panels is a view/workspace operation and must not enter undo history.
+- The default workspace puts `Hierarchy` above `Resources` on the left, `Inspector` with `Components` tabbed on the right, and `Output`, `History`, and `Animation` tabbed at the bottom. User-saved workspace state takes precedence over this default layout.
