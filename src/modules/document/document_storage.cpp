@@ -137,6 +137,7 @@ DocumentOperationResult DocumentStorage::load(const QString &filePath, DocumentS
     loadedState.formatVersion = formatVersion;
     loadedState.designWidth = designResolution.value("width").toInt();
     loadedState.designHeight = designResolution.value("height").toInt();
+    loadedState.animations = object.value("animations").toArray();
     loadedState.rootNode = object.value("rootNode").toObject();
     loadedState.rootNodeModel = DocumentTreeBuilder::buildTree(loadedState.rootNode);
 
@@ -163,6 +164,7 @@ DocumentOperationResult DocumentStorage::save(const QString &filePath, const Doc
     QJsonObject object;
     object.insert("formatVersion", state.formatVersion);
     object.insert("designResolution", designResolution);
+    object.insert("animations", state.animations);
     object.insert("rootNode", state.rootNode);
 
     QFile file(fileInfo.absoluteFilePath());

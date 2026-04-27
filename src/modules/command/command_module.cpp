@@ -802,6 +802,26 @@ DocumentOperationResult CommandModule::setNodeAnchorY(const QString &nodeId, dou
     return setDoubleProperty(EditorCommand::Type::SetAnchorY, nodeId, anchorY);
 }
 
+DocumentOperationResult CommandModule::setAnimations(const QJsonArray &animations)
+{
+    const QJsonArray oldAnimations = document_module_.animations();
+    if (oldAnimations == animations) {
+        return makeSuccessResult("Timeline unchanged.");
+    }
+
+    EditorCommand command;
+    command.type = EditorCommand::Type::SetAnimations;
+    command.oldArray = oldAnimations;
+    command.newArray = animations;
+
+    const DocumentOperationResult result = document_module_.setAnimations(animations);
+    if (result.success) {
+        undo_stack_.push_back(command);
+        redo_stack_.clear();
+    }
+    return result;
+}
+
 DocumentOperationResult CommandModule::setNodesAnchorY(const QStringList &nodeIds, double anchorY)
 {
     return setDoublePropertyForNodes(EditorCommand::Type::SetAnchorY, nodeIds, anchorY);
@@ -859,6 +879,8 @@ DocumentOperationResult CommandModule::undo()
         result = document_module_.setNodeObjectField(command.nodeId, command.fieldName, command.oldObject);
     } else if (command.type == EditorCommand::Type::SetDesignResolution) {
         result = document_module_.setDesignResolution(command.oldInt, command.oldInt2);
+    } else if (command.type == EditorCommand::Type::SetAnimations) {
+        result = document_module_.setAnimations(command.oldArray);
     } else if (command.type == EditorCommand::Type::SetTag) {
         result = document_module_.setNodeTag(command.nodeId, command.oldInt);
     } else if (command.type == EditorCommand::Type::SetZOrder) {
@@ -966,6 +988,8 @@ DocumentOperationResult CommandModule::redo()
         result = document_module_.setNodeObjectField(command.nodeId, command.fieldName, command.newObject);
     } else if (command.type == EditorCommand::Type::SetDesignResolution) {
         result = document_module_.setDesignResolution(command.newInt, command.newInt2);
+    } else if (command.type == EditorCommand::Type::SetAnimations) {
+        result = document_module_.setAnimations(command.newArray);
     } else if (command.type == EditorCommand::Type::SetTag) {
         result = document_module_.setNodeTag(command.nodeId, command.newInt);
     } else if (command.type == EditorCommand::Type::SetZOrder) {
@@ -1102,6 +1126,9 @@ QStringList CommandModule::historyLabels() const
             type == EditorCommand::Type::SetBatchBool ||
             type == EditorCommand::Type::SetBatchDouble) {
             return QString("Batch Property");
+        }
+        if (type == EditorCommand::Type::SetAnimations) {
+            return QString("Edit Timeline");
         }
         return QString("Set Property");
     };

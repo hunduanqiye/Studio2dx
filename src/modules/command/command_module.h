@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QString>
 #include <QStringList>
@@ -50,6 +51,7 @@ public:
     DocumentOperationResult setNodeObjectField(const QString &nodeId, const QString &fieldName, const QJsonObject &value);
     DocumentOperationResult replaceResource(const QString &nodeId, const QString &resource);
     DocumentOperationResult setDesignResolution(int width, int height);
+    DocumentOperationResult setAnimations(const QJsonArray &animations);
     DocumentOperationResult setNodeTag(const QString &nodeId, int tag);
     DocumentOperationResult setNodesTag(const QStringList &nodeIds, int tag);
     DocumentOperationResult setNodeZOrder(const QString &nodeId, int zOrder);
@@ -105,6 +107,7 @@ private:
             SetIntField,
             SetObjectField,
             SetDesignResolution,
+            SetAnimations,
             SetTag,
             SetZOrder,
             SetCustomData,
@@ -134,6 +137,8 @@ private:
         QJsonObject nodeObject;
         QJsonObject oldObject;
         QJsonObject newObject;
+        QJsonArray oldArray;
+        QJsonArray newArray;
         QVector<NodePositionChange> oldPositions;
         QVector<NodePositionChange> newPositions;
         QStringList selectedNodeIds;

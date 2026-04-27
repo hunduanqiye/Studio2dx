@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QMainWindow>
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QString>
 
@@ -102,6 +103,8 @@ private:
     void updateInspectorPanel();
     void updateModuleSummary();
     void updateHistoryPanel();
+    void updateAnimationPanel();
+    void applyCurrentAnimationClip(const QJsonObject &clip);
     void addAnimationKeyframe();
     void addAnimationEvent();
     void previewAnimation();
@@ -148,6 +151,10 @@ private:
     QListWidget *history_list_ = nullptr;
     QListWidget *animation_list_ = nullptr;
     QListWidget *component_list_ = nullptr;
+    QComboBox *animation_clip_combo_ = nullptr;
+    QLineEdit *animation_clip_name_edit_ = nullptr;
+    QSpinBox *animation_duration_spin_ = nullptr;
+    QSpinBox *animation_fps_spin_ = nullptr;
     QSpinBox *animation_frame_spin_ = nullptr;
     QComboBox *animation_curve_combo_ = nullptr;
     QPushButton *add_keyframe_button_ = nullptr;

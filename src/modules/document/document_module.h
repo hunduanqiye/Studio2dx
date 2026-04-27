@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QString>
 
@@ -25,7 +26,9 @@ public:
     int formatVersion() const;
     int designWidth() const;
     int designHeight() const;
+    const QJsonArray &animations() const;
     DocumentOperationResult setDesignResolution(int width, int height);
+    DocumentOperationResult setAnimations(const QJsonArray &animations);
     QString displayName() const;
     const NodeModel *rootNodeModel() const;
     const NodeModel *selectedNode() const;

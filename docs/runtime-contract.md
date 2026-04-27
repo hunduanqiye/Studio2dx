@@ -18,6 +18,7 @@ cocos2d::Node* loadFromJson(const std::string& path);
 
 - 读取指定路径的 JSON 文件
 - 解析顶层结构并校验 `formatVersion`
+- 保留 `animations` 为编辑器导出数据；静态 `loadFromJson(path)` 不播放动画
 - 递归创建节点树
 - 应用通用属性与控件专有属性
 - 返回根节点对象
@@ -47,7 +48,7 @@ cocos2d::Node* loadFromJson(const std::string& path);
 2. 解析 JSON
 3. 校验顶层字段 `formatVersion`、`designResolution`、`rootNode`
 4. 校验 `formatVersion == 1`
-5. 读取 `designResolution`
+5. 读取 `designResolution`，忽略可选 `animations`
 6. 递归解析 `rootNode`
 7. 按 `type` 创建具体节点实例
 8. 应用通用属性
@@ -60,6 +61,13 @@ cocos2d::Node* loadFromJson(const std::string& path);
 - 首版运行时只读取和校验 `designResolution`
 - 是否切换 `Director` 的设计分辨率由上层宿主决定
 - `loadFromJson(path)` 不直接修改全局分辨率状态
+
+### `animations` 处理规则
+
+- `animations` 是编辑器时间轴数据
+- 第一版 `loadFromJson(path)` 只负责静态 UI 还原，不自动创建或播放动作
+- 运行时遇到 `animations` 字段必须忽略并继续加载根节点
+- 后续动画运行时接入应基于同一字段扩展，不改变 `loadFromJson(path)` 的单参数入口
 
 ## 类型映射第一版
 

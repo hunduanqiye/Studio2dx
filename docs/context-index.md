@@ -29,9 +29,13 @@ Enhanced controls currently implemented:
 - `RichText`
 - `ParticleSystem`
 
+Second-phase items currently implemented:
+
+- Animation timeline editing
+
 Out of scope unless explicitly requested:
 
-- animation system
+- animation playback/runtime action system beyond static timeline data
 - plugin system
 - team collaboration
 - custom control registration

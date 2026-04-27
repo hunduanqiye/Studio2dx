@@ -252,6 +252,75 @@ const NodeModel *findParentNodeById(const NodeModel &node, const QString &nodeId
     return nullptr;
 }
 
+QJsonObject createDefaultAnimationClip()
+{
+    QJsonObject clip;
+    clip.insert("name", "Default");
+    clip.insert("fps", 60);
+    clip.insert("durationFrames", 120);
+    clip.insert("keyframes", QJsonArray{});
+    clip.insert("events", QJsonArray{});
+    return clip;
+}
+
+QJsonObject normalizedAnimationClip(const QJsonObject &source, int index)
+{
+    QJsonObject clip = source;
+    if (!clip.value("name").isString() || clip.value("name").toString().trimmed().isEmpty()) {
+        clip.insert("name", index == 0 ? "Default" : QString("Clip %1").arg(index + 1));
+    }
+    if (!clip.value("fps").isDouble() || clip.value("fps").toInt() <= 0) {
+        clip.insert("fps", 60);
+    }
+    if (!clip.value("durationFrames").isDouble() || clip.value("durationFrames").toInt() <= 0) {
+        clip.insert("durationFrames", 120);
+    }
+    if (!clip.value("keyframes").isArray()) {
+        clip.insert("keyframes", QJsonArray{});
+    }
+    if (!clip.value("events").isArray()) {
+        clip.insert("events", QJsonArray{});
+    }
+    return clip;
+}
+
+QJsonArray normalizedAnimations(const QJsonArray &source)
+{
+    QJsonArray animations;
+    for (int index = 0; index < source.size(); ++index) {
+        if (source.at(index).isObject()) {
+            animations.push_back(normalizedAnimationClip(source.at(index).toObject(), index));
+        }
+    }
+
+    if (animations.isEmpty()) {
+        animations.push_back(createDefaultAnimationClip());
+    }
+    return animations;
+}
+
+QJsonObject animationClipAt(const QJsonArray &animations, int index)
+{
+    const QJsonArray normalized = normalizedAnimations(animations);
+    if (index < 0 || index >= normalized.size()) {
+        return normalized.first().toObject();
+    }
+    return normalized.at(index).toObject();
+}
+
+QString timelineItemLabel(const QJsonObject &item, const QString &kind)
+{
+    const int frame = item.value("frame").toInt(0);
+    if (kind == "event") {
+        return QString("Frame %1: event %2").arg(frame).arg(item.value("name").toString("event"));
+    }
+
+    return QString("Frame %1: keyframe %2 (%3)")
+        .arg(frame)
+        .arg(item.value("nodeName").toString(item.value("nodeId").toString()))
+        .arg(item.value("curve").toString("Linear"));
+}
+
 struct ResourceField
 {
     QString fieldName;
@@ -1905,6 +1974,26 @@ void MainWindow::setupAnimationDock()
     layout->setContentsMargins(8, 8, 8, 8);
     layout->setSpacing(8);
 
+    auto *clipRow = new QHBoxLayout();
+    animation_clip_combo_ = new QComboBox(container);
+    auto *newClipButton = new QPushButton(tr("New Clip"), container);
+    clipRow->addWidget(new QLabel(tr("Clip"), container));
+    clipRow->addWidget(animation_clip_combo_, 1);
+    clipRow->addWidget(newClipButton);
+
+    auto *metadataRow = new QHBoxLayout();
+    animation_clip_name_edit_ = new QLineEdit(container);
+    animation_fps_spin_ = new QSpinBox(container);
+    animation_fps_spin_->setRange(1, 240);
+    animation_duration_spin_ = new QSpinBox(container);
+    animation_duration_spin_->setRange(1, 99999);
+    metadataRow->addWidget(new QLabel(tr("Name"), container));
+    metadataRow->addWidget(animation_clip_name_edit_, 1);
+    metadataRow->addWidget(new QLabel(tr("FPS"), container));
+    metadataRow->addWidget(animation_fps_spin_);
+    metadataRow->addWidget(new QLabel(tr("Duration"), container));
+    metadataRow->addWidget(animation_duration_spin_);
+
     auto *timelineRow = new QHBoxLayout();
     animation_frame_spin_ = new QSpinBox(container);
     animation_frame_spin_->setRange(0, 99999);
@@ -1921,11 +2010,53 @@ void MainWindow::setupAnimationDock()
     connect(add_keyframe_button_, &QPushButton::clicked, this, &MainWindow::addAnimationKeyframe);
     connect(add_event_button_, &QPushButton::clicked, this, &MainWindow::addAnimationEvent);
     connect(preview_animation_button_, &QPushButton::clicked, this, &MainWindow::previewAnimation);
+    connect(newClipButton, &QPushButton::clicked, this, [this]() {
+        if (!context_.documentModule().hasOpenDocument()) {
+            return;
+        }
+
+        QJsonArray animations = normalizedAnimations(context_.documentModule().animations());
+        QJsonObject clip = createDefaultAnimationClip();
+        clip.insert("name", QString("Clip %1").arg(animations.size() + 1));
+        animations.push_back(clip);
+        handleDocumentResult(context_.commandModule().setAnimations(animations), tr("Add Animation Clip Failed"));
+        if (animation_clip_combo_ != nullptr) {
+            animation_clip_combo_->setCurrentIndex(animations.size() - 1);
+        }
+    });
+    connect(animation_clip_combo_, &QComboBox::currentIndexChanged, this, [this]() {
+        updateAnimationPanel();
+    });
+    connect(animation_clip_name_edit_, &QLineEdit::editingFinished, this, [this]() {
+        if (!context_.documentModule().hasOpenDocument()) {
+            return;
+        }
+        QJsonObject clip = animationClipAt(context_.documentModule().animations(), animation_clip_combo_->currentIndex());
+        clip.insert("name", animation_clip_name_edit_->text().trimmed().isEmpty()
+                                ? QString("Clip %1").arg(animation_clip_combo_->currentIndex() + 1)
+                                : animation_clip_name_edit_->text().trimmed());
+        applyCurrentAnimationClip(clip);
+    });
+    connect(animation_fps_spin_, &QSpinBox::valueChanged, this, [this](int value) {
+        QJsonObject clip = animationClipAt(context_.documentModule().animations(), animation_clip_combo_->currentIndex());
+        clip.insert("fps", value);
+        applyCurrentAnimationClip(clip);
+    });
+    connect(animation_duration_spin_, &QSpinBox::valueChanged, this, [this](int value) {
+        QJsonObject clip = animationClipAt(context_.documentModule().animations(), animation_clip_combo_->currentIndex());
+        clip.insert("durationFrames", value);
+        if (animation_frame_spin_ != nullptr) {
+            animation_frame_spin_->setMaximum(value);
+        }
+        applyCurrentAnimationClip(clip);
+    });
     buttonRow->addWidget(add_keyframe_button_);
     buttonRow->addWidget(add_event_button_);
     buttonRow->addWidget(preview_animation_button_);
 
     animation_list_ = new QListWidget(container);
+    layout->addLayout(clipRow);
+    layout->addLayout(metadataRow);
     layout->addLayout(timelineRow);
     layout->addLayout(buttonRow);
     layout->addWidget(animation_list_);
@@ -2394,6 +2525,7 @@ void MainWindow::refreshUiState()
     syncHierarchySelection();
     updateInspectorPanel();
     updateHistoryPanel();
+    updateAnimationPanel();
     updateResourcePanel();
     refreshRecentResources();
     updateWindowTitle();
@@ -4281,6 +4413,7 @@ void MainWindow::updateModuleSummary()
         lines << QString("designResolution: %1 x %2")
                      .arg(document.designWidth())
                      .arg(document.designHeight());
+        lines << QString("animationClips: %1").arg(document.animations().size());
         if (document.selectedNode() != nullptr) {
             lines << QString("selectedNode: %1 [%2]")
                          .arg(document.selectedNode()->name, document.selectedNode()->type);
@@ -4325,23 +4458,132 @@ void MainWindow::updateHistoryPanel()
     }
 }
 
+void MainWindow::updateAnimationPanel()
+{
+    if (animation_list_ == nullptr || animation_clip_combo_ == nullptr || animation_clip_name_edit_ == nullptr ||
+        animation_fps_spin_ == nullptr || animation_duration_spin_ == nullptr || animation_frame_spin_ == nullptr) {
+        return;
+    }
+
+    const bool hasDocument = context_.documentModule().hasOpenDocument();
+    animation_list_->clear();
+    if (!hasDocument) {
+        animation_clip_combo_->clear();
+        return;
+    }
+
+    const int previousIndex = std::max(0, animation_clip_combo_->currentIndex());
+    const QJsonArray animations = normalizedAnimations(context_.documentModule().animations());
+    const int clipIndex = std::min(previousIndex, static_cast<int>(animations.size()) - 1);
+    const QJsonObject clip = animations.at(clipIndex).toObject();
+
+    animation_clip_combo_->blockSignals(true);
+    animation_clip_combo_->clear();
+    for (int index = 0; index < animations.size(); ++index) {
+        animation_clip_combo_->addItem(animations.at(index).toObject().value("name").toString(QString("Clip %1").arg(index + 1)));
+    }
+    animation_clip_combo_->setCurrentIndex(clipIndex);
+    animation_clip_combo_->blockSignals(false);
+
+    animation_clip_name_edit_->blockSignals(true);
+    animation_clip_name_edit_->setText(clip.value("name").toString("Default"));
+    animation_clip_name_edit_->blockSignals(false);
+
+    animation_fps_spin_->blockSignals(true);
+    animation_fps_spin_->setValue(clip.value("fps").toInt(60));
+    animation_fps_spin_->blockSignals(false);
+
+    const int durationFrames = clip.value("durationFrames").toInt(120);
+    animation_duration_spin_->blockSignals(true);
+    animation_duration_spin_->setValue(durationFrames);
+    animation_duration_spin_->blockSignals(false);
+
+    animation_frame_spin_->setMaximum(durationFrames);
+
+    struct TimelineRow
+    {
+        int frame = 0;
+        QString label;
+    };
+    QVector<TimelineRow> rows;
+    const QJsonArray keyframes = clip.value("keyframes").toArray();
+    for (const QJsonValue &value : keyframes) {
+        if (value.isObject()) {
+            const QJsonObject item = value.toObject();
+            rows.push_back({item.value("frame").toInt(0), timelineItemLabel(item, "keyframe")});
+        }
+    }
+    const QJsonArray events = clip.value("events").toArray();
+    for (const QJsonValue &value : events) {
+        if (value.isObject()) {
+            const QJsonObject item = value.toObject();
+            rows.push_back({item.value("frame").toInt(0), timelineItemLabel(item, "event")});
+        }
+    }
+
+    std::sort(rows.begin(), rows.end(), [](const TimelineRow &left, const TimelineRow &right) {
+        return left.frame < right.frame;
+    });
+
+    if (rows.isEmpty()) {
+        animation_list_->addItem(tr("No timeline items."));
+        return;
+    }
+
+    for (const TimelineRow &row : rows) {
+        animation_list_->addItem(row.label);
+    }
+}
+
+void MainWindow::applyCurrentAnimationClip(const QJsonObject &clip)
+{
+    if (!context_.documentModule().hasOpenDocument() || animation_clip_combo_ == nullptr) {
+        return;
+    }
+
+    QJsonArray animations = normalizedAnimations(context_.documentModule().animations());
+    int clipIndex = animation_clip_combo_->currentIndex();
+    if (clipIndex < 0 || clipIndex >= animations.size()) {
+        clipIndex = 0;
+    }
+    animations.replace(clipIndex, normalizedAnimationClip(clip, clipIndex));
+    handleDocumentResult(context_.commandModule().setAnimations(animations), tr("Update Timeline Failed"));
+}
+
 void MainWindow::addAnimationKeyframe()
 {
-    if (animation_list_ == nullptr) {
+    if (animation_list_ == nullptr || !context_.documentModule().hasOpenDocument()) {
         return;
     }
 
     const NodeModel *selectedNode = context_.documentModule().selectedNode();
-    const QString nodeLabel = selectedNode != nullptr ? selectedNode->name : tr("No Node");
-    animation_list_->addItem(
-        tr("Frame %1: keyframe %2 (%3)")
-            .arg(animation_frame_spin_->value())
-            .arg(nodeLabel, animation_curve_combo_->currentText()));
+    if (selectedNode == nullptr) {
+        return;
+    }
+
+    QJsonArray animations = normalizedAnimations(context_.documentModule().animations());
+    int clipIndex = animation_clip_combo_ != nullptr ? animation_clip_combo_->currentIndex() : 0;
+    if (clipIndex < 0 || clipIndex >= animations.size()) {
+        clipIndex = 0;
+    }
+
+    QJsonObject clip = animations.at(clipIndex).toObject();
+    QJsonArray keyframes = clip.value("keyframes").toArray();
+    QJsonObject keyframe;
+    keyframe.insert("frame", animation_frame_spin_->value());
+    keyframe.insert("nodeId", selectedNode->nodeId);
+    keyframe.insert("nodeName", selectedNode->name);
+    keyframe.insert("curve", animation_curve_combo_->currentText());
+    keyframe.insert("transform", selectedNode->rawObject.value("transform").toObject());
+    keyframes.push_back(keyframe);
+    clip.insert("keyframes", keyframes);
+    animations.replace(clipIndex, normalizedAnimationClip(clip, clipIndex));
+    handleDocumentResult(context_.commandModule().setAnimations(animations), tr("Add Keyframe Failed"));
 }
 
 void MainWindow::addAnimationEvent()
 {
-    if (animation_list_ == nullptr) {
+    if (animation_list_ == nullptr || !context_.documentModule().hasOpenDocument()) {
         return;
     }
 
@@ -4357,17 +4599,40 @@ void MainWindow::addAnimationEvent()
         return;
     }
 
-    animation_list_->addItem(tr("Frame %1: event %2").arg(animation_frame_spin_->value()).arg(eventName.trimmed()));
+    QJsonArray animations = normalizedAnimations(context_.documentModule().animations());
+    int clipIndex = animation_clip_combo_ != nullptr ? animation_clip_combo_->currentIndex() : 0;
+    if (clipIndex < 0 || clipIndex >= animations.size()) {
+        clipIndex = 0;
+    }
+
+    QJsonObject clip = animations.at(clipIndex).toObject();
+    QJsonArray events = clip.value("events").toArray();
+    QJsonObject event;
+    event.insert("frame", animation_frame_spin_->value());
+    event.insert("name", eventName.trimmed());
+    events.push_back(event);
+    clip.insert("events", events);
+    animations.replace(clipIndex, normalizedAnimationClip(clip, clipIndex));
+    handleDocumentResult(context_.commandModule().setAnimations(animations), tr("Add Animation Event Failed"));
 }
 
 void MainWindow::previewAnimation()
 {
-    if (animation_list_ == nullptr || animation_list_->count() == 0) {
+    if (!context_.documentModule().hasOpenDocument()) {
         statusBar()->showMessage(tr("No animation timeline items to preview."), 3000);
         return;
     }
 
-    statusBar()->showMessage(tr("Animation preview queued with %1 timeline item(s).").arg(animation_list_->count()), 3000);
+    const QJsonObject clip = animationClipAt(
+        context_.documentModule().animations(),
+        animation_clip_combo_ != nullptr ? animation_clip_combo_->currentIndex() : 0);
+    const int itemCount = clip.value("keyframes").toArray().size() + clip.value("events").toArray().size();
+    if (itemCount == 0) {
+        statusBar()->showMessage(tr("No animation timeline items to preview."), 3000);
+        return;
+    }
+
+    statusBar()->showMessage(tr("Animation preview queued with %1 timeline item(s).").arg(itemCount), 3000);
 }
 
 void MainWindow::saveSelectedAsPrefab()

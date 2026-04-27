@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QString>
 
@@ -14,6 +15,7 @@ struct DocumentState
     int formatVersion = 1;
     int designWidth = 1280;
     int designHeight = 720;
+    QJsonArray animations;
     QJsonObject rootNode;
     NodeModel rootNodeModel;
     SelectionState selection;

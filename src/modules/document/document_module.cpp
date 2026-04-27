@@ -153,6 +153,11 @@ int DocumentModule::designHeight() const
     return state_.designHeight;
 }
 
+const QJsonArray &DocumentModule::animations() const
+{
+    return state_.animations;
+}
+
 DocumentOperationResult DocumentModule::setDesignResolution(int width, int height)
 {
     if (!state_.isOpen) {
@@ -171,6 +176,21 @@ DocumentOperationResult DocumentModule::setDesignResolution(int width, int heigh
     state_.designHeight = height;
     state_.isDirty = true;
     return makeSuccessResult(QString("Design resolution set to %1 x %2.").arg(width).arg(height));
+}
+
+DocumentOperationResult DocumentModule::setAnimations(const QJsonArray &animations)
+{
+    if (!state_.isOpen) {
+        return makeFailureResult("There is no open document.");
+    }
+
+    if (state_.animations == animations) {
+        return makeSuccessResult("Timeline unchanged.");
+    }
+
+    state_.animations = animations;
+    state_.isDirty = true;
+    return makeSuccessResult("Timeline updated.");
 }
 
 QString DocumentModule::displayName() const

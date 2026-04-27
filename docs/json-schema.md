@@ -4,12 +4,12 @@
 
 本文档定义编辑器导入导出的 JSON 结构，作为编辑器数据模型、导出器和运行时解析的共同依据。
 
-当前版本只覆盖 `P0` 与 `MVP` 的基础控件，不包含二期功能、插件扩展和增强控件的完整规格。
+当前版本覆盖 `P0`、`MVP`、增强控件和动画时间轴的基础数据结构，不包含插件扩展、协作或自定义控件注册。
 
 ## 基础约定
 
 - `formatVersion` 固定为 `1`
-- 顶层只包含 `formatVersion`、`designResolution`、`rootNode`
+- 顶层只包含 `formatVersion`、`designResolution`、`animations`、`rootNode`
 - 所有节点字段默认平铺在节点对象上，不额外嵌套 `props` 或 `data`
 - 资源路径统一使用相对项目资源根目录的相对路径
 - 节点坐标统一相对父节点
@@ -26,6 +26,7 @@
     "width": 1280,
     "height": 720
   },
+  "animations": [],
   "rootNode": {}
 }
 ```
@@ -36,6 +37,7 @@
 | --- | --- | --- | --- | --- |
 | `formatVersion` | `number` | 是 | `1` | 数据格式版本号 |
 | `designResolution` | `object` | 是 | 无 | 设计分辨率 |
+| `animations` | `array` | 否 | `[]` | 动画时间轴剪辑 |
 | `rootNode` | `object` | 是 | 无 | 根节点定义 |
 
 ### `designResolution`
@@ -44,6 +46,30 @@
 | --- | --- | --- | --- | --- |
 | `width` | `number` | 是 | 无 | 设计宽度 |
 | `height` | `number` | 是 | 无 | 设计高度 |
+
+### `animations`
+
+`animations` 是文档级时间轴数据。静态 UI 加载可忽略该字段，但编辑器必须保留并导出。
+
+```json
+[
+  {
+    "name": "Default",
+    "fps": 60,
+    "durationFrames": 120,
+    "keyframes": [],
+    "events": []
+  }
+]
+```
+
+| 字段 | 类型 | 必填 | 默认值 | 说明 |
+| --- | --- | --- | --- | --- |
+| `name` | `string` | 是 | `"Default"` | 动画剪辑名称 |
+| `fps` | `number` | 是 | `60` | 时间轴帧率 |
+| `durationFrames` | `number` | 是 | `120` | 时间轴总帧数 |
+| `keyframes` | `array` | 否 | `[]` | 关键帧列表 |
+| `events` | `array` | 否 | `[]` | 事件轨道列表 |
 
 ## 通用节点结构
 

@@ -6,7 +6,7 @@ Use this file first to locate implementation context. Read the relevant headers 
 
 - `src/main.cpp`: application entry point.
 - `src/app/application_context.*`: shared application wiring and module ownership.
-- `src/ui/main_window.*`: main Qt window, menus, panels, hierarchy/inspector wiring, and editor-level UI coordination.
+- `src/ui/main_window.*`: main Qt window, menus, panels, hierarchy/inspector/animation wiring, and editor-level UI coordination.
 
 ## Project Module
 
@@ -25,7 +25,7 @@ Relevant docs:
 
 - `src/modules/document/node_model.h`: editor node data model.
 - `src/modules/document/selection_state.h`: shared selection state.
-- `src/modules/document/document_state.h`: current document state.
+- `src/modules/document/document_state.h`: current document state, including top-level animation timeline data.
 - `src/modules/document/document_module.*`: document operations and state changes.
 - `src/modules/document/document_storage.*`: UI JSON load/save.
 - `src/modules/document/document_node_factory.*`: first-wave node defaults and creation helpers.
