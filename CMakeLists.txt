@@ -61,3 +61,23 @@ target_include_directories(CocosEditor
 set_target_properties(CocosEditor PROPERTIES
     OUTPUT_NAME "CocosEditor"
 )
+
+# Auto-deploy Qt runtime DLLs for local debugging on Windows.
+if (WIN32)
+    get_target_property(_qt_core_location Qt6::Core IMPORTED_LOCATION_DEBUG)
+    if (NOT _qt_core_location)
+        get_target_property(_qt_core_location Qt6::Core IMPORTED_LOCATION_RELEASE)
+    endif ()
+
+    if (_qt_core_location)
+        get_filename_component(_qt_bin_dir "${_qt_core_location}" DIRECTORY)
+        set(_windeployqt "${_qt_bin_dir}/windeployqt.exe")
+        if (EXISTS "${_windeployqt}")
+            add_custom_command(TARGET CocosEditor POST_BUILD
+                COMMAND "${_windeployqt}" --no-translations --no-opengl-sw --$<IF:$<CONFIG:Debug>,debug,release> "$<TARGET_FILE:CocosEditor>"
+                COMMENT "Deploying Qt runtime with windeployqt"
+                VERBATIM
+            )
+        endif ()
+    endif ()
+endif ()

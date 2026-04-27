@@ -2,6 +2,7 @@
 
 #include <QAction>
 #include <QAbstractItemView>
+#include <QAbstractSpinBox>
 #include <QActionGroup>
 #include <QApplication>
 #include <QDialog>
@@ -68,6 +69,13 @@
 #include "modules/project/project_config.h"
 #include "modules/project/project_operation_result.h"
 
+namespace
+{
+constexpr int kWorkspaceStateVersion = 1;
+constexpr int kWorkspaceLayoutSchemaVersion = 1;
+bool safeModeEnabled();
+}
+
 MainWindow::MainWindow(ApplicationContext &context, QWidget *parent)
     : QMainWindow(parent), context_(context)
 {
@@ -85,8 +93,15 @@ MainWindow::MainWindow(ApplicationContext &context, QWidget *parent)
     setupResourceDock();
     setupAutoSave();
     initializeFutureWorkspaceHooks();
-    applyEditorPreferences();
-    restoreWorkspaceLayout();
+    if (safeModeEnabled()) {
+        applyDefaultWorkspaceLayout(false);
+        statusBar()->showMessage(
+            tr("Safe mode enabled: skipped editor preferences and workspace layout restore."),
+            6000);
+    } else {
+        applyEditorPreferences();
+        restoreWorkspaceLayout();
+    }
     refreshUiState();
     updateModuleSummary();
 }
@@ -113,6 +128,12 @@ void MainWindow::createDocument()
 
 namespace
 {
+bool safeModeEnabled()
+{
+    const QString value = qEnvironmentVariable("COCOSEDITOR_SAFE_MODE").trimmed().toLower();
+    return value == "1" || value == "true" || value == "yes" || value == "on";
+}
+
 constexpr int kTimelineKindRole = Qt::UserRole + 1;
 constexpr int kTimelineFrameRole = Qt::UserRole + 2;
 constexpr int kTimelineNodeIdRole = Qt::UserRole + 3;
@@ -2984,6 +3005,13 @@ void MainWindow::initializeFutureWorkspaceHooks()
 void MainWindow::restoreWorkspaceLayout()
 {
     QSettings settings;
+    const int savedSchemaVersion = settings.value("workspace/layoutSchemaVersion", 0).toInt();
+    if (savedSchemaVersion != kWorkspaceLayoutSchemaVersion) {
+        applyDefaultWorkspaceLayout(false);
+        settings.setValue("workspace/layoutSchemaVersion", kWorkspaceLayoutSchemaVersion);
+        return;
+    }
+
     const QByteArray geometry = settings.value("workspace/windowGeometry").toByteArray();
     if (!geometry.isEmpty()) {
         restoreGeometry(geometry);
@@ -2991,7 +3019,11 @@ void MainWindow::restoreWorkspaceLayout()
 
     const QByteArray state = settings.value("workspace/windowState").toByteArray();
     if (!state.isEmpty()) {
-        restoreState(state, 1);
+        if (!restoreState(state, kWorkspaceStateVersion)) {
+            settings.remove("workspace/windowGeometry");
+            settings.remove("workspace/windowState");
+            applyDefaultWorkspaceLayout(false);
+        }
     } else {
         applyDefaultWorkspaceLayout(false);
     }
@@ -3001,7 +3033,8 @@ void MainWindow::saveWorkspaceLayout() const
 {
     QSettings settings;
     settings.setValue("workspace/windowGeometry", saveGeometry());
-    settings.setValue("workspace/windowState", saveState(1));
+    settings.setValue("workspace/windowState", saveState(kWorkspaceStateVersion));
+    settings.setValue("workspace/layoutSchemaVersion", kWorkspaceLayoutSchemaVersion);
 }
 
 void MainWindow::applyDefaultWorkspaceLayout(bool showMessage)
@@ -3034,6 +3067,7 @@ void MainWindow::resetWorkspaceLayout()
     QSettings settings;
     settings.remove("workspace/windowGeometry");
     settings.remove("workspace/windowState");
+    settings.remove("workspace/layoutSchemaVersion");
 
     applyDefaultWorkspaceLayout(true);
 }
@@ -3199,6 +3233,19 @@ void MainWindow::refreshUiState()
         canvas_view_->setResourceRootPath(context_.projectModule().resourceRootPath());
         canvas_view_->refresh();
     }
+}
+
+void MainWindow::scheduleUiRefresh()
+{
+    if (ui_refresh_scheduled_) {
+        return;
+    }
+
+    ui_refresh_scheduled_ = true;
+    QTimer::singleShot(0, this, [this]() {
+        ui_refresh_scheduled_ = false;
+        refreshUiState();
+    });
 }
 
 bool MainWindow::isPathInsideDirectory(const QString &filePath, const QString &directoryPath) const
@@ -3461,9 +3508,9 @@ void MainWindow::updateInspectorPanel()
         tagSpin->setRange(-999999999, 999999999);
         tagSpin->setKeyboardTracking(false);
         tagSpin->setValue(selectedNode->tag);
-        connect(tagSpin, &QSpinBox::valueChanged, this, [this, editableNodeIds](int value) {
+        connect(tagSpin, &QAbstractSpinBox::editingFinished, this, [this, tagSpin, editableNodeIds]() {
             handleDocumentResult(
-                context_.commandModule().setNodesTag(editableNodeIds, value),
+                context_.commandModule().setNodesTag(editableNodeIds, tagSpin->value()),
                 tr("Update Tag Failed"));
         });
 
@@ -3612,9 +3659,9 @@ void MainWindow::updateInspectorPanel()
     tagSpin->setRange(-999999999, 999999999);
     tagSpin->setKeyboardTracking(false);
     tagSpin->setValue(selectedNode->tag);
-    connect(tagSpin, &QSpinBox::valueChanged, this, [this, nodeId = selectedNode->nodeId](int value) {
+    connect(tagSpin, &QAbstractSpinBox::editingFinished, this, [this, tagSpin, nodeId = selectedNode->nodeId]() {
         handleDocumentResult(
-            context_.commandModule().setNodeTag(nodeId, value),
+            context_.commandModule().setNodeTag(nodeId, tagSpin->value()),
             tr("Update Tag Failed"));
     });
 
@@ -5866,19 +5913,19 @@ void MainWindow::handleDocumentResult(const DocumentOperationResult &result, con
 {
     if (!result.success) {
         QMessageBox::warning(this, failureTitle, result.message);
-        refreshUiState();
+        scheduleUiRefresh();
         return;
     }
 
     statusBar()->showMessage(result.message, result.warningOnly ? 8000 : 5000);
-    refreshUiState();
+    scheduleUiRefresh();
 }
 
 void MainWindow::handleProjectResult(const ProjectOperationResult &result, const QString &failureTitle)
 {
     if (!result.success) {
         QMessageBox::warning(this, failureTitle, result.message);
-        refreshUiState();
+        scheduleUiRefresh();
         return;
     }
 
@@ -5891,7 +5938,7 @@ void MainWindow::handleProjectResult(const ProjectOperationResult &result, const
         QMessageBox::warning(this, tr("Project Opened With Warnings"), result.message);
     }
     refreshComponentTemplates();
-    refreshUiState();
+    scheduleUiRefresh();
 }
 
 void MainWindow::addRecentProjectPath(const QString &projectRootPath)

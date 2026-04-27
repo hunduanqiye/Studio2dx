@@ -102,6 +102,7 @@ private:
     void applyDefaultWorkspaceLayout(bool showMessage);
     void resetWorkspaceLayout();
     void refreshUiState();
+    void scheduleUiRefresh();
     bool isPathInsideDirectory(const QString &filePath, const QString &directoryPath) const;
     void populateHierarchyTree();
     void populateHierarchyTreeItem(QTreeWidgetItem *parentItem, const struct NodeModel &node);
@@ -290,4 +291,5 @@ private:
     QAction *repair_resources_action_ = nullptr;
     QJsonObject copied_node_;
     bool has_copied_node_ = false;
+    bool ui_refresh_scheduled_ = false;
 };
