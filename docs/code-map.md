@@ -6,7 +6,7 @@ Use this file first to locate implementation context. Read the relevant headers 
 
 - `src/main.cpp`: application entry point.
 - `src/app/application_context.*`: shared application wiring and module ownership.
-- `src/ui/main_window.*`: main Qt window, menus, panels, hierarchy/inspector/animation wiring, and editor-level UI coordination.
+- `src/ui/main_window.*`: main Qt window, menus, panels, hierarchy/inspector/animation/component-template wiring, and editor-level UI coordination.
 
 ## Project Module
 

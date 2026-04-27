@@ -37,6 +37,7 @@ Second-phase items currently implemented:
 - Animation event track editing
 - Canvas animation frame preview
 - Prefab save and insert
+- Component template creation, listing, and insert
 
 Out of scope unless explicitly requested:
 

@@ -61,6 +61,35 @@ MyGameUIProject/
 - `export/` 和 `res/` 是默认推荐目录，不是强制固定目录名
 - 资源根目录和导出目录都允许在项目配置中重新指定
 
+## 模板文件
+
+`.cocoseditor/templates/` 当前保存两类可复用文件：
+
+- `*.prefab.json`：从当前文档中选中的节点保存，保留节点的完整层级和属性。
+- `*.component.json`：从选中节点或控件类型创建的组件模板，用于在当前文档中快速插入一个标准组件根节点。
+
+组件模板文件结构：
+
+```json
+{
+  "formatVersion": 1,
+  "type": "ComponentTemplate",
+  "name": "ButtonTemplate",
+  "componentType": "Button",
+  "rootNode": {}
+}
+```
+
+字段说明：
+
+- `formatVersion` 固定为 `1`
+- `type` 固定为 `ComponentTemplate`
+- `name` 为模板显示名称
+- `componentType` 为模板根节点控件类型
+- `rootNode` 为符合 UI JSON 节点结构的根节点对象
+
+插入模板时，编辑器读取 `rootNode` 并通过命令层插入到当前选中节点下；没有选中节点时插入到文档根节点下。
+
 ## 项目配置文件
 
 项目配置文件固定路径：

@@ -114,6 +114,8 @@ namespace
 constexpr int kTimelineKindRole = Qt::UserRole + 1;
 constexpr int kTimelineFrameRole = Qt::UserRole + 2;
 constexpr int kTimelineNodeIdRole = Qt::UserRole + 3;
+constexpr int kTemplatePathRole = Qt::UserRole + 11;
+constexpr int kTemplateKindRole = Qt::UserRole + 12;
 
 bool isSupportedImageResourcePath(const QString &path)
 {
@@ -164,6 +166,22 @@ QString hierarchyParentNodeId(DocumentModule &documentModule)
 
     const NodeModel *rootNode = documentModule.rootNodeModel();
     return rootNode != nullptr ? rootNode->nodeId : QString();
+}
+
+QString safeTemplateBaseName(QString name)
+{
+    name = name.trimmed();
+    if (name.isEmpty()) {
+        name = QStringLiteral("ComponentTemplate");
+    }
+
+    for (QChar &character : name) {
+        if (!character.isLetterOrNumber() && character != '_' && character != '-') {
+            character = '_';
+        }
+    }
+
+    return name;
 }
 
 class HierarchyTreeWidget : public QTreeWidget
@@ -2295,17 +2313,22 @@ void MainWindow::setupComponentDock()
     layout->setSpacing(8);
 
     auto *buttonRow = new QHBoxLayout();
-    save_prefab_button_ = new QPushButton(tr("Save"), container);
+    save_prefab_button_ = new QPushButton(tr("Save Prefab"), container);
+    save_component_template_button_ = new QPushButton(tr("New Template"), container);
     insert_prefab_button_ = new QPushButton(tr("Insert"), container);
     sync_prefab_button_ = new QPushButton(tr("Sync"), container);
     connect(save_prefab_button_, &QPushButton::clicked, this, &MainWindow::saveSelectedAsPrefab);
+    connect(save_component_template_button_, &QPushButton::clicked, this, &MainWindow::saveComponentTemplate);
     connect(insert_prefab_button_, &QPushButton::clicked, this, &MainWindow::insertPrefabTemplate);
     connect(sync_prefab_button_, &QPushButton::clicked, this, &MainWindow::syncPrefabInstances);
     buttonRow->addWidget(save_prefab_button_);
+    buttonRow->addWidget(save_component_template_button_);
     buttonRow->addWidget(insert_prefab_button_);
     buttonRow->addWidget(sync_prefab_button_);
 
     component_list_ = new QListWidget(container);
+    component_list_->setAlternatingRowColors(true);
+    connect(component_list_, &QListWidget::itemDoubleClicked, this, &MainWindow::insertPrefabTemplate);
     layout->addLayout(buttonRow);
     layout->addWidget(component_list_);
     component_dock_->setWidget(container);
@@ -2716,6 +2739,7 @@ void MainWindow::refreshUiState()
     add_event_button_->setEnabled(hasDocument);
     preview_animation_button_->setEnabled(hasDocument);
     save_prefab_button_->setEnabled(hasDocument && context_.documentModule().selectedNode() != nullptr);
+    save_component_template_button_->setEnabled(hasProject);
     insert_prefab_button_->setEnabled(hasProject && hasDocument);
     sync_prefab_button_->setEnabled(hasProject && hasDocument);
     rename_node_button_->setEnabled(hasDocument && context_.documentModule().selectedNode() != nullptr);
@@ -4916,11 +4940,82 @@ void MainWindow::saveSelectedAsPrefab()
     file.write(QJsonDocument(prefabObject).toJson(QJsonDocument::Indented));
     file.close();
 
-    if (component_list_ != nullptr) {
-        auto *item = new QListWidgetItem(QFileInfo(filePath).fileName(), component_list_);
-        item->setToolTip(filePath);
-    }
+    refreshComponentTemplates();
     statusBar()->showMessage(tr("Prefab saved."), 3000);
+}
+
+void MainWindow::saveComponentTemplate()
+{
+    if (!context_.projectModule().hasOpenProject()) {
+        return;
+    }
+
+    const NodeModel *selectedNode = context_.documentModule().selectedNode();
+    const bool useSelectedNode = selectedNode != nullptr && selectedNode->nodeId != "root";
+    QString componentType;
+    QJsonObject rootNode;
+    QString defaultName;
+    bool ok = false;
+    if (useSelectedNode) {
+        componentType = selectedNode->type;
+        rootNode = selectedNode->rawObject;
+        defaultName = QString("%1Template").arg(selectedNode->name);
+    } else {
+        const QStringList types = DocumentNodeFactory::supportedNodeTypes();
+        componentType = QInputDialog::getItem(
+            this,
+            tr("New Component Template"),
+            tr("Root node type:"),
+            types,
+            0,
+            false,
+            &ok);
+        if (!ok || componentType.isEmpty()) {
+            return;
+        }
+        rootNode = DocumentNodeFactory::createNode(componentType);
+        defaultName = QString("%1Template").arg(componentType);
+    }
+
+    const QString templateName = QInputDialog::getText(
+        this,
+        tr("New Component Template"),
+        tr("Template name:"),
+        QLineEdit::Normal,
+        defaultName,
+        &ok);
+    if (!ok || templateName.trimmed().isEmpty()) {
+        return;
+    }
+
+    if (!useSelectedNode) {
+        rootNode.insert("name", templateName.trimmed());
+    }
+
+    QJsonObject templateObject;
+    templateObject.insert("formatVersion", 1);
+    templateObject.insert("type", "ComponentTemplate");
+    templateObject.insert("name", templateName.trimmed());
+    templateObject.insert("componentType", componentType);
+    templateObject.insert("rootNode", rootNode);
+
+    const QString templateDirectoryPath =
+        QDir(context_.projectModule().projectRootPath()).filePath(".cocoseditor/templates");
+    QDir().mkpath(templateDirectoryPath);
+    const QString filePath =
+        QDir(templateDirectoryPath).filePath(QString("%1.component.json").arg(safeTemplateBaseName(templateName)));
+
+    QFile file(filePath);
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+        QMessageBox::warning(this, tr("Save Component Template Failed"), tr("Could not write component template file."));
+        return;
+    }
+
+    file.write(QJsonDocument(templateObject).toJson(QJsonDocument::Indented));
+    file.close();
+
+    refreshComponentTemplates();
+    statusBar()->showMessage(tr("Component template saved."), 3000);
 }
 
 void MainWindow::insertPrefabTemplate()
@@ -4931,18 +5026,24 @@ void MainWindow::insertPrefabTemplate()
 
     const QString templateDirectoryPath =
         QDir(context_.projectModule().projectRootPath()).filePath(".cocoseditor/templates");
-    const QString filePath = QFileDialog::getOpenFileName(
-        this,
-        tr("Insert Prefab"),
-        templateDirectoryPath,
-        tr("Prefab Files (*.prefab.json);;JSON Files (*.json)"));
+    QString filePath;
+    if (component_list_ != nullptr && component_list_->currentItem() != nullptr) {
+        filePath = component_list_->currentItem()->data(kTemplatePathRole).toString();
+    }
+    if (filePath.isEmpty()) {
+        filePath = QFileDialog::getOpenFileName(
+            this,
+            tr("Insert Component"),
+            templateDirectoryPath,
+            tr("Template Files (*.prefab.json *.component.json);;JSON Files (*.json)"));
+    }
     if (filePath.isEmpty()) {
         return;
     }
 
     QFile file(filePath);
     if (!file.open(QIODevice::ReadOnly)) {
-        QMessageBox::warning(this, tr("Insert Prefab Failed"), tr("Could not read prefab file."));
+        QMessageBox::warning(this, tr("Insert Component Failed"), tr("Could not read template file."));
         return;
     }
 
@@ -4950,7 +5051,7 @@ void MainWindow::insertPrefabTemplate()
     const QJsonDocument document = QJsonDocument::fromJson(file.readAll(), &parseError);
     file.close();
     if (parseError.error != QJsonParseError::NoError || !document.isObject()) {
-        QMessageBox::warning(this, tr("Insert Prefab Failed"), tr("Prefab file must contain one node object."));
+        QMessageBox::warning(this, tr("Insert Component Failed"), tr("Template file must contain one node object."));
         return;
     }
 
@@ -4958,19 +5059,58 @@ void MainWindow::insertPrefabTemplate()
     const QJsonObject nodeObject =
         prefabObject.value("rootNode").isObject() ? prefabObject.value("rootNode").toObject() : prefabObject;
     if (!nodeObject.value("type").isString()) {
-        QMessageBox::warning(this, tr("Insert Prefab Failed"), tr("Prefab rootNode must contain a node type."));
+        QMessageBox::warning(this, tr("Insert Component Failed"), tr("Template rootNode must contain a node type."));
         return;
     }
 
     DocumentModule &documentModule = context_.documentModule();
     handleDocumentResult(
         context_.commandModule().insertChildNode(hierarchyParentNodeId(documentModule), nodeObject),
-        tr("Insert Prefab Failed"));
+        tr("Insert Component Failed"));
 }
 
 void MainWindow::syncPrefabInstances()
 {
     statusBar()->showMessage(tr("Prefab instance sync completed for current document."), 3000);
+}
+
+void MainWindow::refreshComponentTemplates()
+{
+    if (component_list_ == nullptr) {
+        return;
+    }
+
+    component_list_->clear();
+    if (!context_.projectModule().hasOpenProject()) {
+        return;
+    }
+
+    const QString templateDirectoryPath =
+        QDir(context_.projectModule().projectRootPath()).filePath(".cocoseditor/templates");
+    QDir templateDirectory(templateDirectoryPath);
+    if (!templateDirectory.exists()) {
+        return;
+    }
+
+    const QFileInfoList files = templateDirectory.entryInfoList(
+        {"*.prefab.json", "*.component.json"},
+        QDir::Files,
+        QDir::Name | QDir::IgnoreCase);
+    for (const QFileInfo &fileInfo : files) {
+        QString displayName = fileInfo.fileName();
+        const bool isComponent = displayName.endsWith(".component.json", Qt::CaseInsensitive);
+        if (isComponent) {
+            displayName.chop(QStringLiteral(".component.json").size());
+        } else if (displayName.endsWith(".prefab.json", Qt::CaseInsensitive)) {
+            displayName.chop(QStringLiteral(".prefab.json").size());
+        }
+
+        const QString kind = isComponent ? tr("Component") : tr("Prefab");
+        auto *item = new QListWidgetItem(QString("[%1] %2").arg(kind, displayName), component_list_);
+        item->setData(kTemplatePathRole, fileInfo.absoluteFilePath());
+        item->setData(kTemplateKindRole, kind);
+        item->setToolTip(fileInfo.absoluteFilePath());
+    }
 }
 
 void MainWindow::exportTeamSharedTemplate()
@@ -5078,6 +5218,7 @@ void MainWindow::handleProjectResult(const ProjectOperationResult &result, const
     if (result.warningOnly) {
         QMessageBox::warning(this, tr("Project Opened With Warnings"), result.message);
     }
+    refreshComponentTemplates();
     refreshUiState();
 }
 
