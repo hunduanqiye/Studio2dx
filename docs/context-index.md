@@ -42,6 +42,7 @@ Second-phase items currently implemented:
 - Template instance source tracking and sync
 - Custom control registration and add-node support
 - Script binding placeholders on selected nodes
+- Runtime data JSON injection on selected nodes
 
 Out of scope unless explicitly requested:
 
