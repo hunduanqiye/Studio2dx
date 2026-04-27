@@ -67,6 +67,7 @@ MyGameUIProject/
 
 - `*.prefab.json`：从当前文档中选中的节点保存，保留节点的完整层级和属性。
 - `*.component.json`：从选中节点或控件类型创建的组件模板，用于在当前文档中快速插入一个标准组件根节点。
+- `*.fragment.json`：从当前多选或单选节点保存的复用节点片段，可一次插入多个兄弟节点。
 
 组件模板文件结构：
 
@@ -89,6 +90,19 @@ MyGameUIProject/
 - `rootNode` 为符合 UI JSON 节点结构的根节点对象
 
 插入模板时，编辑器读取 `rootNode` 并通过命令层插入到当前选中节点下；没有选中节点时插入到文档根节点下。
+
+复用节点片段文件结构：
+
+```json
+{
+  "formatVersion": 1,
+  "type": "NodeFragment",
+  "name": "ToolbarFragment",
+  "nodes": []
+}
+```
+
+`nodes` 数组中的每个对象都必须符合 UI JSON 节点结构。保存片段时，如果父节点和子节点同时被选中，编辑器只保存最外层选中节点，避免重复保存同一棵子树。
 
 ## 项目配置文件
 

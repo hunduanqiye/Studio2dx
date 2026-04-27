@@ -110,6 +110,7 @@ private:
     void previewAnimation();
     void saveSelectedAsPrefab();
     void saveComponentTemplate();
+    void saveNodeFragment();
     void insertPrefabTemplate();
     void syncPrefabInstances();
     void exportTeamSharedTemplate();
@@ -164,6 +165,7 @@ private:
     QPushButton *preview_animation_button_ = nullptr;
     QPushButton *save_prefab_button_ = nullptr;
     QPushButton *save_component_template_button_ = nullptr;
+    QPushButton *save_fragment_button_ = nullptr;
     QPushButton *insert_prefab_button_ = nullptr;
     QPushButton *sync_prefab_button_ = nullptr;
     QLineEdit *hierarchy_search_edit_ = nullptr;

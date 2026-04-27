@@ -38,6 +38,7 @@ Second-phase items currently implemented:
 - Canvas animation frame preview
 - Prefab save and insert
 - Component template creation, listing, and insert
+- Reusable node fragment save and insert
 
 Out of scope unless explicitly requested:
 

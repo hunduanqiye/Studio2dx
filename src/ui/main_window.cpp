@@ -2315,14 +2315,17 @@ void MainWindow::setupComponentDock()
     auto *buttonRow = new QHBoxLayout();
     save_prefab_button_ = new QPushButton(tr("Save Prefab"), container);
     save_component_template_button_ = new QPushButton(tr("New Template"), container);
+    save_fragment_button_ = new QPushButton(tr("Save Fragment"), container);
     insert_prefab_button_ = new QPushButton(tr("Insert"), container);
     sync_prefab_button_ = new QPushButton(tr("Sync"), container);
     connect(save_prefab_button_, &QPushButton::clicked, this, &MainWindow::saveSelectedAsPrefab);
     connect(save_component_template_button_, &QPushButton::clicked, this, &MainWindow::saveComponentTemplate);
+    connect(save_fragment_button_, &QPushButton::clicked, this, &MainWindow::saveNodeFragment);
     connect(insert_prefab_button_, &QPushButton::clicked, this, &MainWindow::insertPrefabTemplate);
     connect(sync_prefab_button_, &QPushButton::clicked, this, &MainWindow::syncPrefabInstances);
     buttonRow->addWidget(save_prefab_button_);
     buttonRow->addWidget(save_component_template_button_);
+    buttonRow->addWidget(save_fragment_button_);
     buttonRow->addWidget(insert_prefab_button_);
     buttonRow->addWidget(sync_prefab_button_);
 
@@ -2740,6 +2743,7 @@ void MainWindow::refreshUiState()
     preview_animation_button_->setEnabled(hasDocument);
     save_prefab_button_->setEnabled(hasDocument && context_.documentModule().selectedNode() != nullptr);
     save_component_template_button_->setEnabled(hasProject);
+    save_fragment_button_->setEnabled(hasProject && hasDocument && context_.documentModule().selectedNode() != nullptr);
     insert_prefab_button_->setEnabled(hasProject && hasDocument);
     sync_prefab_button_->setEnabled(hasProject && hasDocument);
     rename_node_button_->setEnabled(hasDocument && context_.documentModule().selectedNode() != nullptr);
@@ -5018,6 +5022,94 @@ void MainWindow::saveComponentTemplate()
     statusBar()->showMessage(tr("Component template saved."), 3000);
 }
 
+void MainWindow::saveNodeFragment()
+{
+    if (!context_.projectModule().hasOpenProject() || !context_.documentModule().hasOpenDocument()) {
+        return;
+    }
+
+    const NodeModel *rootNode = context_.documentModule().rootNodeModel();
+    if (rootNode == nullptr) {
+        return;
+    }
+
+    QStringList selectedNodeIds = context_.documentModule().selection().selectedNodeIds;
+    selectedNodeIds.removeAll("root");
+    if (selectedNodeIds.isEmpty()) {
+        return;
+    }
+
+    QStringList topLevelSelection;
+    for (const QString &nodeId : selectedNodeIds) {
+        bool hasSelectedAncestor = false;
+        for (const QString &candidateAncestor : selectedNodeIds) {
+            if (candidateAncestor != nodeId && nodeId.startsWith(candidateAncestor + "/")) {
+                hasSelectedAncestor = true;
+                break;
+            }
+        }
+        if (!hasSelectedAncestor) {
+            topLevelSelection.push_back(nodeId);
+        }
+    }
+
+    QJsonArray nodes;
+    QStringList nodeNames;
+    for (const QString &nodeId : topLevelSelection) {
+        const NodeModel *node = findNodeById(*rootNode, nodeId);
+        if (node == nullptr) {
+            continue;
+        }
+        nodes.append(node->rawObject);
+        nodeNames.push_back(node->name);
+    }
+
+    if (nodes.isEmpty()) {
+        return;
+    }
+
+    const QString defaultName =
+        nodes.size() == 1 ? QString("%1Fragment").arg(nodeNames.first()) : QStringLiteral("NodeFragment");
+    bool ok = false;
+    const QString fragmentName = QInputDialog::getText(
+        this,
+        tr("Save Node Fragment"),
+        tr("Fragment name:"),
+        QLineEdit::Normal,
+        defaultName,
+        &ok);
+    if (!ok || fragmentName.trimmed().isEmpty()) {
+        return;
+    }
+
+    QJsonObject fragmentObject;
+    fragmentObject.insert("formatVersion", 1);
+    fragmentObject.insert("type", "NodeFragment");
+    fragmentObject.insert("name", fragmentName.trimmed());
+    fragmentObject.insert("nodes", nodes);
+    if (nodes.size() == 1 && nodes.at(0).isObject()) {
+        fragmentObject.insert("rootNode", nodes.at(0).toObject());
+    }
+
+    const QString templateDirectoryPath =
+        QDir(context_.projectModule().projectRootPath()).filePath(".cocoseditor/templates");
+    QDir().mkpath(templateDirectoryPath);
+    const QString filePath =
+        QDir(templateDirectoryPath).filePath(QString("%1.fragment.json").arg(safeTemplateBaseName(fragmentName)));
+
+    QFile file(filePath);
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+        QMessageBox::warning(this, tr("Save Node Fragment Failed"), tr("Could not write node fragment file."));
+        return;
+    }
+
+    file.write(QJsonDocument(fragmentObject).toJson(QJsonDocument::Indented));
+    file.close();
+
+    refreshComponentTemplates();
+    statusBar()->showMessage(tr("Node fragment saved."), 3000);
+}
+
 void MainWindow::insertPrefabTemplate()
 {
     if (!context_.projectModule().hasOpenProject() || !context_.documentModule().hasOpenDocument()) {
@@ -5035,7 +5127,7 @@ void MainWindow::insertPrefabTemplate()
             this,
             tr("Insert Component"),
             templateDirectoryPath,
-            tr("Template Files (*.prefab.json *.component.json);;JSON Files (*.json)"));
+            tr("Template Files (*.prefab.json *.component.json *.fragment.json);;JSON Files (*.json)"));
     }
     if (filePath.isEmpty()) {
         return;
@@ -5055,18 +5147,45 @@ void MainWindow::insertPrefabTemplate()
         return;
     }
 
-    const QJsonObject prefabObject = document.object();
-    const QJsonObject nodeObject =
-        prefabObject.value("rootNode").isObject() ? prefabObject.value("rootNode").toObject() : prefabObject;
-    if (!nodeObject.value("type").isString()) {
-        QMessageBox::warning(this, tr("Insert Component Failed"), tr("Template rootNode must contain a node type."));
-        return;
+    const QJsonObject templateObject = document.object();
+    DocumentModule &documentModule = context_.documentModule();
+    const QString targetParentNodeId = hierarchyParentNodeId(documentModule);
+    QJsonArray nodes = templateObject.value("nodes").toArray();
+    if (nodes.isEmpty()) {
+        const QJsonObject nodeObject =
+            templateObject.value("rootNode").isObject() ? templateObject.value("rootNode").toObject() : templateObject;
+        if (!nodeObject.value("type").isString()) {
+            QMessageBox::warning(this, tr("Insert Component Failed"), tr("Template rootNode must contain a node type."));
+            return;
+        }
+        nodes.append(nodeObject);
     }
 
-    DocumentModule &documentModule = context_.documentModule();
-    handleDocumentResult(
-        context_.commandModule().insertChildNode(hierarchyParentNodeId(documentModule), nodeObject),
-        tr("Insert Component Failed"));
+    int insertedCount = 0;
+    for (const QJsonValue &value : nodes) {
+        if (!value.isObject()) {
+            continue;
+        }
+
+        const QJsonObject nodeObject = value.toObject();
+        if (!nodeObject.value("type").isString()) {
+            QMessageBox::warning(this, tr("Insert Component Failed"), tr("Every fragment node must contain a node type."));
+            refreshUiState();
+            return;
+        }
+
+        const DocumentOperationResult result =
+            context_.commandModule().insertChildNode(targetParentNodeId, nodeObject);
+        if (!result.success) {
+            QMessageBox::warning(this, tr("Insert Component Failed"), result.message);
+            refreshUiState();
+            return;
+        }
+        ++insertedCount;
+    }
+
+    statusBar()->showMessage(tr("Inserted %1 node(s) from template.").arg(insertedCount), 5000);
+    refreshUiState();
 }
 
 void MainWindow::syncPrefabInstances()
@@ -5093,19 +5212,22 @@ void MainWindow::refreshComponentTemplates()
     }
 
     const QFileInfoList files = templateDirectory.entryInfoList(
-        {"*.prefab.json", "*.component.json"},
+        {"*.prefab.json", "*.component.json", "*.fragment.json"},
         QDir::Files,
         QDir::Name | QDir::IgnoreCase);
     for (const QFileInfo &fileInfo : files) {
         QString displayName = fileInfo.fileName();
         const bool isComponent = displayName.endsWith(".component.json", Qt::CaseInsensitive);
+        const bool isFragment = displayName.endsWith(".fragment.json", Qt::CaseInsensitive);
         if (isComponent) {
             displayName.chop(QStringLiteral(".component.json").size());
+        } else if (isFragment) {
+            displayName.chop(QStringLiteral(".fragment.json").size());
         } else if (displayName.endsWith(".prefab.json", Qt::CaseInsensitive)) {
             displayName.chop(QStringLiteral(".prefab.json").size());
         }
 
-        const QString kind = isComponent ? tr("Component") : tr("Prefab");
+        const QString kind = isComponent ? tr("Component") : (isFragment ? tr("Fragment") : tr("Prefab"));
         auto *item = new QListWidgetItem(QString("[%1] %2").arg(kind, displayName), component_list_);
         item->setData(kTemplatePathRole, fileInfo.absoluteFilePath());
         item->setData(kTemplateKindRole, kind);
