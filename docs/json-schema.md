@@ -71,6 +71,28 @@
 | `keyframes` | `array` | 否 | `[]` | 关键帧列表 |
 | `events` | `array` | 否 | `[]` | 事件轨道列表 |
 
+`keyframes` 项结构：
+
+| 字段 | 类型 | 必填 | 默认值 | 说明 |
+| --- | --- | --- | --- | --- |
+| `frame` | `number` | 是 | `0` | 关键帧所在帧 |
+| `nodeId` | `string` | 是 | 无 | 绑定节点 ID |
+| `nodeName` | `string` | 否 | `nodeId` | 记录时的节点名，便于面板显示 |
+| `curve` | `string` | 否 | `"Linear"` | 到下一关键帧的插值曲线 |
+| `properties` | `object` | 是 | 无 | 关键帧属性快照 |
+
+`properties` 当前支持：
+
+- `x`
+- `y`
+- `scaleX`
+- `scaleY`
+- `rotation`
+- `opacity`
+- `visible`
+
+同一剪辑中同一 `nodeId` 在同一 `frame` 只保留一个关键帧，重复记录时以后一次为准。
+
 ## 通用节点结构
 
 ```json

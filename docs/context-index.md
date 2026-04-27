@@ -32,6 +32,7 @@ Enhanced controls currently implemented:
 Second-phase items currently implemented:
 
 - Animation timeline editing
+- Keyframe animation data editing
 
 Out of scope unless explicitly requested:
 

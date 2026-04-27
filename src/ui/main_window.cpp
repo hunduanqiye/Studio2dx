@@ -315,10 +315,77 @@ QString timelineItemLabel(const QJsonObject &item, const QString &kind)
         return QString("Frame %1: event %2").arg(frame).arg(item.value("name").toString("event"));
     }
 
+    const QJsonObject properties = item.value("properties").toObject(item.value("transform").toObject());
     return QString("Frame %1: keyframe %2 (%3)")
         .arg(frame)
         .arg(item.value("nodeName").toString(item.value("nodeId").toString()))
-        .arg(item.value("curve").toString("Linear"));
+        .arg(item.value("curve").toString("Linear")) +
+        QString(" x:%1 y:%2 r:%3")
+            .arg(properties.value("x").toDouble(0.0), 0, 'f', 1)
+            .arg(properties.value("y").toDouble(0.0), 0, 'f', 1)
+            .arg(properties.value("rotation").toDouble(0.0), 0, 'f', 1);
+}
+
+QJsonObject createNodeKeyframe(const NodeModel &node, int frame, const QString &curve)
+{
+    QJsonObject properties = node.rawObject.value("transform").toObject();
+    properties.insert("opacity", node.opacity);
+    properties.insert("visible", node.visible);
+
+    QJsonObject keyframe;
+    keyframe.insert("frame", frame);
+    keyframe.insert("nodeId", node.nodeId);
+    keyframe.insert("nodeName", node.name);
+    keyframe.insert("curve", curve);
+    keyframe.insert("properties", properties);
+    return keyframe;
+}
+
+QJsonArray sortedKeyframes(QJsonArray keyframes)
+{
+    QVector<QJsonObject> items;
+    items.reserve(keyframes.size());
+    for (const QJsonValue &value : keyframes) {
+        if (value.isObject()) {
+            items.push_back(value.toObject());
+        }
+    }
+
+    std::sort(items.begin(), items.end(), [](const QJsonObject &left, const QJsonObject &right) {
+        const int leftFrame = left.value("frame").toInt(0);
+        const int rightFrame = right.value("frame").toInt(0);
+        if (leftFrame != rightFrame) {
+            return leftFrame < rightFrame;
+        }
+        return left.value("nodeName").toString(left.value("nodeId").toString()) <
+               right.value("nodeName").toString(right.value("nodeId").toString());
+    });
+
+    QJsonArray sorted;
+    for (const QJsonObject &item : items) {
+        sorted.push_back(item);
+    }
+    return sorted;
+}
+
+QJsonArray upsertKeyframe(QJsonArray keyframes, const QJsonObject &keyframe)
+{
+    QJsonArray next;
+    const QString nodeId = keyframe.value("nodeId").toString();
+    const int frame = keyframe.value("frame").toInt(0);
+    for (const QJsonValue &value : keyframes) {
+        if (!value.isObject()) {
+            continue;
+        }
+
+        const QJsonObject existing = value.toObject();
+        if (existing.value("nodeId").toString() == nodeId && existing.value("frame").toInt(0) == frame) {
+            continue;
+        }
+        next.push_back(existing);
+    }
+    next.push_back(keyframe);
+    return sortedKeyframes(next);
 }
 
 struct ResourceField
@@ -4568,15 +4635,9 @@ void MainWindow::addAnimationKeyframe()
     }
 
     QJsonObject clip = animations.at(clipIndex).toObject();
-    QJsonArray keyframes = clip.value("keyframes").toArray();
-    QJsonObject keyframe;
-    keyframe.insert("frame", animation_frame_spin_->value());
-    keyframe.insert("nodeId", selectedNode->nodeId);
-    keyframe.insert("nodeName", selectedNode->name);
-    keyframe.insert("curve", animation_curve_combo_->currentText());
-    keyframe.insert("transform", selectedNode->rawObject.value("transform").toObject());
-    keyframes.push_back(keyframe);
-    clip.insert("keyframes", keyframes);
+    const QJsonObject keyframe =
+        createNodeKeyframe(*selectedNode, animation_frame_spin_->value(), animation_curve_combo_->currentText());
+    clip.insert("keyframes", upsertKeyframe(clip.value("keyframes").toArray(), keyframe));
     animations.replace(clipIndex, normalizedAnimationClip(clip, clipIndex));
     handleDocumentResult(context_.commandModule().setAnimations(animations), tr("Add Keyframe Failed"));
 }
