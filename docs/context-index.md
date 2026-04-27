@@ -50,6 +50,7 @@ Second-phase items currently implemented:
 - Build script entry opens the workspace `build.ps1`
 - Package entry opens `package.ps1`, which copies the built executable and runs `windeployqt` when available
 - Release check reports project/document/script/build/resource readiness
+- Resource spec check reports missing references, absolute paths, and lock files
 
 Out of scope unless explicitly requested:
 

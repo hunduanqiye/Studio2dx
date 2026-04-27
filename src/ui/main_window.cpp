@@ -598,6 +598,30 @@ void collectMissingResourceRefs(
     }
 }
 
+void collectAbsoluteResourceRefs(const NodeModel &node, QVector<MissingResourceRef> *absoluteResources)
+{
+    if (absoluteResources == nullptr) {
+        return;
+    }
+
+    for (const ResourceField &field : resourceFieldsForNode(node)) {
+        if (QDir::isAbsolutePath(field.resourcePath)) {
+            absoluteResources->push_back({node.nodeId, field.fieldName, field.resourcePath});
+        }
+    }
+
+    for (const QString &fontField : {QStringLiteral("fontName"), QStringLiteral("titleFontName")}) {
+        const QString fontPath = node.rawObject.value(fontField).toString();
+        if (QDir::isAbsolutePath(fontPath)) {
+            absoluteResources->push_back({node.nodeId, fontField, fontPath});
+        }
+    }
+
+    for (const NodeModel &child : node.children) {
+        collectAbsoluteResourceRefs(child, absoluteResources);
+    }
+}
+
 void collectReferencedResourcePaths(const NodeModel &node, QSet<QString> *resourcePaths)
 {
     if (resourcePaths == nullptr) {
@@ -1292,11 +1316,42 @@ void MainWindow::runResourceSpecCheck()
     }
 
     QVector<MissingResourceRef> missingResources;
-    collectMissingResourceRefs(*rootNode, QDir(context_.projectModule().resourceRootPath()), &missingResources);
+    QVector<MissingResourceRef> absoluteResources;
+    const QDir resourceRoot(context_.projectModule().resourceRootPath());
+    collectMissingResourceRefs(*rootNode, resourceRoot, &missingResources);
+    collectAbsoluteResourceRefs(*rootNode, &absoluteResources);
+
+    int lockFileCount = 0;
+    QDirIterator iterator(
+        context_.projectModule().resourceRootPath(),
+        QStringList{"*.lock"},
+        QDir::Files,
+        QDirIterator::Subdirectories);
+    while (iterator.hasNext()) {
+        iterator.next();
+        ++lockFileCount;
+    }
+
+    QStringList details;
+    const int detailCount = std::min(static_cast<int>(missingResources.size()), 10);
+    for (int i = 0; i < detailCount; ++i) {
+        const MissingResourceRef &missing = missingResources.at(i);
+        details << QString("missing: %1.%2 -> %3").arg(missing.nodeId, missing.fieldName, missing.resourcePath);
+    }
+    const int absoluteDetailCount = std::min(static_cast<int>(absoluteResources.size()), 10);
+    for (int i = 0; i < absoluteDetailCount; ++i) {
+        const MissingResourceRef &absolute = absoluteResources.at(i);
+        details << QString("absolute: %1.%2 -> %3").arg(absolute.nodeId, absolute.fieldName, absolute.resourcePath);
+    }
+
     QMessageBox::information(
         this,
         tr("Resource Spec Check"),
-        tr("Missing resource references: %1.").arg(missingResources.size()));
+        tr("Missing resource references: %1\nAbsolute resource paths: %2\nResource lock files: %3\n\n%4")
+            .arg(missingResources.size())
+            .arg(absoluteResources.size())
+            .arg(lockFileCount)
+            .arg(details.join('\n')));
 }
 
 void MainWindow::saveDocument()
