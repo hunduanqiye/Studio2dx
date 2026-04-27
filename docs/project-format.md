@@ -32,6 +32,7 @@ MyGameUIProject/
   .cocoseditor/
     project.json
     custom_controls.json
+    shared_templates/
     templates/
       ConfirmDialog.prefab.json
   ui/
@@ -50,6 +51,8 @@ MyGameUIProject/
   - 当前项目的项目配置文件
 - `.cocoseditor/custom_controls.json`
   - 当前项目已注册的自定义控件类型列表
+- `.cocoseditor/shared_templates/`
+  - 团队共享模板导出目录
 - `.cocoseditor/templates/`
   - 预制体和组件模板目录
 - `ui/`
@@ -139,6 +142,28 @@ MyGameUIProject/
 ```
 
 编辑器将注册类型加入新增节点列表，并按未知控件兼容规则保存节点。自定义控件节点的 `type` 使用注册名，`customData.customControl` 为 `true`。
+
+## 团队共享模板
+
+团队共享模板导出到：
+
+```text
+.cocoseditor/shared_templates/
+```
+
+文件结构：
+
+```json
+{
+  "formatVersion": 1,
+  "type": "TeamSharedTemplate",
+  "name": "ConfirmDialog",
+  "exportedAt": "2026-04-27T00:00:00Z",
+  "rootNode": {}
+}
+```
+
+该文件用于提交到团队共享目录或版本库，`rootNode` 保存选中节点的完整节点结构。
 
 ## 项目配置文件
 

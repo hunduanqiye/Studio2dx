@@ -43,6 +43,7 @@ Second-phase items currently implemented:
 - Custom control registration and add-node support
 - Script binding placeholders on selected nodes
 - Runtime data JSON injection on selected nodes
+- Team shared template export
 
 Out of scope unless explicitly requested:
 

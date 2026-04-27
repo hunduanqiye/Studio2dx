@@ -5421,7 +5421,13 @@ void MainWindow::exportTeamSharedTemplate()
         return;
     }
 
-    file.write(QJsonDocument(selectedNode->rawObject).toJson(QJsonDocument::Indented));
+    QJsonObject sharedTemplate;
+    sharedTemplate.insert("formatVersion", 1);
+    sharedTemplate.insert("type", "TeamSharedTemplate");
+    sharedTemplate.insert("name", selectedNode->name);
+    sharedTemplate.insert("exportedAt", QDateTime::currentDateTimeUtc().toString(Qt::ISODate));
+    sharedTemplate.insert("rootNode", selectedNode->rawObject);
+    file.write(QJsonDocument(sharedTemplate).toJson(QJsonDocument::Indented));
     file.close();
     statusBar()->showMessage(tr("Team shared template written: %1.").arg(filePath), 5000);
 }
