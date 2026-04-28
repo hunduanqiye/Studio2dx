@@ -53,6 +53,151 @@ QString fileNameOrPlaceholder(const QString &path, const QString &placeholder)
     return QFileInfo(path).fileName();
 }
 
+bool usesScale9Preview(const NodeModel &node)
+{
+    if (node.type == "Layout") {
+        return node.rawObject.value("backgroundScale9Enabled").toBool(false);
+    }
+    if (node.type == "ImageView" || node.type == "Button" || node.type == "LoadingBar") {
+        return node.rawObject.value("scale9Enabled").toBool(false);
+    }
+
+    return false;
+}
+
+QJsonObject capInsetsForNode(const NodeModel &node)
+{
+    if (node.type == "Layout") {
+        return node.rawObject.value("backgroundCapInsets").toObject();
+    }
+
+    return node.rawObject.value("capInsets").toObject();
+}
+
+int clampedInset(const QJsonObject &insets, const QString &fieldName, int fallback)
+{
+    return std::max(0, insets.value(fieldName).toInt(fallback));
+}
+
+bool drawScale9Pixmap(
+    QPainter *painter,
+    const QRectF &targetBounds,
+    const QPixmap &pixmap,
+    const QJsonObject &insets)
+{
+    if (painter == nullptr || pixmap.isNull() || !targetBounds.isValid()) {
+        return false;
+    }
+
+    const int sourceWidth = pixmap.width();
+    const int sourceHeight = pixmap.height();
+    if (sourceWidth <= 0 || sourceHeight <= 0) {
+        return false;
+    }
+
+    int left = clampedInset(insets, "left", 0);
+    int top = clampedInset(insets, "top", 0);
+    int right = clampedInset(insets, "right", 0);
+    int bottom = clampedInset(insets, "bottom", 0);
+
+    left = std::min(left, sourceWidth);
+    right = std::min(right, std::max(0, sourceWidth - left));
+    top = std::min(top, sourceHeight);
+    bottom = std::min(bottom, std::max(0, sourceHeight - top));
+
+    const int centerWidth = sourceWidth - left - right;
+    const int centerHeight = sourceHeight - top - bottom;
+    if (centerWidth <= 0 || centerHeight <= 0) {
+        return false;
+    }
+
+    double targetLeft = left;
+    double targetRight = right;
+    double targetTop = top;
+    double targetBottom = bottom;
+    double targetCenterWidth = targetBounds.width() - targetLeft - targetRight;
+    double targetCenterHeight = targetBounds.height() - targetTop - targetBottom;
+
+    if (targetCenterWidth < 0.0) {
+        const double edgeWidth = targetLeft + targetRight;
+        if (edgeWidth <= 0.0) {
+            return false;
+        }
+        const double scale = targetBounds.width() / edgeWidth;
+        targetLeft *= scale;
+        targetRight *= scale;
+        targetCenterWidth = 0.0;
+    }
+
+    if (targetCenterHeight < 0.0) {
+        const double edgeHeight = targetTop + targetBottom;
+        if (edgeHeight <= 0.0) {
+            return false;
+        }
+        const double scale = targetBounds.height() / edgeHeight;
+        targetTop *= scale;
+        targetBottom *= scale;
+        targetCenterHeight = 0.0;
+    }
+
+    const QRect sourceRects[9] = {
+        QRect(0, 0, left, top),
+        QRect(left, 0, centerWidth, top),
+        QRect(left + centerWidth, 0, right, top),
+        QRect(0, top, left, centerHeight),
+        QRect(left, top, centerWidth, centerHeight),
+        QRect(left + centerWidth, top, right, centerHeight),
+        QRect(0, top + centerHeight, left, bottom),
+        QRect(left, top + centerHeight, centerWidth, bottom),
+        QRect(left + centerWidth, top + centerHeight, right, bottom)};
+
+    const double x0 = targetBounds.left();
+    const double x1 = x0 + targetLeft;
+    const double x2 = x1 + targetCenterWidth;
+    const double y0 = targetBounds.top();
+    const double y1 = y0 + targetTop;
+    const double y2 = y1 + targetCenterHeight;
+
+    const QRectF targetRects[9] = {
+        QRectF(x0, y0, targetLeft, targetTop),
+        QRectF(x1, y0, targetCenterWidth, targetTop),
+        QRectF(x2, y0, targetRight, targetTop),
+        QRectF(x0, y1, targetLeft, targetCenterHeight),
+        QRectF(x1, y1, targetCenterWidth, targetCenterHeight),
+        QRectF(x2, y1, targetRight, targetCenterHeight),
+        QRectF(x0, y2, targetLeft, targetBottom),
+        QRectF(x1, y2, targetCenterWidth, targetBottom),
+        QRectF(x2, y2, targetRight, targetBottom)};
+
+    for (int i = 0; i < 9; ++i) {
+        if (sourceRects[i].width() <= 0 || sourceRects[i].height() <= 0) {
+            continue;
+        }
+        if (targetRects[i].width() <= 0.0 || targetRects[i].height() <= 0.0) {
+            continue;
+        }
+        painter->drawPixmap(targetRects[i], pixmap, sourceRects[i]);
+    }
+
+    return true;
+}
+
+QTransform childParentContentToWorld(const NodeModel &parentNode, const QTransform &parentContentToWorld)
+{
+    QTransform result = parentContentToWorld;
+    if (parentNode.type != "ScrollView" && parentNode.type != "ListView") {
+        return result;
+    }
+
+    const QJsonObject innerSize = parentNode.rawObject.value("innerSize").toObject();
+    const double innerWidth = innerSize.value("width").toDouble(parentNode.width);
+    const double innerHeight = innerSize.value("height").toDouble(parentNode.height);
+    const double offsetX = std::min(0.0, parentNode.width - innerWidth);
+    const double offsetY = std::min(0.0, parentNode.height - innerHeight);
+    result.translate(offsetX, offsetY);
+    return result;
+}
+
 QVector<NodeModel> sortedChildren(const NodeModel &node)
 {
     QVector<NodeModel> children = node.children;
@@ -629,8 +774,9 @@ void CanvasView::collectHitRegions(
         regions->push_back(region);
     }
 
+    const QTransform childParentToWorld = childParentContentToWorld(node, contentToWorld);
     for (const NodeModel &child : sortedChildren(node)) {
-        collectHitRegions(regions, child, contentToWorld, order);
+        collectHitRegions(regions, child, childParentToWorld, order);
     }
 }
 
@@ -879,11 +1025,16 @@ void CanvasView::drawNode(
     if (effectiveNode.type == "PageView") {
         const int pageChildIndex = pageViewPreviewChildIndex(effectiveNode);
         if (pageChildIndex >= 0 && pageChildIndex < node.children.size()) {
-            drawNode(painter, node.children.at(pageChildIndex), contentToWorld, depth + 1);
+            drawNode(
+                painter,
+                node.children.at(pageChildIndex),
+                childParentContentToWorld(effectiveNode, contentToWorld),
+                depth + 1);
         }
     } else {
+        const QTransform childParentToWorld = childParentContentToWorld(effectiveNode, contentToWorld);
         for (const NodeModel &child : sortedChildren(node)) {
-            drawNode(painter, child, contentToWorld, depth + 1);
+            drawNode(painter, child, childParentToWorld, depth + 1);
         }
     }
 
@@ -975,7 +1126,11 @@ void CanvasView::drawNodeBody(QPainter *painter, const NodeModel &node, const QP
 
     if (!pixmap.isNull() && bounds.width() > 2.0 && bounds.height() > 2.0) {
         painter->setOpacity(alpha / 255.0);
-        painter->drawPixmap(bounds, pixmap, pixmap.rect());
+        const bool drewScale9 = usesScale9Preview(node) &&
+                                drawScale9Pixmap(painter, bounds, pixmap, capInsetsForNode(node));
+        if (!drewScale9) {
+            painter->drawPixmap(bounds, pixmap, pixmap.rect());
+        }
         painter->setOpacity(1.0);
     } else {
         painter->setBrush(fill);
@@ -1130,8 +1285,9 @@ bool CanvasView::parentContentToWorldForNode(
     }
 
     const QTransform contentToWorld = nodeContentToWorld(node, parentContentToWorld);
+    const QTransform childParentToWorld = childParentContentToWorld(node, contentToWorld);
     for (const NodeModel &child : node.children) {
-        if (parentContentToWorldForNode(child, nodeId, contentToWorld, result)) {
+        if (parentContentToWorldForNode(child, nodeId, childParentToWorld, result)) {
             return true;
         }
     }

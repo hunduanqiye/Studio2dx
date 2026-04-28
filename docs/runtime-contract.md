@@ -125,7 +125,8 @@ cocos2d::Node* loadFromJson(const std::string& path);
 
 ### `size` 规则
 
-- `ui::Widget` 派生控件应应用 `setContentSize`
+- `ui::Widget` 派生控件应先关闭 `ignoreContentAdaptWithSize`，再应用 `setContentSize`
+- `Label`、`TextField`、`RichText` 等文本控件应按 `size` 同步可用文本区域
 - `cocos2d::Node` 和 `cocos2d::Sprite` 不要求强制设置逻辑尺寸
 - 若节点类型不支持显式尺寸，则忽略该字段但不报错
 

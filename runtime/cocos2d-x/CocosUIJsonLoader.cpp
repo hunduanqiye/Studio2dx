@@ -16,6 +16,12 @@ using JsonValue = rapidjson::Value;
 
 constexpr int kSupportedFormatVersion = 1;
 
+template <typename T>
+T clampValue(T value, T minValue, T maxValue)
+{
+    return std::min(std::max(value, minValue), maxValue);
+}
+
 void logError(
     const std::string &file,
     const std::string &nodeName,
@@ -87,9 +93,9 @@ cocos2d::Color3B colorValue(const JsonValue &object, const char *field, const co
     }
 
     return cocos2d::Color3B(
-        static_cast<unsigned char>(std::clamp(intValue(*color, "r", fallback.r), 0, 255)),
-        static_cast<unsigned char>(std::clamp(intValue(*color, "g", fallback.g), 0, 255)),
-        static_cast<unsigned char>(std::clamp(intValue(*color, "b", fallback.b), 0, 255)));
+        static_cast<unsigned char>(clampValue(intValue(*color, "r", fallback.r), 0, 255)),
+        static_cast<unsigned char>(clampValue(intValue(*color, "g", fallback.g), 0, 255)),
+        static_cast<unsigned char>(clampValue(intValue(*color, "b", fallback.b), 0, 255)));
 }
 
 cocos2d::Rect rectValue(const JsonValue &object, const char *field)
@@ -473,7 +479,7 @@ void applyCommonProperties(cocos2d::Node *node, const JsonValue &nodeObject)
     node->setName(name);
     node->setTag(intValue(nodeObject, "tag", 0));
     node->setVisible(boolValue(nodeObject, "visible", true));
-    node->setOpacity(static_cast<unsigned char>(std::clamp(intValue(nodeObject, "opacity", 255), 0, 255)));
+    node->setOpacity(static_cast<unsigned char>(clampValue(intValue(nodeObject, "opacity", 255), 0, 255)));
 
     const JsonValue *anchor = objectValue(nodeObject, "anchor");
     if (anchor != nullptr) {
@@ -482,7 +488,24 @@ void applyCommonProperties(cocos2d::Node *node, const JsonValue &nodeObject)
 
     const JsonValue *size = objectValue(nodeObject, "size");
     if (size != nullptr) {
-        node->setContentSize(cocos2d::Size(floatValue(*size, "width", 0.0F), floatValue(*size, "height", 0.0F)));
+        const cocos2d::Size targetSize(
+            floatValue(*size, "width", 0.0F),
+            floatValue(*size, "height", 0.0F));
+
+        if (auto *widget = dynamic_cast<cocos2d::ui::Widget *>(node)) {
+            widget->ignoreContentAdaptWithSize(false);
+            widget->setContentSize(targetSize);
+        } else {
+            node->setContentSize(targetSize);
+        }
+
+        if (auto *text = dynamic_cast<cocos2d::ui::Text *>(node)) {
+            text->setTextAreaSize(targetSize);
+        } else if (auto *textField = dynamic_cast<cocos2d::ui::TextField *>(node)) {
+            textField->setTextAreaSize(targetSize);
+        } else if (auto *richText = dynamic_cast<cocos2d::ui::RichText *>(node)) {
+            richText->formatText();
+        }
     }
 
     const JsonValue *transform = objectValue(nodeObject, "transform");
