@@ -74,6 +74,7 @@
 #include "app/application_context.h"
 #include "modules/canvas/canvas_view.h"
 #include "modules/document/document_node_factory.h"
+#include "modules/document/document_state.h"
 #include "modules/document/document_storage.h"
 #include "modules/document/node_model.h"
 #include "modules/document/document_operation_result.h"
@@ -1143,6 +1144,75 @@ struct MissingResourceRef
     QString resourcePath;
 };
 
+struct PublishBundleResult
+{
+    int copiedResourceCount = 0;
+    int missingResourceCount = 0;
+    QStringList copyFailedPaths;
+};
+
+struct BundleDocument
+{
+    QString sourceFilePath;
+    QString sourceProjectRelativePath;
+    QString bundleRelativeJsonPath;
+    DocumentState state;
+};
+
+QString normalizeResourcePath(const QString &resourcePath)
+{
+    QString normalizedPath = QDir::cleanPath(resourcePath.trimmed());
+    normalizedPath.replace('\\', '/');
+    return normalizedPath;
+}
+
+bool isPathOutsideResourceRoot(const QString &resourcePath)
+{
+    const QString normalizedPath = normalizeResourcePath(resourcePath);
+    return normalizedPath == ".." || normalizedPath.startsWith("../");
+}
+
+bool clearDirectoryContents(const QString &directoryPath, QStringList *failedPaths)
+{
+    if (failedPaths != nullptr) {
+        failedPaths->clear();
+    }
+
+    const QDir directory(directoryPath);
+    const QFileInfoList entries =
+        directory.entryInfoList(QDir::NoDotAndDotDot | QDir::AllEntries, QDir::DirsFirst | QDir::Name);
+    for (const QFileInfo &entry : entries) {
+        bool removed = false;
+        if (entry.isDir()) {
+            removed = QDir(entry.absoluteFilePath()).removeRecursively();
+        } else {
+            removed = QFile::remove(entry.absoluteFilePath());
+        }
+
+        if (!removed && failedPaths != nullptr) {
+            failedPaths->push_back(QDir::toNativeSeparators(entry.absoluteFilePath()));
+        }
+    }
+
+    return failedPaths == nullptr || failedPaths->isEmpty();
+}
+
+QString relativePathInsideDirectory(const QString &filePath, const QString &directoryPath)
+{
+    if (filePath.trimmed().isEmpty() || directoryPath.trimmed().isEmpty()) {
+        return QString();
+    }
+
+    const QString absoluteFilePath = QFileInfo(filePath).absoluteFilePath();
+    QString relativePath = QDir(directoryPath).relativeFilePath(absoluteFilePath);
+    relativePath = normalizeResourcePath(relativePath);
+    if (relativePath.isEmpty() || QDir::isAbsolutePath(relativePath) || isPathOutsideResourceRoot(relativePath)) {
+        return QString();
+    }
+
+    return relativePath;
+}
+
 QVector<ResourceField> resourceFieldsForNode(const NodeModel &node)
 {
     QVector<ResourceField> fields;
@@ -1152,8 +1222,15 @@ QVector<ResourceField> resourceFieldsForNode(const NodeModel &node)
         fields.push_back({"normalResource", node.rawObject.value("normalResource").toString()});
         fields.push_back({"pressedResource", node.rawObject.value("pressedResource").toString()});
         fields.push_back({"disabledResource", node.rawObject.value("disabledResource").toString()});
+        fields.push_back({"titleFontName", node.rawObject.value("titleFontName").toString()});
     } else if (node.type == "Layout" || node.type == "ScrollView" || node.type == "CheckBox") {
         fields.push_back({"backgroundResource", node.rawObject.value("backgroundResource").toString()});
+        if (node.type == "CheckBox") {
+            fields.push_back({"backgroundSelectedResource", node.rawObject.value("backgroundSelectedResource").toString()});
+            fields.push_back({"crossResource", node.rawObject.value("crossResource").toString()});
+            fields.push_back({"backgroundDisabledResource", node.rawObject.value("backgroundDisabledResource").toString()});
+            fields.push_back({"crossDisabledResource", node.rawObject.value("crossDisabledResource").toString()});
+        }
     } else if (node.type == "LoadingBar") {
         fields.push_back({"resource", node.rawObject.value("resource").toString()});
     } else if (node.type == "Slider") {
@@ -1163,6 +1240,8 @@ QVector<ResourceField> resourceFieldsForNode(const NodeModel &node)
     } else if (node.type == "ParticleSystem") {
         fields.push_back({"plistResource", node.rawObject.value("plistResource").toString()});
         fields.push_back({"textureResource", node.rawObject.value("textureResource").toString()});
+    } else if (node.type == "Label" || node.type == "TextField" || node.type == "RichText") {
+        fields.push_back({"fontName", node.rawObject.value("fontName").toString()});
     }
     return fields;
 }
@@ -1177,17 +1256,37 @@ void collectMissingResourceRefs(
     }
 
     for (const ResourceField &field : resourceFieldsForNode(node)) {
-        if (field.resourcePath.trimmed().isEmpty()) {
+        const QString normalizedPath = normalizeResourcePath(field.resourcePath);
+        if (normalizedPath.isEmpty() || QDir::isAbsolutePath(normalizedPath) || isPathOutsideResourceRoot(normalizedPath)) {
             continue;
         }
 
-        if (!QFileInfo(resourceRoot.filePath(field.resourcePath)).exists()) {
-            missingResources->push_back({node.nodeId, field.fieldName, field.resourcePath});
+        const QFileInfo resourceInfo(resourceRoot.filePath(normalizedPath));
+        if (!resourceInfo.exists() || !resourceInfo.isFile()) {
+            missingResources->push_back({node.nodeId, field.fieldName, normalizedPath});
         }
     }
 
     for (const NodeModel &child : node.children) {
         collectMissingResourceRefs(child, resourceRoot, missingResources);
+    }
+}
+
+void collectOutsideResourceRefs(const NodeModel &node, QVector<MissingResourceRef> *outsideResources)
+{
+    if (outsideResources == nullptr) {
+        return;
+    }
+
+    for (const ResourceField &field : resourceFieldsForNode(node)) {
+        const QString normalizedPath = normalizeResourcePath(field.resourcePath);
+        if (!normalizedPath.isEmpty() && !QDir::isAbsolutePath(normalizedPath) && isPathOutsideResourceRoot(normalizedPath)) {
+            outsideResources->push_back({node.nodeId, field.fieldName, normalizedPath});
+        }
+    }
+
+    for (const NodeModel &child : node.children) {
+        collectOutsideResourceRefs(child, outsideResources);
     }
 }
 
@@ -1198,15 +1297,9 @@ void collectAbsoluteResourceRefs(const NodeModel &node, QVector<MissingResourceR
     }
 
     for (const ResourceField &field : resourceFieldsForNode(node)) {
-        if (QDir::isAbsolutePath(field.resourcePath)) {
-            absoluteResources->push_back({node.nodeId, field.fieldName, field.resourcePath});
-        }
-    }
-
-    for (const QString &fontField : {QStringLiteral("fontName"), QStringLiteral("titleFontName")}) {
-        const QString fontPath = node.rawObject.value(fontField).toString();
-        if (QDir::isAbsolutePath(fontPath)) {
-            absoluteResources->push_back({node.nodeId, fontField, fontPath});
+        const QString normalizedPath = normalizeResourcePath(field.resourcePath);
+        if (!normalizedPath.isEmpty() && QDir::isAbsolutePath(normalizedPath)) {
+            absoluteResources->push_back({node.nodeId, field.fieldName, normalizedPath});
         }
     }
 
@@ -1222,23 +1315,102 @@ void collectReferencedResourcePaths(const NodeModel &node, QSet<QString> *resour
     }
 
     for (const ResourceField &field : resourceFieldsForNode(node)) {
-        if (!field.resourcePath.trimmed().isEmpty()) {
-            resourcePaths->insert(QDir::cleanPath(field.resourcePath).replace('\\', '/'));
+        const QString normalizedPath = normalizeResourcePath(field.resourcePath);
+        if (!normalizedPath.isEmpty() && !QDir::isAbsolutePath(normalizedPath) && !isPathOutsideResourceRoot(normalizedPath)) {
+            resourcePaths->insert(normalizedPath);
         }
-    }
-
-    const QString labelFont = node.rawObject.value("fontName").toString();
-    if (!labelFont.trimmed().isEmpty()) {
-        resourcePaths->insert(QDir::cleanPath(labelFont).replace('\\', '/'));
-    }
-    const QString titleFont = node.rawObject.value("titleFontName").toString();
-    if (!titleFont.trimmed().isEmpty()) {
-        resourcePaths->insert(QDir::cleanPath(titleFont).replace('\\', '/'));
     }
 
     for (const NodeModel &child : node.children) {
         collectReferencedResourcePaths(child, resourcePaths);
     }
+}
+
+bool copyFileReplacingExisting(
+    const QString &sourceFilePath,
+    const QString &targetFilePath,
+    QString *errorMessage)
+{
+    const QString normalizedSource = QDir::cleanPath(QFileInfo(sourceFilePath).absoluteFilePath());
+    const QString normalizedTarget = QDir::cleanPath(QFileInfo(targetFilePath).absoluteFilePath());
+    if (normalizedSource == normalizedTarget) {
+        return true;
+    }
+
+    const QFileInfo sourceInfo(sourceFilePath);
+    if (!sourceInfo.exists() || !sourceInfo.isFile()) {
+        if (errorMessage != nullptr) {
+            *errorMessage = QStringLiteral("source file does not exist");
+        }
+        return false;
+    }
+
+    const QFileInfo targetInfo(targetFilePath);
+    if (!QDir().mkpath(targetInfo.absolutePath())) {
+        if (errorMessage != nullptr) {
+            *errorMessage = QStringLiteral("failed to create target directory");
+        }
+        return false;
+    }
+
+    if (targetInfo.exists() && !QFile::remove(targetFilePath)) {
+        if (errorMessage != nullptr) {
+            *errorMessage = QStringLiteral("failed to replace existing target file");
+        }
+        return false;
+    }
+
+    if (!QFile::copy(sourceFilePath, targetFilePath)) {
+        if (errorMessage != nullptr) {
+            *errorMessage = QStringLiteral("failed to copy file");
+        }
+        return false;
+    }
+
+    return true;
+}
+
+PublishBundleResult copyReferencedResourcesToDirectory(
+    const QSet<QString> &referencedPaths,
+    const QString &resourceRootPath,
+    const QString &publishRootPath)
+{
+    PublishBundleResult result;
+
+    for (QString relativePath : referencedPaths) {
+        relativePath = normalizeResourcePath(relativePath);
+        if (relativePath.isEmpty() || QDir::isAbsolutePath(relativePath) || isPathOutsideResourceRoot(relativePath)) {
+            continue;
+        }
+
+        const QString sourcePath = QFileInfo(QDir(resourceRootPath).filePath(relativePath)).absoluteFilePath();
+        const QFileInfo sourceInfo(sourcePath);
+        if (!sourceInfo.exists() || !sourceInfo.isFile()) {
+            ++result.missingResourceCount;
+            continue;
+        }
+
+        const QString targetPath = QFileInfo(QDir(publishRootPath).filePath(relativePath)).absoluteFilePath();
+        QString copyError;
+        if (!copyFileReplacingExisting(sourcePath, targetPath, &copyError)) {
+            result.copyFailedPaths.push_back(QString("%1 (%2)").arg(relativePath, copyError));
+            continue;
+        }
+
+        ++result.copiedResourceCount;
+    }
+
+    return result;
+}
+
+PublishBundleResult copyReferencedResourcesToDirectory(
+    const NodeModel &rootNode,
+    const QString &resourceRootPath,
+    const QString &publishRootPath)
+{
+    QSet<QString> referencedPaths;
+    collectReferencedResourcePaths(rootNode, &referencedPaths);
+    return copyReferencedResourcesToDirectory(referencedPaths, resourceRootPath, publishRootPath);
 }
 
 void collectResourceReferenceNodeIds(const NodeModel &node, const QString &resourcePath, QStringList *nodeIds)
@@ -1248,19 +1420,10 @@ void collectResourceReferenceNodeIds(const NodeModel &node, const QString &resou
     }
 
     for (const ResourceField &field : resourceFieldsForNode(node)) {
-        QString normalizedPath = QDir::cleanPath(field.resourcePath);
-        normalizedPath.replace('\\', '/');
+        const QString normalizedPath = normalizeResourcePath(field.resourcePath);
         if (normalizedPath == resourcePath) {
             nodeIds->push_back(node.nodeId);
             break;
-        }
-    }
-
-    for (const QString &fontField : {QStringLiteral("fontName"), QStringLiteral("titleFontName")}) {
-        QString normalizedPath = QDir::cleanPath(node.rawObject.value(fontField).toString());
-        normalizedPath.replace('\\', '/');
-        if (!normalizedPath.isEmpty() && normalizedPath == resourcePath && !nodeIds->contains(node.nodeId)) {
-            nodeIds->push_back(node.nodeId);
         }
     }
 
@@ -1930,9 +2093,11 @@ void MainWindow::runResourceSpecCheck()
 
     QVector<MissingResourceRef> missingResources;
     QVector<MissingResourceRef> absoluteResources;
+    QVector<MissingResourceRef> outsideResources;
     const QDir resourceRoot(context_.projectModule().resourceRootPath());
     collectMissingResourceRefs(*rootNode, resourceRoot, &missingResources);
     collectAbsoluteResourceRefs(*rootNode, &absoluteResources);
+    collectOutsideResourceRefs(*rootNode, &outsideResources);
 
     int lockFileCount = 0;
     QDirIterator iterator(
@@ -1956,13 +2121,19 @@ void MainWindow::runResourceSpecCheck()
         const MissingResourceRef &absolute = absoluteResources.at(i);
         details << QString("absolute: %1.%2 -> %3").arg(absolute.nodeId, absolute.fieldName, absolute.resourcePath);
     }
+    const int outsideDetailCount = std::min(static_cast<int>(outsideResources.size()), 10);
+    for (int i = 0; i < outsideDetailCount; ++i) {
+        const MissingResourceRef &outside = outsideResources.at(i);
+        details << QString("outside: %1.%2 -> %3").arg(outside.nodeId, outside.fieldName, outside.resourcePath);
+    }
 
     QMessageBox::information(
         this,
         tr("Resource Spec Check"),
-        tr("Missing resource references: %1\nAbsolute resource paths: %2\nResource lock files: %3\n\n%4")
+        tr("Missing resource references: %1\nAbsolute resource paths: %2\nOutside resourceRoot paths: %3\nResource lock files: %4\n\n%5")
             .arg(missingResources.size())
             .arg(absoluteResources.size())
+            .arg(outsideResources.size())
             .arg(lockFileCount)
             .arg(details.join('\n')));
 }
@@ -2147,63 +2318,277 @@ void MainWindow::recoverAutoSavedDocument()
 
 void MainWindow::exportDocument()
 {
-    if (!context_.documentModule().hasOpenDocument()) {
+    const auto &project = context_.projectModule();
+    if (!project.hasOpenProject()) {
         return;
     }
 
-    const NodeModel *rootNode = context_.documentModule().rootNodeModel();
-    const auto &project = context_.projectModule();
-    if (rootNode != nullptr && project.resourceRootAvailable()) {
-        QVector<MissingResourceRef> missingResources;
-        collectMissingResourceRefs(*rootNode, QDir(project.resourceRootPath()), &missingResources);
-        if (!missingResources.isEmpty()) {
-            QStringList missingDetails;
-            const int detailCount = std::min(static_cast<int>(missingResources.size()), 20);
-            for (int i = 0; i < detailCount; ++i) {
-                const MissingResourceRef &missing = missingResources.at(i);
-                missingDetails << QString("%1.%2 -> %3")
-                                      .arg(missing.nodeId, missing.fieldName, missing.resourcePath);
-            }
-            const QMessageBox::StandardButton choice = QMessageBox::warning(
-                this,
-                tr("Export Validation"),
-                tr("This UI has %1 missing resource references.\n\n%2\n\nExport anyway?")
-                    .arg(missingResources.size())
-                    .arg(missingDetails.join('\n')),
-                QMessageBox::Ok | QMessageBox::Cancel,
-                QMessageBox::Cancel);
-            if (choice != QMessageBox::Ok) {
-                statusBar()->showMessage(tr("Export cancelled due to validation warnings."), 3000);
-                return;
-            }
+    if (context_.documentModule().hasOpenDocument() && context_.documentModule().isDirty()) {
+        const QMessageBox::StandardButton saveChoice = QMessageBox::warning(
+            this,
+            tr("Unsaved Document"),
+            tr("Current UI document has unsaved changes.\nSave before exporting all UI bundles?"),
+            QMessageBox::Save | QMessageBox::Cancel,
+            QMessageBox::Save);
+        if (saveChoice != QMessageBox::Save) {
+            statusBar()->showMessage(tr("Export cancelled."), 3000);
+            return;
+        }
+
+        saveDocument();
+        if (context_.documentModule().isDirty()) {
+            statusBar()->showMessage(tr("Export cancelled because the current document was not saved."), 5000);
+            return;
         }
     }
 
-    QString exportFileName = context_.documentModule().displayName();
-    if (exportFileName.isEmpty()) {
-        exportFileName = "untitled.ui.json";
-    }
-
-    const QString suggestedPath = QDir(context_.projectModule().exportRootPath()).filePath(exportFileName);
-    QString targetFilePath = QFileDialog::getSaveFileName(
-        this,
-        tr("Export UI JSON"),
-        suggestedPath,
-        tr("UI Files (*.ui.json);;JSON Files (*.json)"));
-    if (targetFilePath.isEmpty()) {
+    if (!QDir(project.uiRootPath()).exists()) {
+        QMessageBox::warning(
+            this,
+            tr("Export All UI Bundles Failed"),
+            tr("uiRoot is unavailable. Fix project settings before exporting."));
         return;
     }
 
-    if (!targetFilePath.endsWith(".ui.json", Qt::CaseInsensitive) &&
-        !targetFilePath.endsWith(".json", Qt::CaseInsensitive)) {
-        targetFilePath += ".ui.json";
+    if (!project.resourceRootAvailable()) {
+        QMessageBox::warning(
+            this,
+            tr("Export All UI Bundles Failed"),
+            tr("resourceRoot is unavailable. Fix project settings before exporting."));
+        return;
     }
 
-    const DocumentOperationResult result = context_.documentModule().exportDocument(targetFilePath);
-    if (result.success) {
-        QDesktopServices::openUrl(QUrl::fromLocalFile(QFileInfo(targetFilePath).absolutePath()));
+    QString defaultBundleRoot = project.exportRootPath();
+    if (defaultBundleRoot.trimmed().isEmpty() || !QDir(defaultBundleRoot).exists()) {
+        defaultBundleRoot = project.projectRootPath();
     }
-    handleDocumentResult(result, tr("Export UI Failed"));
+    const QString bundleRootPath = QFileDialog::getExistingDirectory(
+        this,
+        tr("Export All UI Bundles"),
+        defaultBundleRoot,
+        QFileDialog::ShowDirsOnly);
+    if (bundleRootPath.isEmpty()) {
+        return;
+    }
+
+    auto normalizedAbsolutePath = [](const QString &path) {
+        return QDir::cleanPath(QFileInfo(path).absoluteFilePath());
+    };
+    const QString normalizedBundleRootPath = normalizedAbsolutePath(bundleRootPath);
+    QStringList protectedDirectories = {
+        normalizedAbsolutePath(project.projectRootPath()),
+        normalizedAbsolutePath(project.resourceRootPath()),
+        normalizedAbsolutePath(project.uiRootPath())};
+    if (protectedDirectories.contains(normalizedBundleRootPath)) {
+        QMessageBox::warning(
+            this,
+            tr("Export All UI Bundles Failed"),
+            tr("Selected export directory is protected. Choose a dedicated bundle directory."));
+        return;
+    }
+
+    QVector<QString> uiFilePaths;
+    QDirIterator uiIterator(
+        project.uiRootPath(),
+        QStringList{"*.ui.json"},
+        QDir::Files,
+        QDirIterator::Subdirectories);
+    while (uiIterator.hasNext()) {
+        uiFilePaths.push_back(QFileInfo(uiIterator.next()).absoluteFilePath());
+    }
+
+    if (uiFilePaths.isEmpty()) {
+        QMessageBox::information(
+            this,
+            tr("Export All UI Bundles"),
+            tr("No UI files (*.ui.json) found under uiRoot."));
+        return;
+    }
+
+    std::sort(uiFilePaths.begin(), uiFilePaths.end());
+
+    QVector<BundleDocument> documents;
+    documents.reserve(uiFilePaths.size());
+    QHash<QString, QString> bundlePathOwners;
+    QStringList loadFailures;
+    QStringList bundlePathCollisions;
+    QStringList absoluteIssues;
+    QStringList outsideIssues;
+    QStringList missingIssues;
+    QSet<QString> allReferencedPaths;
+    const QDir resourceRoot(project.resourceRootPath());
+    for (const QString &uiFilePath : uiFilePaths) {
+        DocumentState loadedState;
+        const DocumentOperationResult loadResult = DocumentStorage::load(uiFilePath, &loadedState);
+        if (!loadResult.success) {
+            loadFailures << QString("%1 (%2)")
+                               .arg(normalizedProjectRelativePath(project.projectRootPath(), uiFilePath), loadResult.message);
+            continue;
+        }
+
+        QString bundleRelativeJsonPath = relativePathInsideDirectory(uiFilePath, project.resourceRootPath());
+        if (bundleRelativeJsonPath.isEmpty()) {
+            bundleRelativeJsonPath = QString("ui/%1").arg(QFileInfo(uiFilePath).fileName());
+        }
+        bundleRelativeJsonPath = normalizeResourcePath(bundleRelativeJsonPath);
+
+        const QString existingOwner = bundlePathOwners.value(bundleRelativeJsonPath);
+        if (!existingOwner.isEmpty() && existingOwner != uiFilePath) {
+            bundlePathCollisions << QString("%1 <= %2, %3")
+                                        .arg(bundleRelativeJsonPath,
+                                             normalizedProjectRelativePath(project.projectRootPath(), existingOwner),
+                                             normalizedProjectRelativePath(project.projectRootPath(), uiFilePath));
+            continue;
+        }
+        bundlePathOwners.insert(bundleRelativeJsonPath, uiFilePath);
+
+        QVector<MissingResourceRef> absoluteResources;
+        QVector<MissingResourceRef> outsideResources;
+        QVector<MissingResourceRef> missingResources;
+        collectAbsoluteResourceRefs(loadedState.rootNodeModel, &absoluteResources);
+        collectOutsideResourceRefs(loadedState.rootNodeModel, &outsideResources);
+        collectMissingResourceRefs(loadedState.rootNodeModel, resourceRoot, &missingResources);
+
+        auto appendIssueLines = [&project, &uiFilePath](const QVector<MissingResourceRef> &issues, QStringList *target) {
+            if (target == nullptr) {
+                return;
+            }
+            for (const MissingResourceRef &issue : issues) {
+                target->push_back(QString("%1: %2.%3 -> %4")
+                                      .arg(normalizedProjectRelativePath(project.projectRootPath(), uiFilePath),
+                                           issue.nodeId,
+                                           issue.fieldName,
+                                           issue.resourcePath));
+            }
+        };
+        appendIssueLines(absoluteResources, &absoluteIssues);
+        appendIssueLines(outsideResources, &outsideIssues);
+        appendIssueLines(missingResources, &missingIssues);
+
+        QSet<QString> referencedPaths;
+        collectReferencedResourcePaths(loadedState.rootNodeModel, &referencedPaths);
+        allReferencedPaths.unite(referencedPaths);
+
+        documents.push_back(BundleDocument{
+            uiFilePath,
+            normalizedProjectRelativePath(project.projectRootPath(), uiFilePath),
+            bundleRelativeJsonPath,
+            loadedState});
+    }
+
+    if (!loadFailures.isEmpty() || !bundlePathCollisions.isEmpty() ||
+        !absoluteIssues.isEmpty() || !outsideIssues.isEmpty() || !missingIssues.isEmpty()) {
+        QStringList details;
+        auto appendTop = [&details](const QStringList &lines, int maxCount, const QString &header) {
+            if (lines.isEmpty()) {
+                return;
+            }
+            details << header;
+            const int count = std::min(maxCount, static_cast<int>(lines.size()));
+            for (int i = 0; i < count; ++i) {
+                details << lines.at(i);
+            }
+        };
+        appendTop(loadFailures, 20, tr("Load failures:"));
+        appendTop(bundlePathCollisions, 20, tr("Bundle path collisions:"));
+        appendTop(absoluteIssues, 20, tr("Absolute resource paths:"));
+        appendTop(outsideIssues, 20, tr("Outside resourceRoot paths:"));
+        appendTop(missingIssues, 20, tr("Missing resource files:"));
+
+        QMessageBox::warning(
+            this,
+            tr("Export Validation"),
+            tr("Export stopped.\nUI files scanned: %1\nLoad failures: %2\nBundle path collisions: %3\nAbsolute resource paths: %4\nOutside resourceRoot paths: %5\nMissing resource files: %6\n\n%7")
+                .arg(uiFilePaths.size())
+                .arg(loadFailures.size())
+                .arg(bundlePathCollisions.size())
+                .arg(absoluteIssues.size())
+                .arg(outsideIssues.size())
+                .arg(missingIssues.size())
+                .arg(details.join('\n')));
+        return;
+    }
+
+    if (documents.isEmpty()) {
+        QMessageBox::warning(
+            this,
+            tr("Export All UI Bundles Failed"),
+            tr("No valid UI files found under uiRoot."));
+        return;
+    }
+
+    const QDir bundleRoot(bundleRootPath);
+    const QFileInfoList existingEntries =
+        bundleRoot.entryInfoList(QDir::NoDotAndDotDot | QDir::AllEntries, QDir::DirsFirst | QDir::Name);
+    if (!existingEntries.isEmpty()) {
+        const QMessageBox::StandardButton clearChoice = QMessageBox::warning(
+            this,
+            tr("Clear Export Directory"),
+            tr("The selected export directory is not empty.\n\n%1\n\nClear all existing files before export?")
+                .arg(QDir::toNativeSeparators(bundleRootPath)),
+            QMessageBox::Yes | QMessageBox::Cancel,
+            QMessageBox::Cancel);
+        if (clearChoice != QMessageBox::Yes) {
+            statusBar()->showMessage(tr("Export cancelled."), 3000);
+            return;
+        }
+
+        QStringList clearFailures;
+        if (!clearDirectoryContents(bundleRootPath, &clearFailures)) {
+            QMessageBox::warning(
+                this,
+                tr("Export All UI Bundles Failed"),
+                tr("Failed to clear export directory.\n\n%1")
+                    .arg(clearFailures.join('\n')));
+            return;
+        }
+    }
+
+    QStringList saveFailures;
+    for (const BundleDocument &document : documents) {
+        const QString bundleJsonPath = QFileInfo(QDir(bundleRootPath).filePath(document.bundleRelativeJsonPath)).absoluteFilePath();
+        const DocumentOperationResult saveResult = DocumentStorage::save(bundleJsonPath, document.state);
+        if (!saveResult.success) {
+            saveFailures << QString("%1 (%2)").arg(document.sourceProjectRelativePath, saveResult.message);
+        }
+    }
+    if (!saveFailures.isEmpty()) {
+        QMessageBox::warning(
+            this,
+            tr("Export All UI Bundles Failed"),
+            tr("Some UI files failed to export.\n\n%1")
+                .arg(saveFailures.mid(0, 20).join('\n')));
+        return;
+    }
+
+    const PublishBundleResult copyResult =
+        copyReferencedResourcesToDirectory(allReferencedPaths, project.resourceRootPath(), bundleRootPath);
+    const bool hasFailures = copyResult.missingResourceCount > 0 || !copyResult.copyFailedPaths.isEmpty();
+
+    QStringList summaryLines;
+    summaryLines << tr("Bundle root: %1").arg(QDir::toNativeSeparators(bundleRootPath));
+    summaryLines << tr("UI files exported: %1").arg(documents.size());
+    summaryLines << tr("Resources copied: %1").arg(copyResult.copiedResourceCount);
+    if (copyResult.missingResourceCount > 0) {
+        summaryLines << tr("Missing resources skipped: %1").arg(copyResult.missingResourceCount);
+    }
+    if (!copyResult.copyFailedPaths.isEmpty()) {
+        summaryLines << tr("Resource copy failures: %1").arg(copyResult.copyFailedPaths.size());
+    }
+    summaryLines << tr("loadFromJson examples:");
+    const int previewCount = std::min(20, static_cast<int>(documents.size()));
+    for (int i = 0; i < previewCount; ++i) {
+        summaryLines << QString("  %1").arg(documents.at(i).bundleRelativeJsonPath);
+    }
+
+    if (hasFailures) {
+        QMessageBox::warning(this, tr("Export All UI Bundles"), summaryLines.join('\n'));
+    } else {
+        statusBar()->showMessage(tr("All UI bundles exported."), 5000);
+        QMessageBox::information(this, tr("Export All UI Bundles"), summaryLines.join('\n'));
+    }
+
+    QDesktopServices::openUrl(QUrl::fromLocalFile(bundleRootPath));
 }
 
 void MainWindow::deleteSelectedNode()
@@ -2804,7 +3189,7 @@ void MainWindow::setupMenus()
     close_ui_action_ = file_menu_->addAction(tr("Close UI"), this, &MainWindow::closeDocument);
     recover_autosave_action_ = file_menu_->addAction(tr("Recover Autosave"), this, &MainWindow::recoverAutoSavedDocument);
     file_menu_->addSeparator();
-    export_action_ = file_menu_->addAction(tr("Export UI JSON"), this, &MainWindow::exportDocument);
+    export_action_ = file_menu_->addAction(tr("Export All UI Bundles"), this, &MainWindow::exportDocument);
     change_diff_action_ = file_menu_->addAction(tr("Compare Document Changes"), this, &MainWindow::showDocumentChangeDiff);
     file_menu_->addSeparator();
     file_menu_->addAction(tr("Exit"), this, &QWidget::close);
@@ -2990,7 +3375,7 @@ void MainWindow::setupMenus()
     describeAction(new_ui_action_, tr("Create a new UI document in the open project."));
     describeAction(open_ui_action_, tr("Open a UI document from the open project."));
     describeAction(save_action_, tr("Save the current UI document."));
-    describeAction(export_action_, tr("Export the current UI document as runtime JSON."));
+    describeAction(export_action_, tr("Export all UI JSON files under uiRoot plus referenced resources as a cocos2d-x bundle."));
     describeAction(add_node_action_, tr("Add a child node under the selected node, or under the root when nothing is selected."));
     describeAction(rename_node_action_, tr("Rename the selected node."));
     describeAction(toggle_lock_action_, tr("Toggle whether the selected node can be hit or moved on the canvas."));
@@ -4251,7 +4636,7 @@ void MainWindow::refreshUiState()
     save_as_action_->setEnabled(hasProject && hasDocument);
     close_ui_action_->setEnabled(hasDocument);
     recover_autosave_action_->setEnabled(hasProject);
-    export_action_->setEnabled(hasProject && hasDocument);
+    export_action_->setEnabled(hasProject);
     undo_action_->setEnabled(hasDocument && context_.commandModule().canUndo());
     redo_action_->setEnabled(hasDocument && context_.commandModule().canRedo());
     repeat_action_->setEnabled(hasDocument && context_.commandModule().canUndo());
