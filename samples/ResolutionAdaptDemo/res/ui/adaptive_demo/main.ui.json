@@ -1,0 +1,1449 @@
+{
+  "formatVersion": 1,
+  "designResolution": {
+    "width": 1280,
+    "height": 720
+  },
+  "animations": [],
+  "rootNode": {
+    "type": "Layout",
+    "name": "RootLayout",
+    "id": "root",
+    "tag": 0,
+    "transform": {
+      "x": 640.0,
+      "y": 360.0,
+      "scaleX": 1.0,
+      "scaleY": 1.0,
+      "rotation": 0.0
+    },
+    "size": {
+      "width": 1280.0,
+      "height": 720.0
+    },
+    "anchor": {
+      "x": 0.5,
+      "y": 0.5
+    },
+    "visible": true,
+    "locked": false,
+    "opacity": 255,
+    "zOrder": 0,
+    "children": [
+      {
+        "type": "ImageView",
+        "name": "Background",
+        "id": "",
+        "tag": 0,
+        "transform": {
+          "x": 640.0,
+          "y": 360.0,
+          "scaleX": 1.0,
+          "scaleY": 1.0,
+          "rotation": 0.0
+        },
+        "size": {
+          "width": 1280.0,
+          "height": 720.0
+        },
+        "anchor": {
+          "x": 0.5,
+          "y": 0.5
+        },
+        "visible": true,
+        "locked": false,
+        "opacity": 255,
+        "zOrder": 0,
+        "children": [],
+        "customData": {},
+        "resource": "ui/adaptive_demo/bg_space.png",
+        "scale9Enabled": false,
+        "capInsets": {
+          "left": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0
+        },
+        "color": {
+          "r": 255,
+          "g": 255,
+          "b": 255
+        }
+      },
+      {
+        "type": "Sprite",
+        "name": "LeftDeco",
+        "id": "",
+        "tag": 0,
+        "transform": {
+          "x": 84.0,
+          "y": 560.0,
+          "scaleX": 1.0,
+          "scaleY": 1.0,
+          "rotation": 0.0
+        },
+        "size": {
+          "width": 220.0,
+          "height": 220.0
+        },
+        "anchor": {
+          "x": 0.5,
+          "y": 0.5
+        },
+        "visible": true,
+        "locked": false,
+        "opacity": 255,
+        "zOrder": 1,
+        "children": [],
+        "customData": {},
+        "resource": "ui/adaptive_demo/deco_planet_left.png",
+        "color": {
+          "r": 255,
+          "g": 255,
+          "b": 255
+        },
+        "flipX": false,
+        "flipY": false
+      },
+      {
+        "type": "Sprite",
+        "name": "RightDeco",
+        "id": "",
+        "tag": 0,
+        "transform": {
+          "x": 1196.0,
+          "y": 166.0,
+          "scaleX": 1.0,
+          "scaleY": 1.0,
+          "rotation": 0.0
+        },
+        "size": {
+          "width": 220.0,
+          "height": 220.0
+        },
+        "anchor": {
+          "x": 0.5,
+          "y": 0.5
+        },
+        "visible": true,
+        "locked": false,
+        "opacity": 255,
+        "zOrder": 1,
+        "children": [],
+        "customData": {},
+        "resource": "ui/adaptive_demo/deco_planet_right.png",
+        "color": {
+          "r": 255,
+          "g": 255,
+          "b": 255
+        },
+        "flipX": false,
+        "flipY": false
+      },
+      {
+        "type": "Layout",
+        "name": "HeaderBar",
+        "id": "",
+        "tag": 0,
+        "transform": {
+          "x": 640.0,
+          "y": 666.0,
+          "scaleX": 1.0,
+          "scaleY": 1.0,
+          "rotation": 0.0
+        },
+        "size": {
+          "width": 1180,
+          "height": 88.0
+        },
+        "anchor": {
+          "x": 0.5,
+          "y": 0.5
+        },
+        "visible": true,
+        "locked": false,
+        "opacity": 255,
+        "zOrder": 10,
+        "children": [
+          {
+            "type": "Label",
+            "name": "Title",
+            "id": "",
+            "tag": 0,
+            "transform": {
+              "x": 580.0,
+              "y": 54.0,
+              "scaleX": 1.0,
+              "scaleY": 1.0,
+              "rotation": 0.0
+            },
+            "size": {
+              "width": 880.0,
+              "height": 36.0
+            },
+            "anchor": {
+              "x": 0.5,
+              "y": 0.5
+            },
+            "visible": true,
+            "locked": false,
+            "opacity": 255,
+            "zOrder": 11,
+            "children": [],
+            "customData": {},
+            "text": "Operations Console",
+            "fontName": "",
+            "fontSize": 38,
+            "horizontalAlign": "center",
+            "verticalAlign": "center",
+            "color": {
+              "r": 235,
+              "g": 246,
+              "b": 255
+            }
+          },
+          {
+            "type": "Label",
+            "name": "Subtitle",
+            "id": "",
+            "tag": 0,
+            "transform": {
+              "x": 580.0,
+              "y": 24.0,
+              "scaleX": 1.0,
+              "scaleY": 1.0,
+              "rotation": 0.0
+            },
+            "size": {
+              "width": 940.0,
+              "height": 24.0
+            },
+            "anchor": {
+              "x": 0.5,
+              "y": 0.5
+            },
+            "visible": true,
+            "locked": false,
+            "opacity": 255,
+            "zOrder": 11,
+            "children": [],
+            "customData": {},
+            "text": "Adaptive layout preview for 16:9, 20:9, and 4:3 screens.",
+            "fontName": "",
+            "fontSize": 18,
+            "horizontalAlign": "center",
+            "verticalAlign": "center",
+            "color": {
+              "r": 173,
+              "g": 214,
+              "b": 240
+            }
+          }
+        ],
+        "customData": {},
+        "clippingEnabled": false,
+        "backgroundResource": "ui/adaptive_demo/header_9slice.png",
+        "backgroundScale9Enabled": true,
+        "backgroundCapInsets": {
+          "left": 20,
+          "top": 14,
+          "right": 20,
+          "bottom": 14
+        },
+        "layoutType": "absolute",
+        "padding": {
+          "left": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0
+        }
+      },
+      {
+        "type": "Layout",
+        "name": "ContentPanel",
+        "id": "",
+        "tag": 0,
+        "transform": {
+          "x": 640.0,
+          "y": 345.0,
+          "scaleX": 1.0,
+          "scaleY": 1.0,
+          "rotation": 0.0
+        },
+        "size": {
+          "width": 1160.0,
+          "height": 500.0
+        },
+        "anchor": {
+          "x": 0.5,
+          "y": 0.5
+        },
+        "visible": true,
+        "locked": false,
+        "opacity": 255,
+        "zOrder": 10,
+        "children": [
+          {
+            "type": "Layout",
+            "name": "SafeAreaHint",
+            "id": "",
+            "tag": 0,
+            "transform": {
+              "x": 580.0,
+              "y": 250.0,
+              "scaleX": 1.0,
+              "scaleY": 1.0,
+              "rotation": 0.0
+            },
+            "size": {
+              "width": 1000.0,
+              "height": 420.0
+            },
+            "anchor": {
+              "x": 0.5,
+              "y": 0.5
+            },
+            "visible": true,
+            "locked": false,
+            "opacity": 96,
+            "zOrder": 2,
+            "children": [
+              {
+                "type": "Label",
+                "name": "SafeAreaLabel",
+                "id": "",
+                "tag": 0,
+                "transform": {
+                  "x": 570,
+                  "y": 395.0,
+                  "scaleX": 1.0,
+                  "scaleY": 1.0,
+                  "rotation": 0.0
+                },
+                "size": {
+                  "width": 620,
+                  "height": 24.0
+                },
+                "anchor": {
+                  "x": 0.5,
+                  "y": 0.5
+                },
+                "visible": true,
+                "locked": false,
+                "opacity": 255,
+                "zOrder": 3,
+                "children": [],
+                "customData": {},
+                "text": "Core interaction zone",
+                "fontName": "",
+                "fontSize": 16,
+                "horizontalAlign": "center",
+                "verticalAlign": "center",
+                "color": {
+                  "r": 148,
+                  "g": 204,
+                  "b": 236
+                }
+              }
+            ],
+            "customData": {},
+            "clippingEnabled": false,
+            "backgroundResource": "ui/adaptive_demo/list_item_9slice.png",
+            "backgroundScale9Enabled": true,
+            "backgroundCapInsets": {
+              "left": 10,
+              "top": 10,
+              "right": 10,
+              "bottom": 10
+            },
+            "layoutType": "absolute",
+            "padding": {
+              "left": 0,
+              "top": 0,
+              "right": 0,
+              "bottom": 0
+            }
+          },
+          {
+            "type": "ListView",
+            "name": "LeftMenuList",
+            "id": "",
+            "tag": 0,
+            "transform": {
+              "x": 170.0,
+              "y": 260.0,
+              "scaleX": 1.0,
+              "scaleY": 1.0,
+              "rotation": 0.0
+            },
+            "size": {
+              "width": 250.0,
+              "height": 360.0
+            },
+            "anchor": {
+              "x": 0.5,
+              "y": 0.5
+            },
+            "visible": true,
+            "locked": false,
+            "opacity": 255,
+            "zOrder": 20,
+            "children": [
+              {
+                "type": "Layout",
+                "name": "ListItemPlay",
+                "id": "",
+                "tag": 0,
+                "transform": {
+                  "x": 125.0,
+                  "y": 314.0,
+                  "scaleX": 1.0,
+                  "scaleY": 1.0,
+                  "rotation": 0.0
+                },
+                "size": {
+                  "width": 220.0,
+                  "height": 88.0
+                },
+                "anchor": {
+                  "x": 0.5,
+                  "y": 0.5
+                },
+                "visible": true,
+                "locked": false,
+                "opacity": 255,
+                "zOrder": 0,
+                "children": [
+                  {
+                    "type": "Label",
+                    "name": "ItemLabelPlay",
+                    "id": "",
+                    "tag": 0,
+                    "transform": {
+                      "x": 110.0,
+                      "y": 44.0,
+                      "scaleX": 1.0,
+                      "scaleY": 1.0,
+                      "rotation": 0.0
+                    },
+                    "size": {
+                      "width": 180.0,
+                      "height": 26.0
+                    },
+                    "anchor": {
+                      "x": 0.5,
+                      "y": 0.5
+                    },
+                    "visible": true,
+                    "locked": false,
+                    "opacity": 255,
+                    "zOrder": 1,
+                    "children": [],
+                    "customData": {},
+                    "text": "Dashboard",
+                    "fontSize": 21,
+                    "fontName": "",
+                    "horizontalAlign": "center",
+                    "verticalAlign": "center",
+                    "color": {
+                      "r": 235,
+                      "g": 246,
+                      "b": 255
+                    }
+                  }
+                ],
+                "customData": {},
+                "clippingEnabled": false,
+                "backgroundResource": "ui/adaptive_demo/list_item_9slice.png",
+                "backgroundScale9Enabled": true,
+                "backgroundCapInsets": {
+                  "left": 10,
+                  "top": 10,
+                  "right": 10,
+                  "bottom": 10
+                },
+                "layoutType": "absolute",
+                "padding": {
+                  "left": 0,
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0
+                }
+              },
+              {
+                "type": "Layout",
+                "name": "ListItemProfile",
+                "id": "",
+                "tag": 0,
+                "transform": {
+                  "x": 125.0,
+                  "y": 214.0,
+                  "scaleX": 1.0,
+                  "scaleY": 1.0,
+                  "rotation": 0.0
+                },
+                "size": {
+                  "width": 220.0,
+                  "height": 88.0
+                },
+                "anchor": {
+                  "x": 0.5,
+                  "y": 0.5
+                },
+                "visible": true,
+                "locked": false,
+                "opacity": 255,
+                "zOrder": 0,
+                "children": [
+                  {
+                    "type": "Label",
+                    "name": "ItemLabelProfile",
+                    "id": "",
+                    "tag": 0,
+                    "transform": {
+                      "x": 110.0,
+                      "y": 44.0,
+                      "scaleX": 1.0,
+                      "scaleY": 1.0,
+                      "rotation": 0.0
+                    },
+                    "size": {
+                      "width": 180.0,
+                      "height": 26.0
+                    },
+                    "anchor": {
+                      "x": 0.5,
+                      "y": 0.5
+                    },
+                    "visible": true,
+                    "locked": false,
+                    "opacity": 255,
+                    "zOrder": 1,
+                    "children": [],
+                    "customData": {},
+                    "text": "Reports",
+                    "fontSize": 21,
+                    "fontName": "",
+                    "horizontalAlign": "center",
+                    "verticalAlign": "center",
+                    "color": {
+                      "r": 235,
+                      "g": 246,
+                      "b": 255
+                    }
+                  }
+                ],
+                "customData": {},
+                "clippingEnabled": false,
+                "backgroundResource": "ui/adaptive_demo/list_item_9slice.png",
+                "backgroundScale9Enabled": true,
+                "backgroundCapInsets": {
+                  "left": 10,
+                  "top": 10,
+                  "right": 10,
+                  "bottom": 10
+                },
+                "layoutType": "absolute",
+                "padding": {
+                  "left": 0,
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0
+                }
+              },
+              {
+                "type": "Layout",
+                "name": "ListItemSettings",
+                "id": "",
+                "tag": 0,
+                "transform": {
+                  "x": 125.0,
+                  "y": 114.0,
+                  "scaleX": 1.0,
+                  "scaleY": 1.0,
+                  "rotation": 0.0
+                },
+                "size": {
+                  "width": 220.0,
+                  "height": 88.0
+                },
+                "anchor": {
+                  "x": 0.5,
+                  "y": 0.5
+                },
+                "visible": true,
+                "locked": false,
+                "opacity": 255,
+                "zOrder": 0,
+                "children": [
+                  {
+                    "type": "Label",
+                    "name": "ItemLabelSettings",
+                    "id": "",
+                    "tag": 0,
+                    "transform": {
+                      "x": 110.0,
+                      "y": 44.0,
+                      "scaleX": 1.0,
+                      "scaleY": 1.0,
+                      "rotation": 0.0
+                    },
+                    "size": {
+                      "width": 180.0,
+                      "height": 26.0
+                    },
+                    "anchor": {
+                      "x": 0.5,
+                      "y": 0.5
+                    },
+                    "visible": true,
+                    "locked": false,
+                    "opacity": 255,
+                    "zOrder": 1,
+                    "children": [],
+                    "customData": {},
+                    "text": "Settings",
+                    "fontSize": 21,
+                    "fontName": "",
+                    "horizontalAlign": "center",
+                    "verticalAlign": "center",
+                    "color": {
+                      "r": 235,
+                      "g": 246,
+                      "b": 255
+                    }
+                  }
+                ],
+                "customData": {},
+                "clippingEnabled": false,
+                "backgroundResource": "ui/adaptive_demo/list_item_9slice.png",
+                "backgroundScale9Enabled": true,
+                "backgroundCapInsets": {
+                  "left": 10,
+                  "top": 10,
+                  "right": 10,
+                  "bottom": 10
+                },
+                "layoutType": "absolute",
+                "padding": {
+                  "left": 0,
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0
+                }
+              }
+            ],
+            "customData": {},
+            "direction": "vertical",
+            "gravity": "center",
+            "itemMargin": 12,
+            "bounceEnabled": false,
+            "scrollBarEnabled": true,
+            "clippingEnabled": true
+          },
+          {
+            "type": "ScrollView",
+            "name": "TipsScrollView",
+            "id": "",
+            "tag": 0,
+            "transform": {
+              "x": 450.0,
+              "y": 255.0,
+              "scaleX": 1.0,
+              "scaleY": 1.0,
+              "rotation": 0.0
+            },
+            "size": {
+              "width": 300.0,
+              "height": 300.0
+            },
+            "anchor": {
+              "x": 0.5,
+              "y": 0.5
+            },
+            "visible": true,
+            "locked": false,
+            "opacity": 255,
+            "zOrder": 20,
+            "children": [
+              {
+                "type": "Label",
+                "name": "TipLine1",
+                "id": "",
+                "tag": 0,
+                "transform": {
+                  "x": 150.0,
+                  "y": 560.0,
+                  "scaleX": 1.0,
+                  "scaleY": 1.0,
+                  "rotation": 0.0
+                },
+                "size": {
+                  "width": 260.0,
+                  "height": 48.0
+                },
+                "anchor": {
+                  "x": 0.5,
+                  "y": 0.5
+                },
+                "visible": true,
+                "locked": false,
+                "opacity": 255,
+                "zOrder": 1,
+                "children": [],
+                "customData": {},
+                "text": "1. Primary actions stay inside center zone.",
+                "fontName": "",
+                "fontSize": 17,
+                "horizontalAlign": "left",
+                "verticalAlign": "center",
+                "color": {
+                  "r": 224,
+                  "g": 241,
+                  "b": 255
+                }
+              },
+              {
+                "type": "Label",
+                "name": "TipLine2",
+                "id": "",
+                "tag": 0,
+                "transform": {
+                  "x": 150.0,
+                  "y": 490.0,
+                  "scaleX": 1.0,
+                  "scaleY": 1.0,
+                  "rotation": 0.0
+                },
+                "size": {
+                  "width": 260.0,
+                  "height": 48.0
+                },
+                "anchor": {
+                  "x": 0.5,
+                  "y": 0.5
+                },
+                "visible": true,
+                "locked": false,
+                "opacity": 255,
+                "zOrder": 1,
+                "children": [],
+                "customData": {},
+                "text": "2. Side visuals may crop on ultra-wide devices.",
+                "fontName": "",
+                "fontSize": 17,
+                "horizontalAlign": "left",
+                "verticalAlign": "center",
+                "color": {
+                  "r": 224,
+                  "g": 241,
+                  "b": 255
+                }
+              },
+              {
+                "type": "Label",
+                "name": "TipLine3",
+                "id": "",
+                "tag": 0,
+                "transform": {
+                  "x": 150.0,
+                  "y": 420.0,
+                  "scaleX": 1.0,
+                  "scaleY": 1.0,
+                  "rotation": 0.0
+                },
+                "size": {
+                  "width": 260.0,
+                  "height": 48.0
+                },
+                "anchor": {
+                  "x": 0.5,
+                  "y": 0.5
+                },
+                "visible": true,
+                "locked": false,
+                "opacity": 255,
+                "zOrder": 1,
+                "children": [],
+                "customData": {},
+                "text": "3. Validate with Safe Area Preview and presets.",
+                "fontName": "",
+                "fontSize": 17,
+                "horizontalAlign": "left",
+                "verticalAlign": "center",
+                "color": {
+                  "r": 224,
+                  "g": 241,
+                  "b": 255
+                }
+              },
+              {
+                "type": "RichText",
+                "name": "TipLine4Rich",
+                "id": "",
+                "tag": 0,
+                "transform": {
+                  "x": 150.0,
+                  "y": 345.0,
+                  "scaleX": 1.0,
+                  "scaleY": 1.0,
+                  "rotation": 0.0
+                },
+                "size": {
+                  "width": 260.0,
+                  "height": 80.0
+                },
+                "anchor": {
+                  "x": 0.5,
+                  "y": 0.5
+                },
+                "visible": true,
+                "locked": false,
+                "opacity": 255,
+                "zOrder": 1,
+                "children": [],
+                "customData": {},
+                "text": "4. Runtime keeps its own resolution policy.",
+                "fontName": "",
+                "fontSize": 17,
+                "color": {
+                  "r": 255,
+                  "g": 239,
+                  "b": 193
+                }
+              }
+            ],
+            "customData": {},
+            "innerSize": {
+              "width": 300.0,
+              "height": 620.0
+            },
+            "direction": "vertical",
+            "bounceEnabled": true,
+            "scrollBarEnabled": true,
+            "clippingEnabled": true,
+            "backgroundResource": "ui/adaptive_demo/scroll_bg.png"
+          },
+          {
+            "type": "PageView",
+            "name": "PreviewPageView",
+            "id": "",
+            "tag": 0,
+            "transform": {
+              "x": 840.0,
+              "y": 350,
+              "scaleX": 1.0,
+              "scaleY": 1.0,
+              "rotation": 0.0
+            },
+            "size": {
+              "width": 430,
+              "height": 255
+            },
+            "anchor": {
+              "x": 0.5,
+              "y": 0.5
+            },
+            "visible": true,
+            "locked": false,
+            "opacity": 255,
+            "zOrder": 20,
+            "children": [
+              {
+                "type": "Layout",
+                "name": "PageA",
+                "id": "",
+                "tag": 0,
+                "transform": {
+                  "x": 215,
+                  "y": 127.5,
+                  "scaleX": 1.0,
+                  "scaleY": 1.0,
+                  "rotation": 0.0
+                },
+                "size": {
+                  "width": 430,
+                  "height": 255
+                },
+                "anchor": {
+                  "x": 0.5,
+                  "y": 0.5
+                },
+                "visible": true,
+                "locked": false,
+                "opacity": 255,
+                "zOrder": 0,
+                "children": [
+                  {
+                    "type": "Label",
+                    "name": "PageALabel",
+                    "id": "",
+                    "tag": 0,
+                    "transform": {
+                      "x": 210.0,
+                      "y": 130.0,
+                      "scaleX": 1.0,
+                      "scaleY": 1.0,
+                      "rotation": 0.0
+                    },
+                    "size": {
+                      "width": 380.0,
+                      "height": 40.0
+                    },
+                    "anchor": {
+                      "x": 0.5,
+                      "y": 0.5
+                    },
+                    "visible": true,
+                    "locked": false,
+                    "opacity": 255,
+                    "zOrder": 1,
+                    "children": [],
+                    "customData": {},
+                    "text": "16:9 baseline dashboard",
+                    "fontName": "",
+                    "fontSize": 24,
+                    "horizontalAlign": "center",
+                    "verticalAlign": "center",
+                    "color": {
+                      "r": 240,
+                      "g": 248,
+                      "b": 255
+                    }
+                  }
+                ],
+                "customData": {},
+                "clippingEnabled": false,
+                "backgroundResource": "ui/adaptive_demo/page_1.png",
+                "backgroundScale9Enabled": false,
+                "backgroundCapInsets": {
+                  "left": 0,
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0
+                },
+                "layoutType": "absolute",
+                "padding": {
+                  "left": 0,
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0
+                }
+              },
+              {
+                "type": "Layout",
+                "name": "PageB",
+                "id": "",
+                "tag": 0,
+                "transform": {
+                  "x": 215,
+                  "y": 127.5,
+                  "scaleX": 1.0,
+                  "scaleY": 1.0,
+                  "rotation": 0.0
+                },
+                "size": {
+                  "width": 430,
+                  "height": 255
+                },
+                "anchor": {
+                  "x": 0.5,
+                  "y": 0.5
+                },
+                "visible": true,
+                "locked": false,
+                "opacity": 255,
+                "zOrder": 0,
+                "children": [
+                  {
+                    "type": "Label",
+                    "name": "PageBLabel",
+                    "id": "",
+                    "tag": 0,
+                    "transform": {
+                      "x": 210.0,
+                      "y": 130.0,
+                      "scaleX": 1.0,
+                      "scaleY": 1.0,
+                      "rotation": 0.0
+                    },
+                    "size": {
+                      "width": 380.0,
+                      "height": 40.0
+                    },
+                    "anchor": {
+                      "x": 0.5,
+                      "y": 0.5
+                    },
+                    "visible": true,
+                    "locked": false,
+                    "opacity": 255,
+                    "zOrder": 1,
+                    "children": [],
+                    "customData": {},
+                    "text": "20:9 wide-screen variant",
+                    "fontName": "",
+                    "fontSize": 24,
+                    "horizontalAlign": "center",
+                    "verticalAlign": "center",
+                    "color": {
+                      "r": 240,
+                      "g": 248,
+                      "b": 255
+                    }
+                  }
+                ],
+                "customData": {},
+                "clippingEnabled": false,
+                "backgroundResource": "ui/adaptive_demo/page_2.png",
+                "backgroundScale9Enabled": false,
+                "backgroundCapInsets": {
+                  "left": 0,
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0
+                },
+                "layoutType": "absolute",
+                "padding": {
+                  "left": 0,
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0
+                }
+              },
+              {
+                "type": "Layout",
+                "name": "PageC",
+                "id": "",
+                "tag": 0,
+                "transform": {
+                  "x": 215,
+                  "y": 127.5,
+                  "scaleX": 1.0,
+                  "scaleY": 1.0,
+                  "rotation": 0.0
+                },
+                "size": {
+                  "width": 430,
+                  "height": 255
+                },
+                "anchor": {
+                  "x": 0.5,
+                  "y": 0.5
+                },
+                "visible": true,
+                "locked": false,
+                "opacity": 255,
+                "zOrder": 0,
+                "children": [
+                  {
+                    "type": "Label",
+                    "name": "PageCLabel",
+                    "id": "",
+                    "tag": 0,
+                    "transform": {
+                      "x": 210.0,
+                      "y": 130.0,
+                      "scaleX": 1.0,
+                      "scaleY": 1.0,
+                      "rotation": 0.0
+                    },
+                    "size": {
+                      "width": 380.0,
+                      "height": 40.0
+                    },
+                    "anchor": {
+                      "x": 0.5,
+                      "y": 0.5
+                    },
+                    "visible": true,
+                    "locked": false,
+                    "opacity": 255,
+                    "zOrder": 1,
+                    "children": [],
+                    "customData": {},
+                    "text": "4:3 tablet variant",
+                    "fontName": "",
+                    "fontSize": 24,
+                    "horizontalAlign": "center",
+                    "verticalAlign": "center",
+                    "color": {
+                      "r": 240,
+                      "g": 248,
+                      "b": 255
+                    }
+                  }
+                ],
+                "customData": {},
+                "clippingEnabled": false,
+                "backgroundResource": "ui/adaptive_demo/page_3.png",
+                "backgroundScale9Enabled": false,
+                "backgroundCapInsets": {
+                  "left": 0,
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0
+                },
+                "layoutType": "absolute",
+                "padding": {
+                  "left": 0,
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0
+                }
+              }
+            ],
+            "customData": {},
+            "direction": "horizontal",
+            "pageIndex": 0,
+            "bounceEnabled": true,
+            "indicatorEnabled": true
+          },
+          {
+            "type": "Button",
+            "name": "StartButton",
+            "id": "",
+            "tag": 0,
+            "transform": {
+              "x": 760.0,
+              "y": 150.0,
+              "scaleX": 1.0,
+              "scaleY": 1.0,
+              "rotation": 0.0
+            },
+            "size": {
+              "width": 230.0,
+              "height": 68.0
+            },
+            "anchor": {
+              "x": 0.5,
+              "y": 0.5
+            },
+            "visible": true,
+            "locked": false,
+            "opacity": 255,
+            "zOrder": 25,
+            "children": [],
+            "customData": {},
+            "normalResource": "ui/adaptive_demo/btn_primary_normal.png",
+            "pressedResource": "ui/adaptive_demo/btn_primary_pressed.png",
+            "disabledResource": "ui/adaptive_demo/btn_primary_disabled.png",
+            "scale9Enabled": true,
+            "capInsets": {
+              "left": 28,
+              "top": 20,
+              "right": 28,
+              "bottom": 20
+            },
+            "titleText": "Run Preview",
+            "titleFontName": "",
+            "titleFontSize": 22,
+            "titleColor": {
+              "r": 242,
+              "g": 249,
+              "b": 255
+            }
+          },
+          {
+            "type": "LoadingBar",
+            "name": "ProgressBar",
+            "id": "",
+            "tag": 0,
+            "transform": {
+              "x": 450.0,
+              "y": 165.0,
+              "scaleX": 1.0,
+              "scaleY": 1.0,
+              "rotation": 0.0
+            },
+            "size": {
+              "width": 280.0,
+              "height": 24.0
+            },
+            "anchor": {
+              "x": 0.5,
+              "y": 0.5
+            },
+            "visible": true,
+            "locked": false,
+            "opacity": 255,
+            "zOrder": 25,
+            "children": [],
+            "customData": {},
+            "resource": "ui/adaptive_demo/loading_fill.png",
+            "percent": 68,
+            "direction": "leftToRight",
+            "scale9Enabled": true,
+            "capInsets": {
+              "left": 10,
+              "top": 8,
+              "right": 10,
+              "bottom": 8
+            },
+            "color": {
+              "r": 255,
+              "g": 255,
+              "b": 255
+            }
+          },
+          {
+            "type": "Slider",
+            "name": "VolumeSlider",
+            "id": "",
+            "tag": 0,
+            "transform": {
+              "x": 450.0,
+              "y": 130.0,
+              "scaleX": 1.0,
+              "scaleY": 1.0,
+              "rotation": 0.0
+            },
+            "size": {
+              "width": 280.0,
+              "height": 28.0
+            },
+            "anchor": {
+              "x": 0.5,
+              "y": 0.5
+            },
+            "visible": true,
+            "locked": false,
+            "opacity": 255,
+            "zOrder": 25,
+            "children": [],
+            "customData": {},
+            "barResource": "ui/adaptive_demo/slider_bar.png",
+            "progressResource": "ui/adaptive_demo/slider_progress.png",
+            "thumbResource": "ui/adaptive_demo/slider_thumb.png",
+            "percent": 42,
+            "scale9Enabled": false,
+            "capInsets": {
+              "left": 0,
+              "top": 0,
+              "right": 0,
+              "bottom": 0
+            }
+          },
+          {
+            "type": "CheckBox",
+            "name": "RememberCheck",
+            "id": "",
+            "tag": 0,
+            "transform": {
+              "x": 900.0,
+              "y": 146.0,
+              "scaleX": 1.0,
+              "scaleY": 1.0,
+              "rotation": 0.0
+            },
+            "size": {
+              "width": 40.0,
+              "height": 40.0
+            },
+            "anchor": {
+              "x": 0.5,
+              "y": 0.5
+            },
+            "visible": true,
+            "locked": false,
+            "opacity": 255,
+            "zOrder": 25,
+            "children": [],
+            "customData": {},
+            "backgroundResource": "ui/adaptive_demo/checkbox_bg.png",
+            "backgroundSelectedResource": "ui/adaptive_demo/checkbox_bg_selected.png",
+            "crossResource": "ui/adaptive_demo/checkbox_cross.png",
+            "backgroundDisabledResource": "ui/adaptive_demo/checkbox_bg_disabled.png",
+            "crossDisabledResource": "ui/adaptive_demo/checkbox_cross_disabled.png",
+            "selected": true
+          },
+          {
+            "type": "Label",
+            "name": "RememberLabel",
+            "id": "",
+            "tag": 0,
+            "transform": {
+              "x": 965.0,
+              "y": 146.0,
+              "scaleX": 1.0,
+              "scaleY": 1.0,
+              "rotation": 0.0
+            },
+            "size": {
+              "width": 76.0,
+              "height": 30.0
+            },
+            "anchor": {
+              "x": 0.5,
+              "y": 0.5
+            },
+            "visible": true,
+            "locked": false,
+            "opacity": 255,
+            "zOrder": 25,
+            "children": [],
+            "customData": {},
+            "text": "Pinned",
+            "fontName": "",
+            "fontSize": 14,
+            "horizontalAlign": "left",
+            "verticalAlign": "center",
+            "color": {
+              "r": 227,
+              "g": 240,
+              "b": 252
+            }
+          },
+          {
+            "type": "ImageView",
+            "name": "InputBackground",
+            "id": "",
+            "tag": 0,
+            "transform": {
+              "x": 1098.0,
+              "y": 146.0,
+              "scaleX": 1.0,
+              "scaleY": 1.0,
+              "rotation": 0.0
+            },
+            "size": {
+              "width": 190.0,
+              "height": 48.0
+            },
+            "anchor": {
+              "x": 0.5,
+              "y": 0.5
+            },
+            "visible": true,
+            "locked": false,
+            "opacity": 255,
+            "zOrder": 24,
+            "children": [],
+            "customData": {},
+            "resource": "ui/adaptive_demo/textfield_bg_9slice.png",
+            "scale9Enabled": true,
+            "capInsets": {
+              "left": 14,
+              "top": 12,
+              "right": 14,
+              "bottom": 12
+            },
+            "color": {
+              "r": 255,
+              "g": 255,
+              "b": 255
+            }
+          },
+          {
+            "type": "TextField",
+            "name": "NameInput",
+            "id": "",
+            "tag": 0,
+            "transform": {
+              "x": 1098.0,
+              "y": 146.0,
+              "scaleX": 1.0,
+              "scaleY": 1.0,
+              "rotation": 0.0
+            },
+            "size": {
+              "width": 172.0,
+              "height": 34.0
+            },
+            "anchor": {
+              "x": 0.5,
+              "y": 0.5
+            },
+            "visible": true,
+            "locked": false,
+            "opacity": 255,
+            "zOrder": 25,
+            "children": [],
+            "customData": {},
+            "text": "",
+            "placeholder": "Search profile",
+            "fontName": "",
+            "fontSize": 15,
+            "color": {
+              "r": 244,
+              "g": 250,
+              "b": 255
+            },
+            "maxLengthEnabled": true,
+            "maxLength": 24,
+            "passwordEnabled": false
+          },
+          {
+            "type": "RichText",
+            "name": "FooterHint",
+            "id": "",
+            "tag": 0,
+            "transform": {
+              "x": 700.0,
+              "y": 198.0,
+              "scaleX": 1.0,
+              "scaleY": 1.0,
+              "rotation": 0.0
+            },
+            "size": {
+              "width": 180.0,
+              "height": 24.0
+            },
+            "anchor": {
+              "x": 0.5,
+              "y": 0.5
+            },
+            "visible": true,
+            "locked": false,
+            "opacity": 255,
+            "zOrder": 25,
+            "children": [],
+            "customData": {},
+            "text": "Build profile: Mobile UI",
+            "fontName": "",
+            "fontSize": 13,
+            "color": {
+              "r": 255,
+              "g": 229,
+              "b": 164
+            }
+          }
+        ],
+        "customData": {},
+        "clippingEnabled": false,
+        "backgroundResource": "ui/adaptive_demo/panel_9slice.png",
+        "backgroundScale9Enabled": true,
+        "backgroundCapInsets": {
+          "left": 20,
+          "top": 20,
+          "right": 20,
+          "bottom": 20
+        },
+        "layoutType": "absolute",
+        "padding": {
+          "left": 24,
+          "top": 24,
+          "right": 24,
+          "bottom": 24
+        }
+      }
+    ],
+    "customData": {},
+    "clippingEnabled": false,
+    "backgroundResource": "",
+    "backgroundScale9Enabled": false,
+    "backgroundCapInsets": {
+      "left": 0,
+      "top": 0,
+      "right": 0,
+      "bottom": 0
+    },
+    "layoutType": "absolute",
+    "padding": {
+      "left": 0,
+      "top": 0,
+      "right": 0,
+      "bottom": 0
+    }
+  }
+}

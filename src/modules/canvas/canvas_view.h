@@ -17,6 +17,7 @@
 class DocumentModule;
 class QMouseEvent;
 class QPainter;
+class QPainterPath;
 class QPaintEvent;
 class QDragEnterEvent;
 class QDropEvent;
@@ -48,6 +49,8 @@ public:
     bool referenceLinesVisible() const;
     void setParentLinksVisible(bool visible);
     bool parentLinksVisible() const;
+    void setNodeLabelsVisible(bool visible);
+    bool nodeLabelsVisible() const;
     void setSelectionHandlers(
         std::function<void(const QString &nodeId, bool toggleSelection)> selectNodeHandler,
         std::function<void(const QStringList &nodeIds, const QString &primaryNodeId)> selectNodesHandler,
@@ -168,6 +171,9 @@ private:
     QString resourcePathFromDrop(const QDropEvent &event) const;
     bool isSupportedImageResource(const QString &path) const;
     NodeModel nodeWithAnimationPreview(const NodeModel &node) const;
+    bool shouldClipChildren(const NodeModel &node) const;
+    QPainterPath clipPathForNode(const QPolygonF &polygon, const QRectF &bounds) const;
+    int pageViewPreviewChildIndex(const NodeModel &node) const;
 
     DocumentModule *document_module_ = nullptr;
     QString resource_root_path_;
@@ -177,6 +183,7 @@ private:
     bool rulers_visible_ = false;
     bool reference_lines_visible_ = false;
     bool parent_links_visible_ = false;
+    bool node_labels_visible_ = false;
     QPointF pan_;
     bool panning_ = false;
     QPointF last_mouse_position_;

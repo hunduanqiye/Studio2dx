@@ -1553,9 +1553,14 @@ void MainWindow::editEditorPreferences()
     dialog.setWindowTitle(tr("Editor Preferences"));
     auto *layout = new QFormLayout(&dialog);
 
+    auto *autoSaveEnabledCheck = new QCheckBox(tr("Enable auto-save"), &dialog);
+    autoSaveEnabledCheck->setChecked(settings.value("preferences/autoSaveEnabled", false).toBool());
+
     auto *autoSaveSpin = new QSpinBox(&dialog);
     autoSaveSpin->setRange(5, 600);
     autoSaveSpin->setValue(settings.value("preferences/autoSaveSeconds", 30).toInt());
+    autoSaveSpin->setEnabled(autoSaveEnabledCheck->isChecked());
+    connect(autoSaveEnabledCheck, &QCheckBox::toggled, autoSaveSpin, &QSpinBox::setEnabled);
 
     auto *themeCombo = new QComboBox(&dialog);
     themeCombo->addItem(tr("System"), "system");
@@ -1585,6 +1590,7 @@ void MainWindow::editEditorPreferences()
     connect(okButton, &QPushButton::clicked, &dialog, &QDialog::accept);
     connect(cancelButton, &QPushButton::clicked, &dialog, &QDialog::reject);
 
+    layout->addRow(QString(), autoSaveEnabledCheck);
     layout->addRow(tr("Auto-save seconds"), autoSaveSpin);
     layout->addRow(tr("Theme"), themeCombo);
     layout->addRow(tr("Language"), languageCombo);
@@ -1596,6 +1602,7 @@ void MainWindow::editEditorPreferences()
         return;
     }
 
+    settings.setValue("preferences/autoSaveEnabled", autoSaveEnabledCheck->isChecked());
     settings.setValue("preferences/autoSaveSeconds", autoSaveSpin->value());
     settings.setValue("preferences/theme", themeCombo->currentData().toString());
     settings.setValue("preferences/language", languageCombo->currentData().toString());
@@ -1610,6 +1617,12 @@ void MainWindow::applyEditorPreferences()
     QSettings settings;
     if (auto_save_timer_ != nullptr) {
         auto_save_timer_->setInterval(settings.value("preferences/autoSaveSeconds", 30).toInt() * 1000);
+        const bool autoSaveEnabled = settings.value("preferences/autoSaveEnabled", false).toBool();
+        if (autoSaveEnabled) {
+            auto_save_timer_->start();
+        } else {
+            auto_save_timer_->stop();
+        }
     }
 
     const QString theme = settings.value("preferences/theme", "system").toString();
@@ -2743,6 +2756,7 @@ void MainWindow::showStaticPreview()
     preview->setResourceRootPath(context_.projectModule().resourceRootPath());
     preview->setFitMode(CanvasView::FitMode::FitWindow);
     preview->setSafeAreaPreviewEnabled(safe_area_preview_action_->isChecked());
+    preview->setNodeLabelsVisible(node_labels_action_->isChecked());
     layout->addWidget(preview);
 
     dialog.exec();
@@ -2907,6 +2921,10 @@ void MainWindow::setupMenus()
         canvas_view_->setParentLinksVisible(checked);
     });
     parent_links_action_->setCheckable(true);
+    node_labels_action_ = view_menu_->addAction(tr("Node Labels"), [this](bool checked) {
+        canvas_view_->setNodeLabelsVisible(checked);
+    });
+    node_labels_action_->setCheckable(true);
     safe_area_preview_action_ = view_menu_->addAction(tr("Safe Area Preview"), [this](bool checked) {
         canvas_view_->setSafeAreaPreviewEnabled(checked);
     });
@@ -4101,9 +4119,12 @@ void MainWindow::setupResourceDock()
 void MainWindow::setupAutoSave()
 {
     auto_save_timer_ = new QTimer(this);
-    auto_save_timer_->setInterval(30000);
+    QSettings settings;
+    auto_save_timer_->setInterval(settings.value("preferences/autoSaveSeconds", 30).toInt() * 1000);
     connect(auto_save_timer_, &QTimer::timeout, this, &MainWindow::autoSaveDocument);
-    auto_save_timer_->start();
+    if (settings.value("preferences/autoSaveEnabled", false).toBool()) {
+        auto_save_timer_->start();
+    }
 }
 
 void MainWindow::initializeFutureWorkspaceHooks()
@@ -4261,6 +4282,7 @@ void MainWindow::refreshUiState()
     rulers_action_->setEnabled(hasDocument);
     reference_lines_action_->setEnabled(hasDocument);
     parent_links_action_->setEnabled(hasDocument);
+    node_labels_action_->setEnabled(hasDocument);
     safe_area_preview_action_->setEnabled(hasDocument);
     fit_free_action_->setEnabled(hasDocument);
     fit_window_action_->setEnabled(hasDocument);

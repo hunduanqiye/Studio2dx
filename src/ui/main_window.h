@@ -276,6 +276,7 @@ private:
     QAction *rulers_action_ = nullptr;
     QAction *reference_lines_action_ = nullptr;
     QAction *parent_links_action_ = nullptr;
+    QAction *node_labels_action_ = nullptr;
     QAction *align_left_action_ = nullptr;
     QAction *align_right_action_ = nullptr;
     QAction *align_top_action_ = nullptr;

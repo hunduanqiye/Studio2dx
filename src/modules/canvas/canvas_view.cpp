@@ -187,6 +187,17 @@ bool CanvasView::parentLinksVisible() const
     return parent_links_visible_;
 }
 
+void CanvasView::setNodeLabelsVisible(bool visible)
+{
+    node_labels_visible_ = visible;
+    update();
+}
+
+bool CanvasView::nodeLabelsVisible() const
+{
+    return node_labels_visible_;
+}
+
 void CanvasView::setSelectionHandlers(
     std::function<void(const QString &nodeId, bool toggleSelection)> selectNodeHandler,
     std::function<void(const QStringList &nodeIds, const QString &primaryNodeId)> selectNodesHandler,
@@ -855,8 +866,29 @@ void CanvasView::drawNode(
     drawNodeLabel(painter, effectiveNode, bounds);
     drawSelection(painter, effectiveNode, polygon, contentToWorld);
 
-    for (const NodeModel &child : sortedChildren(node)) {
-        drawNode(painter, child, contentToWorld, depth + 1);
+    bool clipApplied = false;
+    if (shouldClipChildren(effectiveNode)) {
+        const QPainterPath clipPath = clipPathForNode(polygon, bounds);
+        if (!clipPath.isEmpty()) {
+            painter->save();
+            painter->setClipPath(clipPath, Qt::IntersectClip);
+            clipApplied = true;
+        }
+    }
+
+    if (effectiveNode.type == "PageView") {
+        const int pageChildIndex = pageViewPreviewChildIndex(effectiveNode);
+        if (pageChildIndex >= 0 && pageChildIndex < node.children.size()) {
+            drawNode(painter, node.children.at(pageChildIndex), contentToWorld, depth + 1);
+        }
+    } else {
+        for (const NodeModel &child : sortedChildren(node)) {
+            drawNode(painter, child, contentToWorld, depth + 1);
+        }
+    }
+
+    if (clipApplied) {
+        painter->restore();
     }
 }
 
@@ -969,15 +1001,38 @@ void CanvasView::drawNodeLabel(QPainter *painter, const NodeModel &node, const Q
     }
 
     const QString nodeText = textForNode(node);
-    if (!nodeText.isEmpty() && bounds.width() >= 24.0 && bounds.height() >= 14.0) {
+    if (!nodeText.isEmpty()) {
+        const double insetX = std::min(4.0, std::max(0.5, bounds.width() * 0.08));
+        const double insetY = std::min(2.0, std::max(0.25, bounds.height() * 0.08));
+        const QRectF textRect = bounds.adjusted(insetX, insetY, -insetX, -insetY);
+        if (textRect.width() < 6.0 || textRect.height() < 1.2) {
+            return;
+        }
+
         QColor textColor = colorFromObject(node.rawObject, node.type == "Button" ? "titleColor" : "color", QColor(32, 42, 56));
         textColor.setAlpha(std::clamp(node.opacity, 0, 255));
         QFont font = painter->font();
         const int modelFontSize = node.rawObject.value(node.type == "Button" ? "titleFontSize" : "fontSize").toInt(14);
-        font.setPointSizeF(std::clamp(modelFontSize * effectiveZoom(), 7.0, 24.0));
+        const double scaledFontSize = modelFontSize * effectiveZoom();
+        const double heightLimitedSize = std::min(scaledFontSize, textRect.height() * 0.9);
+        const double fittedFontSize = std::clamp(heightLimitedSize, 4.0, 24.0);
+        font.setPointSizeF(fittedFontSize);
         painter->setFont(font);
         painter->setPen(textColor);
-        painter->drawText(bounds.adjusted(4, 2, -4, -2), Qt::AlignCenter | Qt::TextWordWrap, nodeText);
+
+        // Keep labels readable when zoomed out: switch to single-line elided text
+        // if there isn't enough vertical room for wrapped text.
+        if (textRect.height() < fittedFontSize * 1.25 || textRect.width() < fittedFontSize * 2.6) {
+            const QFontMetrics metrics(font);
+            const QString elided = metrics.elidedText(nodeText, Qt::ElideRight, static_cast<int>(textRect.width()));
+            painter->drawText(textRect, Qt::AlignCenter | Qt::TextSingleLine, elided);
+        } else {
+            painter->drawText(textRect, Qt::AlignCenter | Qt::TextWordWrap, nodeText);
+        }
+        return;
+    }
+
+    if (!node_labels_visible_) {
         return;
     }
 
@@ -1158,6 +1213,44 @@ QRectF CanvasView::nodeScreenBounds(const NodeModel &node, const QPolygonF &poly
         anchorScreen.y() - kFallbackNodeSize * 0.5,
         kFallbackNodeSize,
         kFallbackNodeSize);
+}
+
+bool CanvasView::shouldClipChildren(const NodeModel &node) const
+{
+    if (node.type == "PageView") {
+        return true;
+    }
+
+    if (node.type == "Layout" || node.type == "ScrollView" || node.type == "ListView") {
+        return node.rawObject.value("clippingEnabled").toBool(false);
+    }
+
+    return false;
+}
+
+QPainterPath CanvasView::clipPathForNode(const QPolygonF &polygon, const QRectF &bounds) const
+{
+    QPainterPath clipPath;
+    if (!polygon.isEmpty()) {
+        clipPath.addPolygon(polygon);
+        return clipPath;
+    }
+
+    if (bounds.isValid() && !bounds.isEmpty()) {
+        clipPath.addRect(bounds);
+    }
+    return clipPath;
+}
+
+int CanvasView::pageViewPreviewChildIndex(const NodeModel &node) const
+{
+    if (node.type != "PageView" || node.children.isEmpty()) {
+        return -1;
+    }
+
+    const int childCount = static_cast<int>(node.children.size());
+    const int pageIndex = node.rawObject.value("pageIndex").toInt(0);
+    return std::clamp(pageIndex, 0, childCount - 1);
 }
 
 QString CanvasView::resourcePathForNode(const NodeModel &node) const
