@@ -338,6 +338,15 @@
 - Dock visibility and workspace reset belong in `Window`. Showing, hiding, tabbing, floating, or resetting panels is a view/workspace operation and must not enter undo history.
 - The default workspace follows a Unity-style Scene layout: `Hierarchy` on the left, `Inspector` with `Components` tabbed on the right, and `Project`, `Output`, `History`, and `Animation` tabbed at the bottom. The `Project` panel is a single file browser rooted at the current project directory. User-saved workspace state takes precedence over this default layout.
 
+## Project Panel File Operations
+
+- The `Project` panel browses files under the project root and supports folder expansion, rename, delete, and drag-move for files/folders.
+- Right-click in the `Project` panel provides `Create UI` and creates a file immediately with a default name (`NewUI.ui.json`) in the target directory.
+- `Create UI` does not show a naming dialog. Users may rename after creation.
+- When default names conflict, the editor auto-increments (`NewUI_1.ui.json`, `NewUI_2.ui.json`, ...).
+- Right-click `Delete` and `Rename` work for both files and folders, except editor-private paths such as `.cocoseditor`.
+- File-system operations in the `Project` panel do not enter document undo/redo history.
+
 ## Hierarchy Right-Click Create
 
 - The Hierarchy context menu provides a `Create` submenu that lists all supported node types and registered custom control types.

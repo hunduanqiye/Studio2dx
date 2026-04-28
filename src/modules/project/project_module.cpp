@@ -45,9 +45,14 @@ bool isValidRelativeProjectPath(const QString &path)
 ProjectOperationResult createDefaultProjectTemplate(const QString &projectRootPath)
 {
     const QDir projectRoot(projectRootPath);
-    const QString templateFilePath = projectRoot.filePath("ui/main.ui.json");
+    const QString templateFilePath = projectRoot.filePath("res/ui/main.ui.json");
     if (QFileInfo::exists(templateFilePath)) {
         return makeSuccessResult(QString("Default project template already exists: %1").arg(templateFilePath));
+    }
+
+    const QString templateDirectory = QFileInfo(templateFilePath).absolutePath();
+    if (!QDir().mkpath(templateDirectory)) {
+        return makeFailureResult(QString("Failed to create default UI directory: %1").arg(templateDirectory));
     }
 
     QJsonObject designResolution;
@@ -88,7 +93,6 @@ ProjectOperationResult ProjectModule::createProject(const QString &projectRootPa
 
     const QStringList requiredDirectories = {
         ProjectConfigStore::configDirectoryPath(absoluteRootPath),
-        QDir(absoluteRootPath).filePath("ui"),
         QDir(absoluteRootPath).filePath("res"),
         QDir(absoluteRootPath).filePath("export")
     };
@@ -103,7 +107,7 @@ ProjectOperationResult ProjectModule::createProject(const QString &projectRootPa
     config.projectVersion = kSupportedProjectVersion;
     config.projectName = rootInfo.fileName();
     config.resourceRoot = "res";
-    config.uiRoot = "ui";
+    config.uiRoot = "res";
     config.exportRoot = "export";
 
     const ProjectOperationResult saveResult = ProjectConfigStore::save(absoluteRootPath, config);
@@ -134,13 +138,12 @@ ProjectOperationResult ProjectModule::openProject(const QString &projectRootPath
     }
 
     const ProjectState nextState = buildState(absoluteRootPath, config);
-    if (!QDir(nextState.uiRootPath).exists()) {
-        return makeFailureResult(QString("Project uiRoot is missing: %1").arg(nextState.uiRootPath));
-    }
-
     state_ = nextState;
 
     QStringList warnings;
+    if (!QDir(state_.uiRootPath).exists()) {
+        warnings << QString("uiRoot is missing: %1").arg(state_.uiRootPath);
+    }
     if (!state_.resourceRootAvailable) {
         warnings << QString("resourceRoot is missing: %1").arg(state_.resourceRootPath);
     }

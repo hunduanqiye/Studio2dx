@@ -7,6 +7,6 @@ struct ProjectConfig
     int projectVersion = 1;
     QString projectName;
     QString resourceRoot = "res";
-    QString uiRoot = "ui";
+    QString uiRoot = "res";
     QString exportRoot = "export";
 };

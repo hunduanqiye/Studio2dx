@@ -39,12 +39,12 @@ MyGameUIProject/
       custom_exporter.json
     templates/
       ConfirmDialog.prefab.json
-  ui/
-    home.ui.json
-    common/
-      dialog_confirm.ui.json
   export/
   res/
+    ui/
+      home.ui.json
+      common/
+        dialog_confirm.ui.json
 ```
 
 各目录职责：
@@ -63,12 +63,10 @@ MyGameUIProject/
   - 自定义导出器配置目录
 - `.cocoseditor/templates/`
   - 预制体和组件模板目录
-- `ui/`
-  - 当前项目的 UI 文档目录
 - `export/`
   - 默认导出目录
 - `res/`
-  - 默认资源根目录
+  - 默认资源根目录，允许放置 `*.ui.json` 和其他素材文件
 
 说明：
 
@@ -223,7 +221,7 @@ res/ui/button/start.png.lock
   "projectVersion": 1,
   "projectName": "MyGameUIProject",
   "resourceRoot": "res",
-  "uiRoot": "ui",
+  "uiRoot": "res",
   "exportRoot": "export"
 }
 ```
@@ -235,7 +233,7 @@ res/ui/button/start.png.lock
 | `projectVersion` | `number` | 是 | `1` | 项目格式版本号 |
 | `projectName` | `string` | 是 | 目录名 | 项目显示名称 |
 | `resourceRoot` | `string` | 是 | `res` | 相对项目根目录的资源根目录 |
-| `uiRoot` | `string` | 是 | `ui` | 相对项目根目录的 UI 文件根目录 |
+| `uiRoot` | `string` | 是 | `res` | 相对项目根目录的 UI 默认目录（兼容字段） |
 | `exportRoot` | `string` | 是 | `export` | 相对项目根目录的导出根目录 |
 
 ### 路径规则
@@ -261,7 +259,7 @@ res/ui/button/start.png.lock
 
 ### 存放位置
 
-- 推荐将 UI 文件存放在 `uiRoot` 目录下
+- 推荐将 UI 文件存放在 `res/` 或其子目录
 - 允许在项目根目录内的任意子目录存放 UI 文件
 - 不允许把 UI 文件保存到项目根目录之外
 
@@ -325,16 +323,16 @@ res/ui/button/start.png.lock
 
 - `.cocoseditor/`
 - `.cocoseditor/project.json`
-- `ui/`
 - `export/`
 - `res/`
+- `res/ui/`（默认 UI 示例文件目录）
 
 默认值建议：
 
 - `projectVersion = 1`
 - `projectName = 项目目录名`
 - `resourceRoot = "res"`
-- `uiRoot = "ui"`
+- `uiRoot = "res"`
 - `exportRoot = "export"`
 
 ### 打开项目
@@ -350,7 +348,7 @@ res/ui/button/start.png.lock
 
 说明：
 
-- `uiRoot` 缺失时应视为项目结构不完整
+- `uiRoot` 缺失时给出告警但仍可打开项目（兼容旧项目）
 - `resourceRoot` 缺失时可继续打开项目，但资源功能进入异常状态
 - `exportRoot` 缺失时可在首次导出时自动创建
 
