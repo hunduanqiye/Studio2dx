@@ -3,6 +3,7 @@
 #include <QMainWindow>
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QSize>
 #include <QString>
 
 class QAction;
@@ -137,6 +138,15 @@ private:
     QString selectedProjectFilePath() const;
     bool isPathInsideResourceRoot(const QString &path) const;
     QString selectedResourceRelativePath(const QString &absolutePath) const;
+    QSize resolveImagePixelSizeForResource(const QString &resourcePath) const;
+    DocumentOperationResult applyResourceToNodeWithSpriteAutoSize(
+        const QString &nodeId,
+        const QString &resourcePath);
+    DocumentOperationResult createSpriteNodeFromResource(
+        const QString &parentNodeId,
+        const QString &resourcePath,
+        double x,
+        double y);
     void applySelectedResourceToSelectedNode();
     void applyRecentResourceToSelectedNode(const QString &resourcePath);
     void addRecentResourcePath(const QString &resourcePath);

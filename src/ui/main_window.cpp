@@ -3692,14 +3692,14 @@ void MainWindow::setupCentralCanvas()
     canvas_view_->setCreateSpriteFromResourceHandler([this](const QString &resourcePath, double x, double y) {
         const NodeModel *rootNode = context_.documentModule().rootNodeModel();
         const QString parentNodeId = rootNode != nullptr ? rootNode->nodeId : QString();
-        const DocumentOperationResult result = context_.commandModule().addSpriteNode(parentNodeId, resourcePath, x, y);
+        const DocumentOperationResult result = createSpriteNodeFromResource(parentNodeId, resourcePath, x, y);
         if (result.success) {
             addRecentResourcePath(resourcePath);
         }
         handleDocumentResult(result, tr("Create Sprite Failed"));
     });
     canvas_view_->setReplaceResourceHandler([this](const QString &nodeId, const QString &resourcePath) {
-        const DocumentOperationResult result = context_.commandModule().replaceResource(nodeId, resourcePath);
+        const DocumentOperationResult result = applyResourceToNodeWithSpriteAutoSize(nodeId, resourcePath);
         if (result.success) {
             addRecentResourcePath(resourcePath);
         }
@@ -5048,6 +5048,84 @@ QString MainWindow::selectedResourceRelativePath(const QString &absolutePath) co
     return relativePath;
 }
 
+QSize MainWindow::resolveImagePixelSizeForResource(const QString &resourcePath) const
+{
+    const QString normalizedPath = QDir::cleanPath(resourcePath.trimmed());
+    if (normalizedPath.isEmpty() || !isSupportedImageResourcePath(normalizedPath)) {
+        return QSize();
+    }
+
+    const auto &project = context_.projectModule();
+    if (!project.hasOpenProject() || !project.resourceRootAvailable()) {
+        return QSize();
+    }
+
+    const QString absolutePath = QDir(project.resourceRootPath()).filePath(normalizedPath);
+    const QPixmap pixmap(absolutePath);
+    if (pixmap.isNull()) {
+        return QSize();
+    }
+
+    return pixmap.size();
+}
+
+DocumentOperationResult MainWindow::applyResourceToNodeWithSpriteAutoSize(
+    const QString &nodeId,
+    const QString &resourcePath)
+{
+    const NodeModel *rootNode = context_.documentModule().rootNodeModel();
+    const NodeModel *node = rootNode != nullptr ? findNodeById(*rootNode, nodeId) : nullptr;
+    if (node == nullptr) {
+        DocumentOperationResult result;
+        result.success = false;
+        result.message = QString("Node not found: %1").arg(nodeId);
+        return result;
+    }
+
+    if (node->type != "Sprite") {
+        return context_.commandModule().replaceResource(nodeId, resourcePath);
+    }
+
+    const bool shouldAutoSize = node->width == 0.0 && node->height == 0.0;
+    const QSize imageSize = shouldAutoSize ? resolveImagePixelSizeForResource(resourcePath) : QSize();
+    if (!imageSize.isEmpty()) {
+        QJsonObject replacedNode = node->rawObject;
+        replacedNode.insert("resource", resourcePath);
+        QJsonObject sizeObject = replacedNode.value("size").toObject();
+        sizeObject.insert("width", imageSize.width());
+        sizeObject.insert("height", imageSize.height());
+        replacedNode.insert("size", sizeObject);
+        return context_.commandModule().replaceNodeObject(nodeId, replacedNode);
+    }
+
+    return context_.commandModule().setNodeResource(nodeId, resourcePath);
+}
+
+DocumentOperationResult MainWindow::createSpriteNodeFromResource(
+    const QString &parentNodeId,
+    const QString &resourcePath,
+    double x,
+    double y)
+{
+    QJsonObject nodeObject = DocumentNodeFactory::createNode("Sprite");
+
+    QJsonObject transform = nodeObject.value("transform").toObject();
+    transform.insert("x", x);
+    transform.insert("y", y);
+    nodeObject.insert("transform", transform);
+    nodeObject.insert("resource", resourcePath);
+
+    const QSize imageSize = resolveImagePixelSizeForResource(resourcePath);
+    if (!imageSize.isEmpty()) {
+        QJsonObject sizeObject = nodeObject.value("size").toObject();
+        sizeObject.insert("width", imageSize.width());
+        sizeObject.insert("height", imageSize.height());
+        nodeObject.insert("size", sizeObject);
+    }
+
+    return context_.commandModule().insertChildNode(parentNodeId, nodeObject);
+}
+
 void MainWindow::populateHierarchyTree()
 {
     hierarchy_tree_->blockSignals(true);
@@ -5892,7 +5970,7 @@ void MainWindow::updateInspectorPanel()
                 selectedNode->rawObject.value("resource").toString(),
                 tr("Update Resource Failed"),
                 [this, nodeId = selectedNode->nodeId](const QString &resourcePath) {
-                    return context_.commandModule().setNodeResource(nodeId, resourcePath);
+                    return applyResourceToNodeWithSpriteAutoSize(nodeId, resourcePath);
                 });
         } else {
             resourceEdit = new QLineEdit(selectedNode->rawObject.value("resource").toString(), inspector_content_);
@@ -5903,6 +5981,25 @@ void MainWindow::updateInspectorPanel()
             });
         }
         inspector_form_layout_->addRow(tr("Resource"), resourceEdit);
+        if (selectedNode->type == "Sprite") {
+            auto *resetSizeButton = new QPushButton(tr("Reset To Image Size"), inspector_content_);
+            const QSize imageSize = resolveImagePixelSizeForResource(selectedNode->rawObject.value("resource").toString());
+            if (imageSize.isEmpty()) {
+                resetSizeButton->setEnabled(false);
+                resetSizeButton->setToolTip(tr("Current resource is unavailable or not a decodable image under resourceRoot."));
+            } else {
+                resetSizeButton->setToolTip(tr("Set size to %1 x %2").arg(imageSize.width()).arg(imageSize.height()));
+                connect(resetSizeButton, &QPushButton::clicked, this, [this, nodeId = selectedNode->nodeId, imageSize]() {
+                    QJsonObject sizeObject;
+                    sizeObject.insert("width", imageSize.width());
+                    sizeObject.insert("height", imageSize.height());
+                    handleDocumentResult(
+                        context_.commandModule().setNodeObjectField(nodeId, "size", sizeObject),
+                        tr("Reset Sprite Size Failed"));
+                });
+            }
+            inspector_form_layout_->addRow(tr("Size"), resetSizeButton);
+        }
         inspector_form_layout_->addRow(tr("Color"), makeColorEditor(selectedNode->rawObject, "color"));
 
         if (selectedNode->type == "ImageView") {
@@ -6651,7 +6748,7 @@ void MainWindow::applySelectedResourceToSelectedNode()
         return;
     }
 
-    const DocumentOperationResult result = context_.commandModule().replaceResource(selectedNode->nodeId, relativePath);
+    const DocumentOperationResult result = applyResourceToNodeWithSpriteAutoSize(selectedNode->nodeId, relativePath);
     if (result.success) {
         addRecentResourcePath(relativePath);
     }
@@ -6665,7 +6762,7 @@ void MainWindow::applyRecentResourceToSelectedNode(const QString &resourcePath)
         return;
     }
 
-    const DocumentOperationResult result = context_.commandModule().replaceResource(selectedNode->nodeId, resourcePath);
+    const DocumentOperationResult result = applyResourceToNodeWithSpriteAutoSize(selectedNode->nodeId, resourcePath);
     if (result.success) {
         addRecentResourcePath(resourcePath);
     }

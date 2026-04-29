@@ -152,6 +152,7 @@
 推荐面板项：
 
 - 图片资源选择器
+- 重置为原图尺寸（`Reset To Image Size`）按钮
 - 颜色选择器
 - 水平翻转开关
 - 垂直翻转开关
@@ -564,6 +565,8 @@
 ### 资源拖拽替换
 
 - 图片资源拖到 `Sprite` 或 `ImageView` 上时，替换对应 `resource`
+- `Sprite` 在 `size` 为 `0 x 0` 且新资源可解码为图片时，应在同一条命令内同时写入 `resource` 与图片原始尺寸
+- `Sprite` 若已有非零尺寸，替换图片资源时保持现有尺寸不变
 - 图片资源拖到 `Button` 上时，默认替换 `normalResource`
 - 图片资源拖到 `Layout` 背景字段上时，替换 `backgroundResource`
 - 不支持的替换行为必须拒绝并提示
