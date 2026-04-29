@@ -169,6 +169,14 @@ $env:COCOSEDITOR_QT_ROOT = 'D:/Qt/6.9.2/mingw_64'
 - `-Mode Mingw`: keep legacy MinGW + Ninja editor-only workflow.
 - `-Mode Msvc -Preset x64-debug`: build and run from CMake preset output (`out/build/x64-debug`), including `CocosRuntimePreview`.
 
+推荐在本仓库当前环境下使用以下构建命令（已验证可生成 `CocosEditor` 和 `CocosRuntimePreview`）：
+
+```powershell
+.\build.ps1 -Mode Msvc -QtRoot "D:/Qt/6.9.2/msvc2022_64"
+```
+
+说明：默认 `QtRoot` 是 `mingw_64`，若自动切到 `Msvc` 模式会出现工具链混用；显式指定 `-Mode Msvc` 和 MSVC 版 Qt 路径更稳定。
+
 Quick start (one-click with F5 runtime preview support):
 
 ```powershell

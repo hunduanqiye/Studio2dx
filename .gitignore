@@ -13,5 +13,3 @@ compile_commands.json
 *.exe
 *.dll
 *.pdb
-
-samples

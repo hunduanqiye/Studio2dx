@@ -1,0 +1,162 @@
+{
+    "animations": [
+    ],
+    "designResolution": {
+        "height": 720,
+        "width": 1280
+    },
+    "formatVersion": 1,
+    "rootNode": {
+        "anchor": {
+            "x": 0.5,
+            "y": 0.5
+        },
+        "backgroundCapInsets": {
+            "bottom": 0,
+            "left": 0,
+            "right": 0,
+            "top": 0
+        },
+        "backgroundResource": "ui/adaptive_demo/bg_space.png",
+        "backgroundScale9Enabled": false,
+        "children": [
+            {
+                "anchor": {
+                    "x": 0.5,
+                    "y": 0.5
+                },
+                "children": [
+                ],
+                "color": {
+                    "b": 255,
+                    "g": 244,
+                    "r": 233
+                },
+                "customData": {
+                },
+                "fontName": "",
+                "fontSize": 30,
+                "horizontalAlign": "center",
+                "id": "",
+                "locked": false,
+                "name": "TitleLabel",
+                "opacity": 255,
+                "size": {
+                    "height": 44,
+                    "width": 1100
+                },
+                "tag": 0,
+                "text": "ParticleSystem",
+                "transform": {
+                    "rotation": 0,
+                    "scaleX": 1,
+                    "scaleY": 1,
+                    "x": 640,
+                    "y": 620
+                },
+                "type": "Label",
+                "verticalAlign": "center",
+                "visible": true,
+                "zOrder": 5
+            },
+            {
+                "anchor": {
+                    "x": 0.5,
+                    "y": 0.5
+                },
+                "children": [
+                ],
+                "color": {
+                    "b": 236,
+                    "g": 206,
+                    "r": 173
+                },
+                "customData": {
+                },
+                "fontName": "",
+                "fontSize": 16,
+                "id": "",
+                "locked": false,
+                "name": "HintLabel",
+                "opacity": 255,
+                "size": {
+                    "height": 28,
+                    "width": 1100
+                },
+                "tag": 0,
+                "text": "Single control sample for editor/runtime parity check.",
+                "transform": {
+                    "rotation": 0,
+                    "scaleX": 1,
+                    "scaleY": 1,
+                    "x": 640,
+                    "y": 585
+                },
+                "type": "RichText",
+                "visible": true,
+                "zOrder": 5
+            },
+            {
+                "anchor": {
+                    "x": 0.5,
+                    "y": 0.5
+                },
+                "autoRemoveOnFinish": false,
+                "children": [
+                ],
+                "customData": {
+                },
+                "id": "",
+                "locked": false,
+                "name": "ParticleSystemSample",
+                "opacity": 255,
+                "plistResource": "",
+                "size": {
+                    "height": 220,
+                    "width": 220
+                },
+                "tag": 0,
+                "textureResource": "",
+                "transform": {
+                    "rotation": 0,
+                    "scaleX": 1,
+                    "scaleY": 1,
+                    "x": 640,
+                    "y": 340
+                },
+                "type": "ParticleSystem",
+                "visible": true,
+                "zOrder": 5
+            }
+        ],
+        "clippingEnabled": false,
+        "customData": {
+        },
+        "id": "",
+        "layoutType": "absolute",
+        "locked": false,
+        "name": "RootLayout",
+        "opacity": 255,
+        "padding": {
+            "bottom": 0,
+            "left": 0,
+            "right": 0,
+            "top": 0
+        },
+        "size": {
+            "height": 720,
+            "width": 1280
+        },
+        "tag": 0,
+        "transform": {
+            "rotation": 0,
+            "scaleX": 1,
+            "scaleY": 1,
+            "x": 640,
+            "y": 360
+        },
+        "type": "Layout",
+        "visible": true,
+        "zOrder": 0
+    }
+}
