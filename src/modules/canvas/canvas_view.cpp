@@ -1249,12 +1249,9 @@ void CanvasView::drawNode(
 
 void CanvasView::drawNodeBody(QPainter *painter, const NodeModel &node, const QPolygonF &polygon, const QRectF &bounds) const
 {
-    if (node.nodeId == "root") {
-        painter->setPen(QPen(QColor(60, 130, 205), 1.5, Qt::DashLine));
-        painter->setBrush(Qt::NoBrush);
-        painter->drawPolygon(polygon);
-        return;
-    }
+    const bool isRootNode = node.nodeId == "root";
+    const bool isSelected =
+        document_module_ != nullptr && document_module_->selection().selectedNodeIds.contains(node.nodeId);
 
     const int alpha = std::clamp(node.opacity, 0, 255);
     QColor outline(73, 91, 118, alpha);
@@ -1323,6 +1320,11 @@ void CanvasView::drawNodeBody(QPainter *painter, const NodeModel &node, const QP
 
     if (node.type == "Label" || node.type == "RichText" || node.type == "TextField") {
         // cocos2d-x ui::Text / ui::TextField / ui::RichText do not render a widget background.
+        return;
+    }
+
+    if (node.type == "Node" && !isSelected) {
+        // Keep Node visually empty in normal state to match runtime behavior.
         return;
     }
 
@@ -1663,6 +1665,12 @@ void CanvasView::drawNodeBody(QPainter *painter, const NodeModel &node, const QP
         !resourcePath.trimmed().isEmpty() && loadPixmap(resourcePath).isNull()) {
         drawMissingResourceLabel(resourcePath);
     }
+
+    if (isRootNode) {
+        painter->setBrush(Qt::NoBrush);
+        painter->setPen(QPen(QColor(60, 130, 205), 1.5, Qt::DashLine));
+        painter->drawPolygon(polygon);
+    }
 }
 
 void CanvasView::drawNodeLabel(QPainter *painter, const NodeModel &node, const QRectF &bounds) const
@@ -1698,6 +1706,9 @@ void CanvasView::drawNodeLabel(QPainter *painter, const NodeModel &node, const Q
 
         Qt::Alignment textAlignment = Qt::AlignCenter;
         if (node.type == "TextField") {
+            textAlignment = Qt::AlignLeft | Qt::AlignVCenter;
+        } else if (node.type == "RichText") {
+            // Runtime RichText currently has no align fields and renders text from left by default.
             textAlignment = Qt::AlignLeft | Qt::AlignVCenter;
         } else if (node.type != "Button") {
             const QString horizontal = node.rawObject.value("horizontalAlign").toString("center").toLower();
