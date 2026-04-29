@@ -24,6 +24,7 @@
 #include <QFormLayout>
 #include <QFrame>
 #include <QCheckBox>
+#include <QChildEvent>
 #include <QCloseEvent>
 #include <QHBoxLayout>
 #include <QHash>
@@ -902,6 +903,74 @@ private:
     QString resource_root_path_;
     std::function<void(const QString &resourcePath)> drop_handler_;
     std::function<void(const QString &message)> drop_error_handler_;
+};
+
+class InspectorSpinWheelGuard : public QObject
+{
+public:
+    using QObject::QObject;
+
+    void attach(QObject *root)
+    {
+        if (root == nullptr || tracked_objects_.contains(root)) {
+            return;
+        }
+
+        tracked_objects_.insert(root);
+        root->installEventFilter(this);
+        if (auto *spin = qobject_cast<QAbstractSpinBox *>(root)) {
+            spin->setFocusPolicy(Qt::StrongFocus);
+        }
+
+        for (QObject *child : root->children()) {
+            attach(child);
+        }
+    }
+
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override
+    {
+        if (event != nullptr && event->type() == QEvent::ChildAdded) {
+            auto *childEvent = static_cast<QChildEvent *>(event);
+            attach(childEvent->child());
+        }
+
+        if (event != nullptr && event->type() == QEvent::Wheel) {
+            QAbstractSpinBox *spin = spinBoxForObject(watched);
+            if (spin != nullptr && !isSpinBoxFocusActive(spin)) {
+                event->ignore();
+                return true;
+            }
+        }
+
+        return QObject::eventFilter(watched, event);
+    }
+
+private:
+    static QAbstractSpinBox *spinBoxForObject(QObject *object)
+    {
+        QObject *cursor = object;
+        while (cursor != nullptr) {
+            if (auto *spin = qobject_cast<QAbstractSpinBox *>(cursor)) {
+                return spin;
+            }
+            cursor = cursor->parent();
+        }
+        return nullptr;
+    }
+
+    static bool isSpinBoxFocusActive(const QAbstractSpinBox *spin)
+    {
+        if (spin == nullptr) {
+            return false;
+        }
+
+        QWidget *focusWidget = QApplication::focusWidget();
+        return focusWidget != nullptr &&
+               (focusWidget == spin || spin->isAncestorOf(focusWidget));
+    }
+
+    QSet<QObject *> tracked_objects_;
 };
 
 const NodeModel *findNodeById(const NodeModel &node, const QString &nodeId)
@@ -4042,6 +4111,8 @@ void MainWindow::setupInspectorDock()
     inspector_dock_->setObjectName("InspectorDock");
     inspector_dock_->setFeatures(QDockWidget::DockWidgetClosable | QDockWidget::DockWidgetMovable | QDockWidget::DockWidgetFloatable);
     inspector_content_ = new QWidget(inspector_dock_);
+    auto *spinWheelGuard = new InspectorSpinWheelGuard(inspector_content_);
+    spinWheelGuard->attach(inspector_content_);
     inspector_form_layout_ = new QFormLayout(inspector_content_);
     inspector_form_layout_->setContentsMargins(12, 12, 12, 12);
     inspector_form_layout_->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
