@@ -1,0 +1,311 @@
+﻿{
+    "formatVersion":  1,
+    "designResolution":  {
+                             "width":  1280,
+                             "height":  720
+                         },
+    "rootNode":  {
+                     "type":  "Layout",
+                     "name":  "RootLayout",
+                     "id":  "",
+                     "tag":  0,
+                     "transform":  {
+                                       "x":  640,
+                                       "y":  360,
+                                       "scaleX":  1,
+                                       "scaleY":  1,
+                                       "rotation":  0
+                                   },
+                     "size":  {
+                                  "width":  1280,
+                                  "height":  720
+                              },
+                     "anchor":  {
+                                    "x":  0.5,
+                                    "y":  0.5
+                                },
+                     "visible":  true,
+                     "locked":  false,
+                     "opacity":  255,
+                     "zOrder":  0,
+                     "children":  [
+                                      {
+                                          "type":  "Label",
+                                          "name":  "TitleLabel",
+                                          "id":  "",
+                                          "tag":  0,
+                                          "transform":  {
+                                                            "x":  640,
+                                                            "y":  620,
+                                                            "scaleX":  1,
+                                                            "scaleY":  1,
+                                                            "rotation":  0
+                                                        },
+                                          "size":  {
+                                                       "width":  1100,
+                                                       "height":  44
+                                                   },
+                                          "anchor":  {
+                                                         "x":  0.5,
+                                                         "y":  0.5
+                                                     },
+                                          "visible":  true,
+                                          "locked":  false,
+                                          "opacity":  255,
+                                          "zOrder":  5,
+                                          "children":  [
+
+                                                       ],
+                                          "customData":  {
+
+                                                         },
+                                          "text":  "PageView",
+                                          "fontName":  "",
+                                          "fontSize":  30,
+                                          "horizontalAlign":  "center",
+                                          "verticalAlign":  "center",
+                                          "color":  {
+                                                        "r":  233,
+                                                        "g":  244,
+                                                        "b":  255
+                                                    }
+                                      },
+                                      {
+                                          "type":  "RichText",
+                                          "name":  "HintLabel",
+                                          "id":  "",
+                                          "tag":  0,
+                                          "transform":  {
+                                                            "x":  640,
+                                                            "y":  585,
+                                                            "scaleX":  1,
+                                                            "scaleY":  1,
+                                                            "rotation":  0
+                                                        },
+                                          "size":  {
+                                                       "width":  1100,
+                                                       "height":  28
+                                                   },
+                                          "anchor":  {
+                                                         "x":  0.5,
+                                                         "y":  0.5
+                                                     },
+                                          "visible":  true,
+                                          "locked":  false,
+                                          "opacity":  255,
+                                          "zOrder":  5,
+                                          "children":  [
+
+                                                       ],
+                                          "customData":  {
+
+                                                         },
+                                          "text":  "Single control sample for editor/runtime parity check.",
+                                          "fontName":  "",
+                                          "fontSize":  16,
+                                          "color":  {
+                                                        "r":  173,
+                                                        "g":  206,
+                                                        "b":  236
+                                                    }
+                                      },
+                                      {
+                                          "type":  "PageView",
+                                          "name":  "PageViewSample",
+                                          "id":  "",
+                                          "tag":  0,
+                                          "transform":  {
+                                                            "x":  640,
+                                                            "y":  340,
+                                                            "scaleX":  1,
+                                                            "scaleY":  1,
+                                                            "rotation":  0
+                                                        },
+                                          "size":  {
+                                                       "width":  520,
+                                                       "height":  280
+                                                   },
+                                          "anchor":  {
+                                                         "x":  0.5,
+                                                         "y":  0.5
+                                                     },
+                                          "visible":  true,
+                                          "locked":  false,
+                                          "opacity":  255,
+                                          "zOrder":  5,
+                                          "children":  [
+                                                           {
+                                                               "type":  "Layout",
+                                                               "name":  "PageA",
+                                                               "id":  "",
+                                                               "tag":  0,
+                                                               "transform":  {
+                                                                                 "x":  260,
+                                                                                 "y":  140,
+                                                                                 "scaleX":  1,
+                                                                                 "scaleY":  1,
+                                                                                 "rotation":  0
+                                                                             },
+                                                               "size":  {
+                                                                            "width":  520,
+                                                                            "height":  280
+                                                                        },
+                                                               "anchor":  {
+                                                                              "x":  0.5,
+                                                                              "y":  0.5
+                                                                          },
+                                                               "visible":  true,
+                                                               "locked":  false,
+                                                               "opacity":  255,
+                                                               "zOrder":  5,
+                                                               "children":  [
+
+                                                                            ],
+                                                               "customData":  {
+
+                                                                              },
+                                                               "clippingEnabled":  false,
+                                                               "backgroundResource":  "ui/adaptive_demo/page_1.png",
+                                                               "backgroundScale9Enabled":  false,
+                                                               "backgroundCapInsets":  {
+                                                                                           "left":  0,
+                                                                                           "top":  0,
+                                                                                           "right":  0,
+                                                                                           "bottom":  0
+                                                                                       },
+                                                               "layoutType":  "absolute",
+                                                               "padding":  {
+                                                                               "left":  0,
+                                                                               "top":  0,
+                                                                               "right":  0,
+                                                                               "bottom":  0
+                                                                           }
+                                                           },
+                                                           {
+                                                               "type":  "Layout",
+                                                               "name":  "PageB",
+                                                               "id":  "",
+                                                               "tag":  0,
+                                                               "transform":  {
+                                                                                 "x":  260,
+                                                                                 "y":  140,
+                                                                                 "scaleX":  1,
+                                                                                 "scaleY":  1,
+                                                                                 "rotation":  0
+                                                                             },
+                                                               "size":  {
+                                                                            "width":  520,
+                                                                            "height":  280
+                                                                        },
+                                                               "anchor":  {
+                                                                              "x":  0.5,
+                                                                              "y":  0.5
+                                                                          },
+                                                               "visible":  true,
+                                                               "locked":  false,
+                                                               "opacity":  255,
+                                                               "zOrder":  5,
+                                                               "children":  [
+
+                                                                            ],
+                                                               "customData":  {
+
+                                                                              },
+                                                               "clippingEnabled":  false,
+                                                               "backgroundResource":  "ui/adaptive_demo/page_2.png",
+                                                               "backgroundScale9Enabled":  false,
+                                                               "backgroundCapInsets":  {
+                                                                                           "left":  0,
+                                                                                           "top":  0,
+                                                                                           "right":  0,
+                                                                                           "bottom":  0
+                                                                                       },
+                                                               "layoutType":  "absolute",
+                                                               "padding":  {
+                                                                               "left":  0,
+                                                                               "top":  0,
+                                                                               "right":  0,
+                                                                               "bottom":  0
+                                                                           }
+                                                           },
+                                                           {
+                                                               "type":  "Layout",
+                                                               "name":  "PageC",
+                                                               "id":  "",
+                                                               "tag":  0,
+                                                               "transform":  {
+                                                                                 "x":  260,
+                                                                                 "y":  140,
+                                                                                 "scaleX":  1,
+                                                                                 "scaleY":  1,
+                                                                                 "rotation":  0
+                                                                             },
+                                                               "size":  {
+                                                                            "width":  520,
+                                                                            "height":  280
+                                                                        },
+                                                               "anchor":  {
+                                                                              "x":  0.5,
+                                                                              "y":  0.5
+                                                                          },
+                                                               "visible":  true,
+                                                               "locked":  false,
+                                                               "opacity":  255,
+                                                               "zOrder":  5,
+                                                               "children":  [
+
+                                                                            ],
+                                                               "customData":  {
+
+                                                                              },
+                                                               "clippingEnabled":  false,
+                                                               "backgroundResource":  "ui/adaptive_demo/page_3.png",
+                                                               "backgroundScale9Enabled":  false,
+                                                               "backgroundCapInsets":  {
+                                                                                           "left":  0,
+                                                                                           "top":  0,
+                                                                                           "right":  0,
+                                                                                           "bottom":  0
+                                                                                       },
+                                                               "layoutType":  "absolute",
+                                                               "padding":  {
+                                                                               "left":  0,
+                                                                               "top":  0,
+                                                                               "right":  0,
+                                                                               "bottom":  0
+                                                                           }
+                                                           }
+                                                       ],
+                                          "customData":  {
+
+                                                         },
+                                          "direction":  "horizontal",
+                                          "pageIndex":  1,
+                                          "bounceEnabled":  true,
+                                          "indicatorEnabled":  true
+                                      }
+                                  ],
+                     "customData":  {
+
+                                    },
+                     "clippingEnabled":  false,
+                     "backgroundResource":  "ui/adaptive_demo/bg_space.png",
+                     "backgroundScale9Enabled":  false,
+                     "backgroundCapInsets":  {
+                                                 "left":  0,
+                                                 "top":  0,
+                                                 "right":  0,
+                                                 "bottom":  0
+                                             },
+                     "layoutType":  "absolute",
+                     "padding":  {
+                                     "left":  0,
+                                     "top":  0,
+                                     "right":  0,
+                                     "bottom":  0
+                                 }
+                 },
+    "animations":  [
+
+                   ]
+}

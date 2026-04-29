@@ -9,6 +9,16 @@
 1. 在编辑器中打开项目目录：`samples/ResolutionAdaptDemo`
 2. 打开文档：`res/ui/adaptive_demo/main.ui.json`
 
+## 单控件样例
+
+项目内提供“每个控件一个独立文件”的样例集合，目录如下：
+
+- `res/ui/control_samples/`
+
+索引说明文件：
+
+- `res/ui/control_samples/README.zh-CN.md`
+
 ## 适配演示点
 
 - `designResolution` 设为 `1280 x 720`。
