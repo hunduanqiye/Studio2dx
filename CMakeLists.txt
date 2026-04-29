@@ -46,6 +46,18 @@ qt_add_executable(CocosEditor
     src/ui/main_window.cpp
 )
 
+option(
+    COCOSEDITOR_ENABLE_RUNTIME_PREVIEW
+    "Build standalone cocos2d-x runtime preview executable when cocos2d-x source is available."
+    ON
+)
+set(
+    COCOSEDITOR_COCOS2DX_DIR
+    "${CMAKE_CURRENT_SOURCE_DIR}/third_party/cocos2d-x"
+    CACHE PATH
+    "Path to cocos2d-x source tree used by runtime preview."
+)
+
 target_link_libraries(CocosEditor
     PRIVATE
         Qt6::Core
@@ -61,6 +73,54 @@ target_include_directories(CocosEditor
 set_target_properties(CocosEditor PROPERTIES
     OUTPUT_NAME "CocosEditor"
 )
+
+if (COCOSEDITOR_ENABLE_RUNTIME_PREVIEW)
+    if (WIN32 AND NOT MSVC)
+        message(STATUS "Runtime preview disabled: selected cocos2d-x source requires MSVC on Windows, current compiler is not MSVC.")
+    elseif (EXISTS "${COCOSEDITOR_COCOS2DX_DIR}/CMakeLists.txt")
+        add_subdirectory(
+            "${COCOSEDITOR_COCOS2DX_DIR}"
+            "${CMAKE_BINARY_DIR}/third_party/cocos2d-x"
+            EXCLUDE_FROM_ALL
+        )
+
+        set(_cocos_target "")
+        foreach (_candidate IN ITEMS cocos2d cocos2d::cocos2d libcocos2d)
+            if (TARGET "${_candidate}")
+                set(_cocos_target "${_candidate}")
+                break()
+            endif ()
+        endforeach ()
+
+        if (_cocos_target STREQUAL "")
+            message(FATAL_ERROR "Unable to find a cocos2d-x library target after adding ${COCOSEDITOR_COCOS2DX_DIR}.")
+        endif ()
+
+        add_executable(CocosRuntimePreview
+            runtime/preview/main.cpp
+            runtime/cocos2d-x/CocosUIJsonLoader.h
+            runtime/cocos2d-x/CocosUIJsonLoader.cpp
+        )
+
+        target_include_directories(CocosRuntimePreview
+            PRIVATE
+                ${CMAKE_CURRENT_SOURCE_DIR}
+                ${COCOSEDITOR_COCOS2DX_DIR}/external
+                ${COCOSEDITOR_COCOS2DX_DIR}/external/rapidjson/include
+        )
+
+        target_link_libraries(CocosRuntimePreview
+            PRIVATE
+                ${_cocos_target}
+        )
+
+        set_target_properties(CocosRuntimePreview PROPERTIES
+            OUTPUT_NAME "CocosRuntimePreview"
+        )
+    else ()
+        message(STATUS "Runtime preview disabled: cocos2d-x source tree not found at ${COCOSEDITOR_COCOS2DX_DIR}.")
+    endif ()
+endif ()
 
 # Auto-deploy Qt runtime DLLs for local debugging on Windows.
 if (WIN32)

@@ -150,3 +150,25 @@ $env:COCOSEDITOR_QT_ROOT = 'D:/Qt/6.9.2/mingw_64'
 - 最后看 [docs/runtime-contract.md](./docs/runtime-contract.md) 定义运行时加载行为
 
 这几份文档应保持范围、交互规则、字段命名和错误策略一致。
+## Runtime Preview (cocos2d-x Host)
+
+- `Static Preview` stays in Qt and is used for editor-side visual checking.
+- `Quick Run Preview (F5)` exports a temporary JSON snapshot and launches `CocosRuntimePreview` to validate runtime behavior through `loadFromJson(path)`.
+
+### Engine Source
+
+- cocos2d-x source is tracked as a submodule:
+- path: `third_party/cocos2d-x`
+- repo: `https://github.com/hunduanqiye/colts`
+- branch: `master`
+
+### Build Notes
+
+- Default `build.ps1` uses `MinGW + Ninja` and builds `CocosEditor`.
+- With this cocos2d-x branch on Windows, runtime preview target requires `MSVC`.
+- Build runtime preview with MSVC preset:
+
+```powershell
+git submodule update --init --recursive
+cmd /c "call ""D:\Program Files\Microsoft Visual Studio\18\Community\Common7\Tools\VsDevCmd.bat"" -arch=x64 && cmake --preset x64-debug && cmake --build --preset x64-debug --target CocosRuntimePreview"
+```

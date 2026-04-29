@@ -334,6 +334,9 @@
 
 - The top-level menus are organized by workflow: `File`, `Edit`, `Node`, `Arrange`, `View`, `Resources`, `Tools`, `Window`, and `Help`.
 - Daily UI editing commands should stay in the primary workflow menus: project and document lifecycle in `File`, selection and clipboard in `Edit`, node mutations in `Node`, layout commands in `Arrange`, canvas preview/display options in `View`, and asset operations in `Resources`.
+- `Static Preview` in `View` uses Qt canvas rendering and remains an editor-side visual check.
+- `Quick Run Preview` in `View` exports a one-way JSON snapshot from `DocumentModule` to `.cocoseditor/preview/` and starts the standalone cocos2d-x runtime preview process.
+- Runtime preview launch is not a document mutation and must not enter undo/redo history.
 - Low-frequency migration, build, release check, and extension entries belong in `Tools` so they do not compete with daily editing commands.
 - Dock visibility and workspace reset belong in `Window`. Showing, hiding, tabbing, floating, or resetting panels is a view/workspace operation and must not enter undo history.
 - The default workspace follows a Unity-style Scene layout: `Hierarchy` on the left, `Inspector` with `Components` tabbed on the right, and `Project`, `Output`, `History`, and `Animation` tabbed at the bottom. The `Project` panel is a single file browser rooted at the current project directory. User-saved workspace state takes precedence over this default layout.

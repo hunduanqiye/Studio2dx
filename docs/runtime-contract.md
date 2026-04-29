@@ -525,3 +525,9 @@ cocos2d::Node* loadFromJson(const std::string& path);
 - `id` 是否需要在后续暴露查询接口
 - `Layout.padding` 未来是否要随着子节点布局参数一起生效
 - 是否需要增加结构化错误收集结果，而不仅是日志
+## Runtime Preview Host Integration
+
+- The editor runtime preview mode uses a separate executable host process (`CocosRuntimePreview`) instead of embedding cocos2d-x into the Qt editor process.
+- Preview data flow is one-way: `DocumentModel -> temporary JSON snapshot -> loadFromJson(path)`. Runtime preview must not write back to the open editor document.
+- The preview host sets `FileUtils` search paths (at least resource root and snapshot directory) before calling `loadFromJson(path)`.
+- `loadFromJson(path)` remains the runtime loading entry point and keeps the single-argument API contract in preview mode.

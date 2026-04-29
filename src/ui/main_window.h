@@ -84,6 +84,7 @@ private:
     void setDesignResolution();
     void switchOrientation();
     void showStaticPreview();
+    void showRuntimePreview();
     void setupWindow();
     void setupMenus();
     void setupMainToolBar();

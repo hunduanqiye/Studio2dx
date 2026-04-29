@@ -45,6 +45,7 @@
 #include <QMimeData>
 #include <QMouseEvent>
 #include <QPixmap>
+#include <QProcess>
 #include <QPushButton>
 #include <QDoubleSpinBox>
 #include <QScrollArea>
@@ -631,6 +632,32 @@ QString workspaceScriptPath(const QString &scriptName)
     }
 
     return QFileInfo(QDir::current().absoluteFilePath(scriptName)).absoluteFilePath();
+}
+
+QString runtimePreviewExecutableName()
+{
+#if defined(Q_OS_WIN)
+    return QStringLiteral("CocosRuntimePreview.exe");
+#else
+    return QStringLiteral("CocosRuntimePreview");
+#endif
+}
+
+QString runtimePreviewProgramPath()
+{
+    const QString executableName = runtimePreviewExecutableName();
+    const QDir appDir(QCoreApplication::applicationDirPath());
+    const QStringList candidates = {
+        appDir.filePath(executableName),
+        appDir.filePath(QString("../%1").arg(executableName)),
+        appDir.filePath(QString("../../%1").arg(executableName))};
+    for (const QString &candidate : candidates) {
+        if (QFileInfo::exists(candidate)) {
+            return QFileInfo(candidate).absoluteFilePath();
+        }
+    }
+
+    return QFileInfo(candidates.front()).absoluteFilePath();
 }
 
 class HierarchyTreeWidget : public QTreeWidget
@@ -3147,6 +3174,89 @@ void MainWindow::showStaticPreview()
     dialog.exec();
 }
 
+void MainWindow::showRuntimePreview()
+{
+    if (!context_.documentModule().hasOpenDocument()) {
+        return;
+    }
+
+    auto &projectModule = context_.projectModule();
+    if (!projectModule.hasOpenProject()) {
+        QMessageBox::information(this, tr("Runtime Preview"), tr("Open a project before running runtime preview."));
+        return;
+    }
+
+    if (!projectModule.resourceRootAvailable()) {
+        QMessageBox::warning(
+            this,
+            tr("Runtime Preview"),
+            tr("resourceRoot is unavailable. Fix project settings before runtime preview."));
+        return;
+    }
+
+    const QString previewProgramPath = runtimePreviewProgramPath();
+    if (!QFileInfo::exists(previewProgramPath)) {
+        QMessageBox::warning(
+            this,
+            tr("Runtime Preview"),
+            tr("Runtime preview executable was not found.\n\nExpected path:\n%1")
+                .arg(previewProgramPath));
+        return;
+    }
+
+    const QString previewDirectoryPath = QDir(projectModule.projectRootPath()).filePath(".cocoseditor/preview");
+    if (!QDir().mkpath(previewDirectoryPath)) {
+        QMessageBox::warning(
+            this,
+            tr("Runtime Preview"),
+            tr("Failed to prepare runtime preview directory.\n\n%1").arg(previewDirectoryPath));
+        return;
+    }
+
+    QString baseName = QFileInfo(context_.documentModule().displayName()).completeBaseName();
+    if (baseName.trimmed().isEmpty()) {
+        baseName = QStringLiteral("Untitled");
+    }
+    baseName = safeTemplateBaseName(baseName);
+    const QString timestamp = QDateTime::currentDateTimeUtc().toString("yyyyMMdd_HHmmss_zzz");
+    const QString snapshotPath = QDir(previewDirectoryPath).filePath(
+        QString("%1.runtime_preview.%2.ui.json").arg(baseName, timestamp));
+
+    const DocumentOperationResult exportResult = context_.documentModule().exportDocument(snapshotPath);
+    if (!exportResult.success) {
+        QMessageBox::warning(
+            this,
+            tr("Runtime Preview"),
+            tr("Failed to export runtime preview snapshot.\n\n%1").arg(exportResult.message));
+        return;
+    }
+
+    const QString resourceRootPath = QFileInfo(projectModule.resourceRootPath()).absoluteFilePath();
+    QStringList arguments;
+    arguments << "--json" << QFileInfo(snapshotPath).absoluteFilePath();
+    arguments << "--resource-root" << resourceRootPath;
+    arguments << "--width" << QString::number(context_.documentModule().designWidth());
+    arguments << "--height" << QString::number(context_.documentModule().designHeight());
+
+    qint64 previewProcessId = 0;
+    const bool started = QProcess::startDetached(
+        previewProgramPath,
+        arguments,
+        QFileInfo(previewProgramPath).absolutePath(),
+        &previewProcessId);
+    if (!started) {
+        QMessageBox::warning(
+            this,
+            tr("Runtime Preview"),
+            tr("Failed to launch runtime preview executable.\n\n%1").arg(previewProgramPath));
+        return;
+    }
+
+    statusBar()->showMessage(
+        tr("Runtime preview started (PID %1).").arg(previewProcessId),
+        4000);
+}
+
 void MainWindow::setupWindow()
 {
     resize(1280, 800);
@@ -3291,7 +3401,7 @@ void MainWindow::setupMenus()
     switch_orientation_action_ = view_menu_->addAction(tr("Switch Orientation"), this, &MainWindow::switchOrientation);
     view_menu_->addSeparator();
     static_preview_action_ = view_menu_->addAction(tr("Static Preview"), this, &MainWindow::showStaticPreview);
-    quick_preview_action_ = view_menu_->addAction(tr("Quick Run Preview"), this, &MainWindow::showStaticPreview);
+    quick_preview_action_ = view_menu_->addAction(tr("Quick Run Preview"), this, &MainWindow::showRuntimePreview);
     quick_preview_action_->setShortcut(QKeySequence(Qt::Key_F5));
     view_menu_->addSeparator();
     rulers_action_ = view_menu_->addAction(tr("Rulers"), [this](bool checked) {
@@ -3381,7 +3491,7 @@ void MainWindow::setupMenus()
     describeAction(toggle_lock_action_, tr("Toggle whether the selected node can be hit or moved on the canvas."));
     describeAction(toggle_visibility_action_, tr("Toggle the selected node visibility."));
     describeAction(delete_action_, tr("Delete the selected non-root node."));
-    describeAction(quick_preview_action_, tr("Open a static preview of the current UI document."));
+    describeAction(quick_preview_action_, tr("Run the current UI document in the cocos2d-x runtime preview executable."));
     describeAction(apply_resource_action_, tr("Apply the selected resource to the selected node."));
     describeAction(apply_recent_resource_action_, tr("Apply the currently selected recent resource to the selected node."));
     describeAction(locate_resource_action_, tr("Select nodes that reference the current resource."));
@@ -4663,7 +4773,7 @@ void MainWindow::refreshUiState()
     design_resolution_action_->setEnabled(hasDocument);
     switch_orientation_action_->setEnabled(hasDocument);
     static_preview_action_->setEnabled(hasDocument);
-    quick_preview_action_->setEnabled(hasDocument);
+    quick_preview_action_->setEnabled(hasDocument && hasProject);
     rulers_action_->setEnabled(hasDocument);
     reference_lines_action_->setEnabled(hasDocument);
     parent_links_action_->setEnabled(hasDocument);

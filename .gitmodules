@@ -1,0 +1,4 @@
+[submodule "third_party/cocos2d-x"]
+	path = third_party/cocos2d-x
+	url = https://github.com/hunduanqiye/colts
+	branch = master

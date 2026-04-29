@@ -60,6 +60,8 @@ Relevant docs:
 ## Runtime Bridge
 
 - `runtime/cocos2d-x/CocosUIJsonLoader.*`: cocos2d-x runtime loader for exported UI JSON.
+- `runtime/preview/main.cpp`: standalone runtime preview host process (`CocosRuntimePreview`) that launches cocos2d-x and calls `loadFromJson(path)`.
+- `third_party/cocos2d-x/`: third-party cocos2d-x engine source (git submodule), used by the runtime preview target.
 
 Relevant docs:
 

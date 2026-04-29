@@ -3,7 +3,7 @@
 #include "cocos2d.h"
 #include "ui/CocosGUI.h"
 
-#include "json/document.h"
+#include "rapidjson/document.h"
 
 #include <algorithm>
 #include <string>
