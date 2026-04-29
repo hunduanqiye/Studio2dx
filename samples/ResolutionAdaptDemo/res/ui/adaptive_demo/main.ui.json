@@ -822,7 +822,14 @@
             "bounceEnabled": true,
             "scrollBarEnabled": true,
             "clippingEnabled": true,
-            "backgroundResource": "ui/adaptive_demo/scroll_bg.png"
+            "backgroundResource": "ui/adaptive_demo/scroll_bg.png",
+            "backgroundScale9Enabled": true,
+            "backgroundCapInsets": {
+              "left": 8,
+              "top": 8,
+              "right": 8,
+              "bottom": 8
+            }
           },
           {
             "type": "PageView",

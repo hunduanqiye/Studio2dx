@@ -6,6 +6,7 @@
 #include <QHash>
 #include <QJsonObject>
 #include <QLineF>
+#include <QSizeF>
 #include <QString>
 #include <QStringList>
 #include <QTransform>
@@ -19,6 +20,7 @@ class QMouseEvent;
 class QPainter;
 class QPainterPath;
 class QPaintEvent;
+class QFont;
 class QDragEnterEvent;
 class QDropEvent;
 class QWheelEvent;
@@ -78,6 +80,12 @@ protected:
     void wheelEvent(QWheelEvent *event) override;
 
 private:
+    struct ContainerPreviewState
+    {
+        QVector<NodeModel> orderedChildren;
+        QTransform childParentContentToWorld;
+    };
+
     struct HitRegion
     {
         QString nodeId;
@@ -142,6 +150,11 @@ private:
         const NodeModel &node,
         const QPolygonF &polygon,
         const QTransform &contentToWorld) const;
+    void drawPageViewIndicator(
+        QPainter *painter,
+        const NodeModel &node,
+        const QTransform &contentToWorld,
+        const QRectF &bounds) const;
     void drawBoxSelection(QPainter *painter) const;
     void drawSnapLines(QPainter *painter) const;
     QTransform nodeContentToWorld(const NodeModel &node, const QTransform &parentContentToWorld) const;
@@ -173,6 +186,11 @@ private:
     NodeModel nodeWithAnimationPreview(const NodeModel &node) const;
     bool shouldClipChildren(const NodeModel &node) const;
     QPainterPath clipPathForNode(const QPolygonF &polygon, const QRectF &bounds) const;
+    ContainerPreviewState buildContainerPreviewState(
+        const NodeModel &node,
+        const QTransform &contentToWorld) const;
+    QString runtimeLikeFontFamily(const QString &fontName, const QString &nodeType) const;
+    QFont runtimeLikeFont(const NodeModel &node, double pointSize) const;
     int pageViewPreviewChildIndex(const NodeModel &node) const;
 
     DocumentModule *document_module_ = nullptr;
@@ -191,6 +209,8 @@ private:
     BoxSelectionState box_selection_;
     QVector<QLineF> snap_lines_;
     QHash<QString, QJsonObject> animation_preview_overrides_;
+    mutable QHash<QString, QString> loaded_font_family_cache_;
+    mutable QHash<QString, QString> runtime_like_default_font_family_cache_;
     QString animation_preview_label_;
     std::function<void(const QString &nodeId, bool toggleSelection)> select_node_handler_;
     std::function<void(const QStringList &nodeIds, const QString &primaryNodeId)> select_nodes_handler_;

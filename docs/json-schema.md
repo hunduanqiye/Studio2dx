@@ -384,6 +384,8 @@
 | `scrollBarEnabled` | `boolean` | 否 | `true` | 是否显示滚动条 |
 | `clippingEnabled` | `boolean` | 否 | `true` | 是否裁剪到视口 |
 | `backgroundResource` | `string` | 否 | `""` | 背景图资源路径 |
+| `backgroundScale9Enabled` | `boolean` | 否 | `false` | 背景图是否启用九宫格 |
+| `backgroundCapInsets` | `object` | 否 | `0` 边距 | 背景图九宫格边距 |
 
 `innerSize` 使用与 `size` 相同的结构：
 
@@ -403,6 +405,7 @@
 - `size` 表示 ScrollView 视口尺寸
 - `innerSize` 表示可滚动内容尺寸，通常不小于视口尺寸
 - `backgroundResource` 为空时表示无背景图
+- `backgroundScale9Enabled` 为 `true` 时使用 `backgroundCapInsets` 进行九宫格拉伸
 
 ### `ListView`
 

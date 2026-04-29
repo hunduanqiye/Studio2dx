@@ -355,6 +355,8 @@
 - `scrollBarEnabled`
 - `clippingEnabled`
 - `backgroundResource`
+- `backgroundScale9Enabled`
+- `backgroundCapInsets`
 
 推荐面板项：
 
@@ -364,6 +366,8 @@
 - 滚动条开关
 - 裁剪开关
 - 背景图资源选择器
+- 背景九宫格开关
+- 背景九宫格边距输入
 
 ### 子节点规则
 
@@ -380,6 +384,12 @@
 ### 用途
 
 `ListView` 是线性滚动容器，用于静态 UI 中按水平或垂直方向排列子项。
+
+### 画布表现
+
+- 画布静态预览优先贴近 runtime：子项位置按 `direction/gravity/itemMargin` 进行线性布局近似计算，而不是直接使用子项原始 transform
+- `ListView` 子内容区域偏移遵循统一 inner-container 规则，与 `ScrollView/PageView` 保持一致
+- 启用裁剪时，列表项可见范围按容器视口裁剪
 
 ### 属性面板
 
@@ -406,6 +416,12 @@
 ### 用途
 
 `PageView` 是分页滚动容器，用于静态 UI 中组织多个页面。
+
+### 画布表现
+
+- 画布静态预览优先贴近 runtime：页面按顺序进行横向/纵向布局并保持视口裁剪，不再只渲染单页
+- `pageIndex` 在静态预览中体现当前页位置关系（包含相邻页可能露出效果）
+- `indicatorEnabled == true` 且页数大于 1 时，画布显示简化分页指示器，并高亮当前页
 
 ### 属性面板
 

@@ -98,18 +98,70 @@ cocos2d::Color3B colorValue(const JsonValue &object, const char *field, const co
         static_cast<unsigned char>(clampValue(intValue(*color, "b", fallback.b), 0, 255)));
 }
 
-cocos2d::Rect rectValue(const JsonValue &object, const char *field)
+struct EdgeInsets
 {
-    const JsonValue *rect = objectValue(object, field);
-    if (rect == nullptr) {
+    float left = 0.0F;
+    float top = 0.0F;
+    float right = 0.0F;
+    float bottom = 0.0F;
+    bool exists = false;
+};
+
+EdgeInsets edgeInsetsValue(const JsonValue &object, const char *field)
+{
+    const JsonValue *insets = objectValue(object, field);
+    if (insets == nullptr) {
+        return EdgeInsets{};
+    }
+
+    EdgeInsets result;
+    result.left = std::max(0.0F, floatValue(*insets, "left", 0.0F));
+    result.top = std::max(0.0F, floatValue(*insets, "top", 0.0F));
+    result.right = std::max(0.0F, floatValue(*insets, "right", 0.0F));
+    result.bottom = std::max(0.0F, floatValue(*insets, "bottom", 0.0F));
+    result.exists = true;
+    return result;
+}
+
+cocos2d::Rect capInsetsRectFromEdges(const EdgeInsets &insets, const cocos2d::Size &textureSize)
+{
+    if (!insets.exists) {
         return cocos2d::Rect::ZERO;
     }
 
-    return cocos2d::Rect(
-        floatValue(*rect, "left", 0.0F),
-        floatValue(*rect, "top", 0.0F),
-        floatValue(*rect, "right", 0.0F),
-        floatValue(*rect, "bottom", 0.0F));
+    // Preserve cocos2d-x default behavior for all-zero capInsets:
+    // Scale9Sprite::setCapInsets(Rect::ZERO) falls back to 1/3 slicing.
+    if (insets.left == 0.0F && insets.top == 0.0F && insets.right == 0.0F && insets.bottom == 0.0F) {
+        return cocos2d::Rect::ZERO;
+    }
+
+    if (textureSize.width <= 0.0F || textureSize.height <= 0.0F) {
+        return cocos2d::Rect(insets.left, insets.top, insets.right, insets.bottom);
+    }
+
+    float left = std::min(insets.left, textureSize.width);
+    float right = std::min(insets.right, textureSize.width - left);
+    float top = std::min(insets.top, textureSize.height);
+    float bottom = std::min(insets.bottom, textureSize.height - top);
+    float centerWidth = textureSize.width - left - right;
+    float centerHeight = textureSize.height - top - bottom;
+
+    // Keep a minimally valid center rect if authored insets are too aggressive.
+    if (centerWidth <= 0.0F) {
+        centerWidth = 1.0F;
+        if (left >= textureSize.width) {
+            left = std::max(0.0F, textureSize.width - 1.0F);
+        }
+    }
+    if (centerHeight <= 0.0F) {
+        centerHeight = 1.0F;
+        if (bottom >= textureSize.height) {
+            bottom = std::max(0.0F, textureSize.height - 1.0F);
+        }
+    }
+
+    // cocos2d::Rect origin is bottom-left; 'top' is consumed in center height calculation.
+    return cocos2d::Rect(left, bottom, centerWidth, centerHeight);
 }
 
 cocos2d::Size sizeValue(const JsonValue &object, const char *field, const cocos2d::Size &fallback)
@@ -256,7 +308,8 @@ cocos2d::Node *createNodeForType(const JsonValue &nodeObject, const std::string 
         auto *imageView = cocos2d::ui::ImageView::create(resource);
         imageView->setScale9Enabled(boolValue(nodeObject, "scale9Enabled", false));
         if (boolValue(nodeObject, "scale9Enabled", false)) {
-            imageView->setCapInsets(rectValue(nodeObject, "capInsets"));
+            const EdgeInsets insets = edgeInsetsValue(nodeObject, "capInsets");
+            imageView->setCapInsets(capInsetsRectFromEdges(insets, imageView->getVirtualRendererSize()));
         }
         imageView->setColor(colorValue(nodeObject, "color", cocos2d::Color3B::WHITE));
         return imageView;
@@ -272,7 +325,8 @@ cocos2d::Node *createNodeForType(const JsonValue &nodeObject, const std::string 
         auto *button = cocos2d::ui::Button::create(normalResource, pressedResource, disabledResource);
         button->setScale9Enabled(boolValue(nodeObject, "scale9Enabled", false));
         if (boolValue(nodeObject, "scale9Enabled", false)) {
-            button->setCapInsets(rectValue(nodeObject, "capInsets"));
+            const EdgeInsets insets = edgeInsetsValue(nodeObject, "capInsets");
+            button->setCapInsets(capInsetsRectFromEdges(insets, button->getNormalTextureSize()));
         }
 
         const std::string titleText = stringValue(nodeObject, "titleText", "");
@@ -312,7 +366,9 @@ cocos2d::Node *createNodeForType(const JsonValue &nodeObject, const std::string 
             layout->setBackGroundImage(backgroundResource);
             layout->setBackGroundImageScale9Enabled(boolValue(nodeObject, "backgroundScale9Enabled", false));
             if (boolValue(nodeObject, "backgroundScale9Enabled", false)) {
-                layout->setBackGroundImageCapInsets(rectValue(nodeObject, "backgroundCapInsets"));
+                const EdgeInsets insets = edgeInsetsValue(nodeObject, "backgroundCapInsets");
+                layout->setBackGroundImageCapInsets(
+                    capInsetsRectFromEdges(insets, layout->getBackGroundImageTextureSize()));
             }
         }
         return layout;
@@ -330,6 +386,13 @@ cocos2d::Node *createNodeForType(const JsonValue &nodeObject, const std::string 
         if (!backgroundResource.empty()) {
             logMissingResource(file, name, type, "backgroundResource", backgroundResource);
             scrollView->setBackGroundImage(backgroundResource);
+            const bool backgroundScale9Enabled = boolValue(nodeObject, "backgroundScale9Enabled", false);
+            scrollView->setBackGroundImageScale9Enabled(backgroundScale9Enabled);
+            if (backgroundScale9Enabled) {
+                const EdgeInsets insets = edgeInsetsValue(nodeObject, "backgroundCapInsets");
+                scrollView->setBackGroundImageCapInsets(
+                    capInsetsRectFromEdges(insets, scrollView->getBackGroundImageTextureSize()));
+            }
         }
         return scrollView;
     }
@@ -349,7 +412,6 @@ cocos2d::Node *createNodeForType(const JsonValue &nodeObject, const std::string 
     if (type == "PageView") {
         auto *pageView = cocos2d::ui::PageView::create();
         pageView->setDirection(pageDirectionValue(stringValue(nodeObject, "direction", "horizontal")));
-        pageView->setCurrentPageIndex(static_cast<ssize_t>(intValue(nodeObject, "pageIndex", 0)));
         pageView->setBounceEnabled(boolValue(nodeObject, "bounceEnabled", false));
         pageView->setIndicatorEnabled(boolValue(nodeObject, "indicatorEnabled", false));
         return pageView;
@@ -363,7 +425,8 @@ cocos2d::Node *createNodeForType(const JsonValue &nodeObject, const std::string 
         loadingBar->setDirection(loadingBarDirectionValue(stringValue(nodeObject, "direction", "leftToRight")));
         loadingBar->setScale9Enabled(boolValue(nodeObject, "scale9Enabled", false));
         if (boolValue(nodeObject, "scale9Enabled", false)) {
-            loadingBar->setCapInsets(rectValue(nodeObject, "capInsets"));
+            const EdgeInsets insets = edgeInsetsValue(nodeObject, "capInsets");
+            loadingBar->setCapInsets(capInsetsRectFromEdges(insets, loadingBar->getVirtualRendererSize()));
         }
         loadingBar->setColor(colorValue(nodeObject, "color", cocos2d::Color3B::WHITE));
         return loadingBar;
@@ -389,7 +452,8 @@ cocos2d::Node *createNodeForType(const JsonValue &nodeObject, const std::string 
         slider->setPercent(intValue(nodeObject, "percent", 50));
         slider->setScale9Enabled(boolValue(nodeObject, "scale9Enabled", false));
         if (boolValue(nodeObject, "scale9Enabled", false)) {
-            slider->setCapInsets(rectValue(nodeObject, "capInsets"));
+            const EdgeInsets insets = edgeInsetsValue(nodeObject, "capInsets");
+            slider->setCapInsets(capInsetsRectFromEdges(insets, slider->getVirtualRendererSize()));
         }
         return slider;
     }
@@ -551,7 +615,25 @@ cocos2d::Node *buildNodeTree(const JsonValue &nodeObject, const std::string &fil
         if (child == nullptr) {
             continue;
         }
+
+        if (auto *pageView = dynamic_cast<cocos2d::ui::PageView *>(node)) {
+            if (auto *page = dynamic_cast<cocos2d::ui::Widget *>(child)) {
+                pageView->addPage(page);
+                continue;
+            }
+        }
+
         node->addChild(child, intValue(childObject, "zOrder", 0));
+    }
+
+    if (auto *pageView = dynamic_cast<cocos2d::ui::PageView *>(node)) {
+        const auto &items = pageView->getItems();
+        if (!items.empty()) {
+            const int requestedPageIndex = intValue(nodeObject, "pageIndex", 0);
+            const int maxPageIndex = static_cast<int>(items.size() - 1);
+            const ssize_t pageIndex = static_cast<ssize_t>(clampValue(requestedPageIndex, 0, maxPageIndex));
+            pageView->setCurrentPageIndex(pageIndex);
+        }
     }
 
     return node;

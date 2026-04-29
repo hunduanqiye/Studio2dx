@@ -3,13 +3,18 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QFont>
+#include <QFontDatabase>
+#include <QFontInfo>
 #include <QJsonObject>
+#include <QJsonValue>
 #include <QLineF>
 #include <QMimeData>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
 #include <QPixmap>
+#include <QTextBoundaryFinder>
+#include <QStringList>
 #include <QWheelEvent>
 
 #include <algorithm>
@@ -30,6 +35,7 @@ constexpr double kDragThreshold = 4.0;
 constexpr double kSnapThresholdScreen = 8.0;
 constexpr double kFitViewportMargin = 48.0;
 constexpr double kMaximumNodeCoordinate = 999999.0;
+constexpr double kRuntimeTextMetricCompensation = 1.0;
 
 QColor colorFromObject(const QJsonObject &object, const QString &fieldName, const QColor &fallback)
 {
@@ -58,6 +64,9 @@ bool usesScale9Preview(const NodeModel &node)
     if (node.type == "Layout") {
         return node.rawObject.value("backgroundScale9Enabled").toBool(false);
     }
+    if (node.type == "ScrollView") {
+        return node.rawObject.value("backgroundScale9Enabled").toBool(false);
+    }
     if (node.type == "ImageView" || node.type == "Button" || node.type == "LoadingBar") {
         return node.rawObject.value("scale9Enabled").toBool(false);
     }
@@ -67,23 +76,20 @@ bool usesScale9Preview(const NodeModel &node)
 
 QJsonObject capInsetsForNode(const NodeModel &node)
 {
-    if (node.type == "Layout") {
+    if (node.type == "Layout" || node.type == "ScrollView") {
         return node.rawObject.value("backgroundCapInsets").toObject();
     }
 
     return node.rawObject.value("capInsets").toObject();
 }
 
-int clampedInset(const QJsonObject &insets, const QString &fieldName, int fallback)
-{
-    return std::max(0, insets.value(fieldName).toInt(fallback));
-}
-
 bool drawScale9Pixmap(
     QPainter *painter,
     const QRectF &targetBounds,
     const QPixmap &pixmap,
-    const QJsonObject &insets)
+    const QJsonObject &insets,
+    double edgeScaleX = 1.0,
+    double edgeScaleY = 1.0)
 {
     if (painter == nullptr || pixmap.isNull() || !targetBounds.isValid()) {
         return false;
@@ -95,10 +101,19 @@ bool drawScale9Pixmap(
         return false;
     }
 
-    int left = clampedInset(insets, "left", 0);
-    int top = clampedInset(insets, "top", 0);
-    int right = clampedInset(insets, "right", 0);
-    int bottom = clampedInset(insets, "bottom", 0);
+    // JSON keeps edge insets. Runtime converts these to cocos Rect capInsets.
+    // Here we apply the effective edge-based 9-slice directly for preview parity.
+    int left = std::max(0, insets.value("left").toInt(0));
+    int top = std::max(0, insets.value("top").toInt(0));
+    int right = std::max(0, insets.value("right").toInt(0));
+    int bottom = std::max(0, insets.value("bottom").toInt(0));
+
+    if (left == 0 && top == 0 && right == 0 && bottom == 0) {
+        left = sourceWidth / 3;
+        top = sourceHeight / 3;
+        right = sourceWidth / 3;
+        bottom = sourceHeight / 3;
+    }
 
     left = std::min(left, sourceWidth);
     right = std::min(right, std::max(0, sourceWidth - left));
@@ -107,14 +122,17 @@ bool drawScale9Pixmap(
 
     const int centerWidth = sourceWidth - left - right;
     const int centerHeight = sourceHeight - top - bottom;
+
     if (centerWidth <= 0 || centerHeight <= 0) {
         return false;
     }
 
-    double targetLeft = left;
-    double targetRight = right;
-    double targetTop = top;
-    double targetBottom = bottom;
+    edgeScaleX = std::max(0.0, edgeScaleX);
+    edgeScaleY = std::max(0.0, edgeScaleY);
+    double targetLeft = left * edgeScaleX;
+    double targetRight = right * edgeScaleX;
+    double targetTop = top * edgeScaleY;
+    double targetBottom = bottom * edgeScaleY;
     double targetCenterWidth = targetBounds.width() - targetLeft - targetRight;
     double targetCenterHeight = targetBounds.height() - targetTop - targetBottom;
 
@@ -182,20 +200,159 @@ bool drawScale9Pixmap(
     return true;
 }
 
-QTransform childParentContentToWorld(const NodeModel &parentNode, const QTransform &parentContentToWorld)
+bool isWhiteColor(const QColor &color)
 {
-    QTransform result = parentContentToWorld;
-    if (parentNode.type != "ScrollView" && parentNode.type != "ListView") {
-        return result;
+    return color.red() == 255 && color.green() == 255 && color.blue() == 255;
+}
+
+QPixmap colorMultipliedPixmap(const QPixmap &pixmap, const QColor &tint)
+{
+    if (pixmap.isNull() || isWhiteColor(tint)) {
+        return pixmap;
     }
 
-    const QJsonObject innerSize = parentNode.rawObject.value("innerSize").toObject();
-    const double innerWidth = innerSize.value("width").toDouble(parentNode.width);
-    const double innerHeight = innerSize.value("height").toDouble(parentNode.height);
-    const double offsetX = std::min(0.0, parentNode.width - innerWidth);
-    const double offsetY = std::min(0.0, parentNode.height - innerHeight);
-    result.translate(offsetX, offsetY);
-    return result;
+    QImage image = pixmap.toImage().convertToFormat(QImage::Format_ARGB32_Premultiplied);
+    QPainter painter(&image);
+    painter.setCompositionMode(QPainter::CompositionMode_Multiply);
+    painter.fillRect(image.rect(), QColor(tint.red(), tint.green(), tint.blue(), 255));
+    painter.end();
+    return QPixmap::fromImage(image);
+}
+
+void drawPixmapWithOptionalFlip(
+    QPainter *painter,
+    const QRectF &target,
+    const QPixmap &pixmap,
+    const QRectF &source,
+    bool flipX,
+    bool flipY)
+{
+    if (painter == nullptr || pixmap.isNull() || !target.isValid()) {
+        return;
+    }
+
+    painter->save();
+    if (flipX || flipY) {
+        painter->translate(target.center());
+        painter->scale(flipX ? -1.0 : 1.0, flipY ? -1.0 : 1.0);
+        const QRectF localRect(
+            -target.width() * 0.5,
+            -target.height() * 0.5,
+            target.width(),
+            target.height());
+        painter->drawPixmap(localRect, pixmap, source);
+    } else {
+        painter->drawPixmap(target, pixmap, source);
+    }
+    painter->restore();
+}
+
+bool drawPixmapToPolygon(
+    QPainter *painter,
+    const QPixmap &pixmap,
+    const QRectF &sourceRect,
+    const QPolygonF &targetPolygon)
+{
+    if (painter == nullptr || pixmap.isNull() || targetPolygon.size() < 4) {
+        return false;
+    }
+
+    const QRect sourceInt = sourceRect.toAlignedRect().intersected(pixmap.rect());
+    if (sourceInt.width() <= 0 || sourceInt.height() <= 0) {
+        return false;
+    }
+
+    const QPixmap sourcePixmap = sourceInt == pixmap.rect() ? pixmap : pixmap.copy(sourceInt);
+    if (sourcePixmap.isNull()) {
+        return false;
+    }
+
+    QPolygonF sourceQuad;
+    sourceQuad << QPointF(0.0, 0.0)
+               << QPointF(sourcePixmap.width(), 0.0)
+               << QPointF(sourcePixmap.width(), sourcePixmap.height())
+               << QPointF(0.0, sourcePixmap.height());
+
+    QPolygonF destinationQuad;
+    destinationQuad << targetPolygon.at(0)
+                    << targetPolygon.at(1)
+                    << targetPolygon.at(2)
+                    << targetPolygon.at(3);
+
+    QTransform transform;
+    if (!QTransform::quadToQuad(sourceQuad, destinationQuad, transform)) {
+        return false;
+    }
+
+    painter->save();
+    painter->setRenderHint(QPainter::SmoothPixmapTransform, true);
+    painter->setTransform(transform, true);
+    painter->drawPixmap(QPointF(0.0, 0.0), sourcePixmap);
+    painter->restore();
+    return true;
+}
+
+bool drawScale9PixmapWithOptionalFlip(
+    QPainter *painter,
+    const QRectF &targetBounds,
+    const QPixmap &pixmap,
+    const QJsonObject &insets,
+    bool flipX,
+    bool flipY,
+    double edgeScaleX = 1.0,
+    double edgeScaleY = 1.0)
+{
+    if (!flipX && !flipY) {
+        return drawScale9Pixmap(painter, targetBounds, pixmap, insets, edgeScaleX, edgeScaleY);
+    }
+
+    if (painter == nullptr || pixmap.isNull() || !targetBounds.isValid()) {
+        return false;
+    }
+
+    painter->save();
+    painter->translate(targetBounds.center());
+    painter->scale(flipX ? -1.0 : 1.0, flipY ? -1.0 : 1.0);
+    const QRectF localRect(
+        -targetBounds.width() * 0.5,
+        -targetBounds.height() * 0.5,
+        targetBounds.width(),
+        targetBounds.height());
+    const bool drew = drawScale9Pixmap(painter, localRect, pixmap, insets, edgeScaleX, edgeScaleY);
+    painter->restore();
+    return drew;
+}
+
+double clampedPercentValue(const QJsonObject &object, const QString &fieldName, double fallback)
+{
+    const QJsonValue value = object.value(fieldName);
+    double percent = fallback;
+    if (value.isDouble()) {
+        percent = value.toDouble(fallback);
+    } else if (value.isString()) {
+        bool ok = false;
+        const double parsed = value.toString().toDouble(&ok);
+        if (ok) {
+            percent = parsed;
+        }
+    }
+
+    return std::clamp(percent, 0.0, 100.0);
+}
+
+int utf8LikeLength(const QString &value)
+{
+    QTextBoundaryFinder finder(QTextBoundaryFinder::Grapheme, value);
+    int count = 0;
+    finder.toStart();
+    int position = finder.position();
+    while (position != -1) {
+        position = finder.toNextBoundary();
+        if (position != -1) {
+            ++count;
+        }
+    }
+    return count;
 }
 
 QVector<NodeModel> sortedChildren(const NodeModel &node)
@@ -205,6 +362,60 @@ QVector<NodeModel> sortedChildren(const NodeModel &node)
         return left.zOrder < right.zOrder;
     });
     return children;
+}
+
+QVector<NodeModel> orderedChildrenForContainer(const NodeModel &node)
+{
+    if (node.type == "ListView" || node.type == "PageView") {
+        return node.children;
+    }
+    return sortedChildren(node);
+}
+
+double previewScaledWidth(const NodeModel &node)
+{
+    return std::abs(node.width * node.scaleX);
+}
+
+double previewScaledHeight(const NodeModel &node)
+{
+    return std::abs(node.height * node.scaleY);
+}
+
+bool isFontFileCandidate(const QString &value)
+{
+    const QString trimmed = value.trimmed();
+    if (trimmed.isEmpty()) {
+        return false;
+    }
+
+    if (trimmed.contains('/') || trimmed.contains('\\')) {
+        return true;
+    }
+
+    const QString suffix = QFileInfo(trimmed).suffix().toLower();
+    return suffix == "ttf" || suffix == "ttc" || suffix == "otf" || suffix == "woff" || suffix == "woff2";
+}
+
+bool boolLikeValue(const QJsonObject &object, const QString &fieldName, bool fallback = false)
+{
+    const QJsonValue value = object.value(fieldName);
+    if (value.isBool()) {
+        return value.toBool();
+    }
+    if (value.isDouble()) {
+        return std::abs(value.toDouble()) > 1e-6;
+    }
+    if (value.isString()) {
+        const QString normalized = value.toString().trimmed().toLower();
+        if (normalized == "true" || normalized == "1" || normalized == "yes" || normalized == "on") {
+            return true;
+        }
+        if (normalized == "false" || normalized == "0" || normalized == "no" || normalized == "off") {
+            return false;
+        }
+    }
+    return fallback;
 }
 
 struct NodeBounds
@@ -774,9 +985,9 @@ void CanvasView::collectHitRegions(
         regions->push_back(region);
     }
 
-    const QTransform childParentToWorld = childParentContentToWorld(node, contentToWorld);
-    for (const NodeModel &child : sortedChildren(node)) {
-        collectHitRegions(regions, child, childParentToWorld, order);
+    const ContainerPreviewState state = buildContainerPreviewState(node, contentToWorld);
+    for (const NodeModel &child : state.orderedChildren) {
+        collectHitRegions(regions, child, state.childParentContentToWorld, order);
     }
 }
 
@@ -1022,24 +1233,17 @@ void CanvasView::drawNode(
         }
     }
 
-    if (effectiveNode.type == "PageView") {
-        const int pageChildIndex = pageViewPreviewChildIndex(effectiveNode);
-        if (pageChildIndex >= 0 && pageChildIndex < node.children.size()) {
-            drawNode(
-                painter,
-                node.children.at(pageChildIndex),
-                childParentContentToWorld(effectiveNode, contentToWorld),
-                depth + 1);
-        }
-    } else {
-        const QTransform childParentToWorld = childParentContentToWorld(effectiveNode, contentToWorld);
-        for (const NodeModel &child : sortedChildren(node)) {
-            drawNode(painter, child, childParentToWorld, depth + 1);
-        }
+    const ContainerPreviewState state = buildContainerPreviewState(effectiveNode, contentToWorld);
+    for (const NodeModel &child : state.orderedChildren) {
+        drawNode(painter, child, state.childParentContentToWorld, depth + 1);
     }
 
     if (clipApplied) {
         painter->restore();
+    }
+
+    if (effectiveNode.type == "PageView") {
+        drawPageViewIndicator(painter, effectiveNode, contentToWorld, bounds);
     }
 }
 
@@ -1117,32 +1321,347 @@ void CanvasView::drawNodeBody(QPainter *painter, const NodeModel &node, const QP
         return;
     }
 
-    const QString resourcePath = resourcePathForNode(node);
-    const QString absoluteResourcePath =
-        resourcePath.isEmpty() || resource_root_path_.isEmpty()
-            ? QString()
-            : QDir(resource_root_path_).filePath(resourcePath);
-    const QPixmap pixmap(absoluteResourcePath);
+    if (node.type == "Label" || node.type == "RichText" || node.type == "TextField") {
+        // cocos2d-x ui::Text / ui::TextField / ui::RichText do not render a widget background.
+        return;
+    }
 
-    if (!pixmap.isNull() && bounds.width() > 2.0 && bounds.height() > 2.0) {
-        painter->setOpacity(alpha / 255.0);
-        const bool drewScale9 = usesScale9Preview(node) &&
-                                drawScale9Pixmap(painter, bounds, pixmap, capInsetsForNode(node));
-        if (!drewScale9) {
-            painter->drawPixmap(bounds, pixmap, pixmap.rect());
+    const auto absoluteResourcePath = [this](const QString &resourcePath) -> QString {
+        if (resourcePath.trimmed().isEmpty() || resource_root_path_.isEmpty()) {
+            return QString();
         }
-        painter->setOpacity(1.0);
-    } else {
+        return QDir(resource_root_path_).filePath(resourcePath);
+    };
+    const auto loadPixmap = [&](const QString &resourcePath) -> QPixmap {
+        return QPixmap(absoluteResourcePath(resourcePath));
+    };
+    const auto drawFallbackBody = [&]() {
         painter->setBrush(fill);
         painter->setPen(QPen(outline, 1.2));
         painter->drawPolygon(polygon);
+    };
+    const auto drawMissingResourceLabel = [&](const QString &resourcePath) {
+        if (resourcePath.trimmed().isEmpty() || bounds.width() < 80.0 || bounds.height() < 28.0) {
+            return;
+        }
+        painter->setPen(QColor(146, 82, 56));
+        painter->drawText(
+            bounds.adjusted(6, 4, -6, -4),
+            Qt::AlignCenter | Qt::TextWordWrap,
+            tr("Missing\n%1").arg(QFileInfo(resourcePath).fileName()));
+    };
+    const auto nodeScreenScale = [&](double *scaleX, double *scaleY) {
+        if (scaleX == nullptr || scaleY == nullptr) {
+            return;
+        }
+        *scaleX = std::abs(node.scaleX) * effectiveZoom();
+        *scaleY = std::abs(node.scaleY) * effectiveZoom();
+        if (node.width > 1e-6 && polygon.size() >= 2) {
+            *scaleX = std::max(0.0, QLineF(polygon.at(0), polygon.at(1)).length() / node.width);
+        }
+        if (node.height > 1e-6 && polygon.size() >= 3) {
+            *scaleY = std::max(0.0, QLineF(polygon.at(1), polygon.at(2)).length() / node.height);
+        }
+    };
+
+    const auto drawTexturedRect = [&](const QString &resourcePath,
+                                      const QRectF &targetRect,
+                                      bool useScale9,
+                                      const QJsonObject &capInsets,
+                                      const QColor &tint,
+                                      bool flipX,
+                                      bool flipY,
+                                      const QRectF *sourceRectOverride,
+                                      const QPolygonF *targetPolygonOverride,
+                                      double scale9EdgeScaleX,
+                                      double scale9EdgeScaleY) -> bool {
+        const QPixmap sourcePixmap = loadPixmap(resourcePath);
+        if (sourcePixmap.isNull() || targetRect.width() <= 0.0 || targetRect.height() <= 0.0) {
+            return false;
+        }
+
+        const QPixmap drawPixmap = colorMultipliedPixmap(sourcePixmap, tint);
+        painter->setOpacity(alpha / 255.0);
+        bool drew = false;
+        if (useScale9 && sourceRectOverride == nullptr) {
+            drew = drawScale9PixmapWithOptionalFlip(
+                painter,
+                targetRect,
+                drawPixmap,
+                capInsets,
+                flipX,
+                flipY,
+                scale9EdgeScaleX,
+                scale9EdgeScaleY);
+        }
+
+        if (!drew) {
+            const QRectF sourceRect = sourceRectOverride == nullptr
+                                          ? QRectF(drawPixmap.rect())
+                                          : sourceRectOverride->intersected(QRectF(drawPixmap.rect()));
+            if (targetPolygonOverride != nullptr && !flipX && !flipY) {
+                drew = drawPixmapToPolygon(painter, drawPixmap, sourceRect, *targetPolygonOverride);
+            }
+            if (!drew) {
+                drawPixmapWithOptionalFlip(painter, targetRect, drawPixmap, sourceRect, flipX, flipY);
+                drew = true;
+            }
+        }
+        painter->setOpacity(1.0);
+        return drew;
+    };
+
+    if (node.type == "LoadingBar") {
+        const QString resourcePath = node.rawObject.value("resource").toString();
+        const double percent = clampedPercentValue(node.rawObject, "percent", 100.0) / 100.0;
+        const bool fillFromRight =
+            node.rawObject.value("direction").toString("leftToRight").toLower() == "righttoleft";
+        const double fillWidth = bounds.width() * percent;
+        const QRectF fillRect(
+            fillFromRight ? bounds.right() - fillWidth : bounds.left(),
+            bounds.top(),
+            std::max(0.0, fillWidth),
+            bounds.height());
+        const bool scale9Enabled = boolLikeValue(node.rawObject, "scale9Enabled", false);
+        const QColor tint = colorFromObject(node.rawObject, "color", QColor(255, 255, 255));
+        double scale9EdgeScaleX = 1.0;
+        double scale9EdgeScaleY = 1.0;
+        nodeScreenScale(&scale9EdgeScaleX, &scale9EdgeScaleY);
+
+        bool drew = false;
+        if (scale9Enabled) {
+            drew = drawTexturedRect(
+                resourcePath,
+                fillRect,
+                true,
+                node.rawObject.value("capInsets").toObject(),
+                tint,
+                false,
+                false,
+                nullptr,
+                nullptr,
+                scale9EdgeScaleX,
+                scale9EdgeScaleY);
+        } else {
+            const QPixmap pixmap = loadPixmap(resourcePath);
+            if (!pixmap.isNull() && fillRect.width() > 0.0 && fillRect.height() > 0.0) {
+                const QPixmap tinted = colorMultipliedPixmap(pixmap, tint);
+                const QRectF sourceRect(0.0, 0.0, tinted.width() * percent, tinted.height());
+                painter->setOpacity(alpha / 255.0);
+                drawPixmapWithOptionalFlip(painter, fillRect, tinted, sourceRect, false, false);
+                painter->setOpacity(1.0);
+                drew = true;
+            }
+        }
+
+        if (!drew) {
+            drawFallbackBody();
+        }
+        if (!resourcePath.trimmed().isEmpty() && loadPixmap(resourcePath).isNull()) {
+            drawMissingResourceLabel(resourcePath);
+        }
+        return;
     }
 
-    if ((node.type == "Sprite" || node.type == "ImageView" || node.type == "Button" || node.type == "Layout" ||
-         node.type == "LoadingBar" || node.type == "Slider" || node.type == "CheckBox") &&
-        pixmap.isNull() && !resourcePath.isEmpty() && bounds.width() >= 80.0 && bounds.height() >= 28.0) {
-        painter->setPen(QColor(146, 82, 56));
-        painter->drawText(bounds.adjusted(6, 4, -6, -4), Qt::AlignCenter | Qt::TextWordWrap, tr("Missing\n%1").arg(QFileInfo(resourcePath).fileName()));
+    if (node.type == "Slider") {
+        const QString barResource = node.rawObject.value("barResource").toString();
+        const QString progressResource = node.rawObject.value("progressResource").toString();
+        const QString thumbResource = node.rawObject.value("thumbResource").toString();
+        const double percent = clampedPercentValue(node.rawObject, "percent", 50.0) / 100.0;
+        const bool scale9Enabled = boolLikeValue(node.rawObject, "scale9Enabled", false);
+        const QJsonObject capInsets = node.rawObject.value("capInsets").toObject();
+        double scale9EdgeScaleX = 1.0;
+        double scale9EdgeScaleY = 1.0;
+        nodeScreenScale(&scale9EdgeScaleX, &scale9EdgeScaleY);
+
+        bool drewAny = false;
+        if (drawTexturedRect(
+                barResource,
+                bounds,
+                scale9Enabled,
+                capInsets,
+                QColor(255, 255, 255),
+                false,
+                false,
+                nullptr,
+                nullptr,
+                scale9EdgeScaleX,
+                scale9EdgeScaleY)) {
+            drewAny = true;
+        }
+
+        const QRectF progressRect(bounds.left(), bounds.top(), bounds.width() * percent, bounds.height());
+        if (!progressResource.trimmed().isEmpty() && progressRect.width() > 0.0 && progressRect.height() > 0.0) {
+            if (scale9Enabled) {
+                if (drawTexturedRect(
+                        progressResource,
+                        progressRect,
+                        true,
+                        capInsets,
+                        QColor(255, 255, 255),
+                        false,
+                        false,
+                        nullptr,
+                        nullptr,
+                        scale9EdgeScaleX,
+                        scale9EdgeScaleY)) {
+                    drewAny = true;
+                }
+            } else {
+                const QPixmap progressPixmap = loadPixmap(progressResource);
+                if (!progressPixmap.isNull()) {
+                    const QRectF sourceRect(
+                        0.0,
+                        0.0,
+                        progressPixmap.width() * percent,
+                        progressPixmap.height());
+                    painter->setOpacity(alpha / 255.0);
+                    drawPixmapWithOptionalFlip(painter, progressRect, progressPixmap, sourceRect, false, false);
+                    painter->setOpacity(1.0);
+                    drewAny = true;
+                }
+            }
+        }
+
+        if (!thumbResource.trimmed().isEmpty()) {
+            const QPixmap thumbPixmap = loadPixmap(thumbResource);
+            if (!thumbPixmap.isNull()) {
+                double screenScaleX = 1.0;
+                double screenScaleY = 1.0;
+                nodeScreenScale(&screenScaleX, &screenScaleY);
+                const double thumbWidth = thumbPixmap.width() * screenScaleX;
+                const double thumbHeight = thumbPixmap.height() * screenScaleY;
+                const QPointF thumbCenter(bounds.left() + bounds.width() * percent, bounds.center().y());
+                const QRectF thumbRect(
+                    thumbCenter.x() - thumbWidth * 0.5,
+                    thumbCenter.y() - thumbHeight * 0.5,
+                    thumbWidth,
+                    thumbHeight);
+                painter->setOpacity(alpha / 255.0);
+                drawPixmapWithOptionalFlip(
+                    painter,
+                    thumbRect,
+                    thumbPixmap,
+                    QRectF(thumbPixmap.rect()),
+                    false,
+                    false);
+                painter->setOpacity(1.0);
+                drewAny = true;
+            }
+        }
+
+        if (!drewAny) {
+            drawFallbackBody();
+        }
+
+        if (!barResource.trimmed().isEmpty() && loadPixmap(barResource).isNull()) {
+            drawMissingResourceLabel(barResource);
+        } else if (!progressResource.trimmed().isEmpty() && loadPixmap(progressResource).isNull()) {
+            drawMissingResourceLabel(progressResource);
+        } else if (!thumbResource.trimmed().isEmpty() && loadPixmap(thumbResource).isNull()) {
+            drawMissingResourceLabel(thumbResource);
+        }
+        return;
+    }
+
+    if (node.type == "CheckBox") {
+        const QString backgroundResource = node.rawObject.value("backgroundResource").toString();
+        const QString crossResource = node.rawObject.value("crossResource").toString();
+        const bool selected = boolLikeValue(node.rawObject, "selected", false);
+
+        bool drew = drawTexturedRect(
+            backgroundResource,
+            bounds,
+            false,
+            QJsonObject{},
+            QColor(255, 255, 255),
+            false,
+            false,
+            nullptr,
+            nullptr,
+            1.0,
+            1.0);
+        if (!drew) {
+            drawFallbackBody();
+        }
+
+        if (selected) {
+            drawTexturedRect(
+                crossResource,
+                bounds,
+                false,
+                QJsonObject{},
+                QColor(255, 255, 255),
+                false,
+                false,
+                nullptr,
+                nullptr,
+                1.0,
+                1.0);
+        }
+
+        if (!backgroundResource.trimmed().isEmpty() && loadPixmap(backgroundResource).isNull()) {
+            drawMissingResourceLabel(backgroundResource);
+        } else if (selected && !crossResource.trimmed().isEmpty() && loadPixmap(crossResource).isNull()) {
+            drawMissingResourceLabel(crossResource);
+        }
+        return;
+    }
+
+    const QString resourcePath = resourcePathForNode(node);
+    const bool flipX = node.type == "Sprite" && boolLikeValue(node.rawObject, "flipX", false);
+    const bool flipY = node.type == "Sprite" && boolLikeValue(node.rawObject, "flipY", false);
+    double nodeScale9EdgeScaleX = 1.0;
+    double nodeScale9EdgeScaleY = 1.0;
+    nodeScreenScale(&nodeScale9EdgeScaleX, &nodeScale9EdgeScaleY);
+    QColor tint(255, 255, 255);
+    if (node.type == "Sprite" || node.type == "ImageView") {
+        tint = colorFromObject(node.rawObject, "color", QColor(255, 255, 255));
+    }
+
+    bool drewNodeTexture = false;
+    if ((node.type == "Layout" || node.type == "ScrollView") &&
+        !boolLikeValue(node.rawObject, "backgroundScale9Enabled", false)) {
+        const QPixmap pixmap = loadPixmap(resourcePath);
+        if (!pixmap.isNull() && bounds.width() > 2.0 && bounds.height() > 2.0) {
+            const QPixmap tinted = colorMultipliedPixmap(pixmap, tint);
+            double screenScaleX = 1.0;
+            double screenScaleY = 1.0;
+            nodeScreenScale(&screenScaleX, &screenScaleY);
+            const double targetWidth = tinted.width() * screenScaleX;
+            const double targetHeight = tinted.height() * screenScaleY;
+            const QRectF targetRect(
+                bounds.center().x() - targetWidth * 0.5,
+                bounds.center().y() - targetHeight * 0.5,
+                targetWidth,
+                targetHeight);
+            painter->setOpacity(alpha / 255.0);
+            drawPixmapWithOptionalFlip(painter, targetRect, tinted, QRectF(tinted.rect()), false, false);
+            painter->setOpacity(1.0);
+            drewNodeTexture = true;
+        }
+    } else {
+        drewNodeTexture = drawTexturedRect(
+            resourcePath,
+            bounds,
+            usesScale9Preview(node),
+            capInsetsForNode(node),
+            tint,
+            flipX,
+            flipY,
+            nullptr,
+            &polygon,
+            nodeScale9EdgeScaleX,
+            nodeScale9EdgeScaleY);
+    }
+
+    if (!drewNodeTexture) {
+        drawFallbackBody();
+    }
+
+    if ((node.type == "Sprite" || node.type == "ImageView" || node.type == "Button" || node.type == "Layout") &&
+        !resourcePath.trimmed().isEmpty() && loadPixmap(resourcePath).isNull()) {
+        drawMissingResourceLabel(resourcePath);
     }
 }
 
@@ -1157,8 +1676,10 @@ void CanvasView::drawNodeLabel(QPainter *painter, const NodeModel &node, const Q
 
     const QString nodeText = textForNode(node);
     if (!nodeText.isEmpty()) {
-        const double insetX = std::min(4.0, std::max(0.5, bounds.width() * 0.08));
-        const double insetY = std::min(2.0, std::max(0.25, bounds.height() * 0.08));
+        const double insetX =
+            node.type == "TextField" ? std::min(3.0, std::max(1.0, bounds.width() * 0.015)) : 0.0;
+        const double insetY =
+            node.type == "TextField" ? std::min(2.0, std::max(0.5, bounds.height() * 0.02)) : 0.0;
         const QRectF textRect = bounds.adjusted(insetX, insetY, -insetX, -insetY);
         if (textRect.width() < 6.0 || textRect.height() < 1.2) {
             return;
@@ -1166,23 +1687,50 @@ void CanvasView::drawNodeLabel(QPainter *painter, const NodeModel &node, const Q
 
         QColor textColor = colorFromObject(node.rawObject, node.type == "Button" ? "titleColor" : "color", QColor(32, 42, 56));
         textColor.setAlpha(std::clamp(node.opacity, 0, 255));
-        QFont font = painter->font();
+        if (node.type == "TextField" && node.rawObject.value("text").toString().isEmpty()) {
+            // cocos2d::TextFieldTTF default placeholder color is medium gray.
+            textColor = QColor(127, 127, 127, std::clamp(node.opacity, 0, 255));
+        }
         const int modelFontSize = node.rawObject.value(node.type == "Button" ? "titleFontSize" : "fontSize").toInt(14);
-        const double scaledFontSize = modelFontSize * effectiveZoom();
-        const double heightLimitedSize = std::min(scaledFontSize, textRect.height() * 0.9);
-        const double fittedFontSize = std::clamp(heightLimitedSize, 4.0, 24.0);
-        font.setPointSizeF(fittedFontSize);
+        const double screenScaleY = node.height > 1e-6 ? std::max(0.01, bounds.height() / node.height) : effectiveZoom();
+        const double scaledFontSize = modelFontSize * screenScaleY * kRuntimeTextMetricCompensation;
+        double fittedFontSize = std::max(1.0, std::min(scaledFontSize, textRect.height()));
+
+        Qt::Alignment textAlignment = Qt::AlignCenter;
+        if (node.type == "TextField") {
+            textAlignment = Qt::AlignLeft | Qt::AlignVCenter;
+        } else if (node.type != "Button") {
+            const QString horizontal = node.rawObject.value("horizontalAlign").toString("center").toLower();
+            const QString vertical = node.rawObject.value("verticalAlign").toString("center").toLower();
+            textAlignment = Qt::Alignment{};
+            textAlignment |= horizontal == "left" ? Qt::AlignLeft : (horizontal == "right" ? Qt::AlignRight : Qt::AlignHCenter);
+            textAlignment |= vertical == "top" ? Qt::AlignTop : (vertical == "bottom" ? Qt::AlignBottom : Qt::AlignVCenter);
+        }
+
+        QFont font = runtimeLikeFont(node, fittedFontSize);
         painter->setFont(font);
         painter->setPen(textColor);
 
-        // Keep labels readable when zoomed out: switch to single-line elided text
-        // if there isn't enough vertical room for wrapped text.
-        if (textRect.height() < fittedFontSize * 1.25 || textRect.width() < fittedFontSize * 2.6) {
-            const QFontMetrics metrics(font);
-            const QString elided = metrics.elidedText(nodeText, Qt::ElideRight, static_cast<int>(textRect.width()));
-            painter->drawText(textRect, Qt::AlignCenter | Qt::TextSingleLine, elided);
+        if (node.type == "Label" || node.type == "RichText") {
+            const int drawFlags = static_cast<int>(textAlignment) | Qt::TextWordWrap;
+            const QRectF measured = painter->boundingRect(textRect, drawFlags, nodeText);
+            if (measured.width() > 1.0 && measured.height() > 1.0) {
+                const double widthFit = textRect.width() / measured.width();
+                const double heightFit = textRect.height() / measured.height();
+                const double fitScale = std::min(1.0, std::min(widthFit, heightFit));
+                if (fitScale < 0.999) {
+                    fittedFontSize = std::max(1.0, fittedFontSize * fitScale);
+                    font = runtimeLikeFont(node, fittedFontSize);
+                    painter->setFont(font);
+                }
+            }
+        }
+
+        const bool singleLine = node.type == "Button" || node.type == "TextField";
+        if (singleLine) {
+            painter->drawText(textRect, textAlignment | Qt::TextSingleLine, nodeText);
         } else {
-            painter->drawText(textRect, Qt::AlignCenter | Qt::TextWordWrap, nodeText);
+            painter->drawText(textRect, textAlignment | Qt::TextWordWrap, nodeText);
         }
         return;
     }
@@ -1285,9 +1833,9 @@ bool CanvasView::parentContentToWorldForNode(
     }
 
     const QTransform contentToWorld = nodeContentToWorld(node, parentContentToWorld);
-    const QTransform childParentToWorld = childParentContentToWorld(node, contentToWorld);
-    for (const NodeModel &child : node.children) {
-        if (parentContentToWorldForNode(child, nodeId, childParentToWorld, result)) {
+    const ContainerPreviewState state = buildContainerPreviewState(node, contentToWorld);
+    for (const NodeModel &child : state.orderedChildren) {
+        if (parentContentToWorldForNode(child, nodeId, state.childParentContentToWorld, result)) {
             return true;
         }
     }
@@ -1398,6 +1946,313 @@ QPainterPath CanvasView::clipPathForNode(const QPolygonF &polygon, const QRectF 
     return clipPath;
 }
 
+CanvasView::ContainerPreviewState CanvasView::buildContainerPreviewState(
+    const NodeModel &node,
+    const QTransform &contentToWorld) const
+{
+    ContainerPreviewState state;
+    state.orderedChildren = orderedChildrenForContainer(node);
+    state.childParentContentToWorld = contentToWorld;
+
+    if (state.orderedChildren.isEmpty()) {
+        return state;
+    }
+
+    const bool scrollLike = node.type == "ScrollView" || node.type == "ListView" || node.type == "PageView";
+    if (!scrollLike) {
+        return state;
+    }
+
+    const double contentWidth = std::max(0.0, node.width);
+    const double contentHeight = std::max(0.0, node.height);
+    double innerWidth = contentWidth;
+    double innerHeight = contentHeight;
+
+    if (node.type == "ScrollView") {
+        const QJsonObject innerSize = node.rawObject.value("innerSize").toObject();
+        innerWidth = std::max(contentWidth, innerSize.value("width").toDouble(contentWidth));
+        innerHeight = std::max(contentHeight, innerSize.value("height").toDouble(contentHeight));
+    } else {
+        if (node.type == "PageView") {
+            for (NodeModel &child : state.orderedChildren) {
+                child.width = node.width;
+                child.height = node.height;
+            }
+        }
+
+        const bool horizontal =
+            node.rawObject.value("direction").toString(node.type == "PageView" ? "horizontal" : "vertical").toLower() ==
+            "horizontal";
+        const double itemMargin = node.type == "ListView" ? node.rawObject.value("itemMargin").toDouble(0.0) : 0.0;
+
+        if (horizontal) {
+            double totalWidth = 0.0;
+            for (int i = 0; i < state.orderedChildren.size(); ++i) {
+                totalWidth += previewScaledWidth(state.orderedChildren.at(i));
+                if (i > 0) {
+                    totalWidth += itemMargin;
+                }
+            }
+            innerWidth = std::max(contentWidth, totalWidth);
+            innerHeight = contentHeight;
+        } else {
+            double totalHeight = 0.0;
+            for (int i = 0; i < state.orderedChildren.size(); ++i) {
+                totalHeight += previewScaledHeight(state.orderedChildren.at(i));
+                if (i > 0) {
+                    totalHeight += itemMargin;
+                }
+            }
+            innerWidth = contentWidth;
+            innerHeight = std::max(contentHeight, totalHeight);
+        }
+
+        const QString gravity = node.type == "ListView"
+                                    ? node.rawObject.value("gravity").toString("center").toLower()
+                                    : QStringLiteral("center");
+
+        if (horizontal) {
+            double leftBoundary = 0.0;
+            for (int i = 0; i < state.orderedChildren.size(); ++i) {
+                NodeModel &child = state.orderedChildren[i];
+                const double scaledWidth = previewScaledWidth(child);
+                const double scaledHeight = previewScaledHeight(child);
+                const double marginLeft = (i == 0) ? 0.0 : itemMargin;
+                double finalPosX = leftBoundary + child.anchorX * scaledWidth + marginLeft;
+                double finalPosY = innerHeight - (1.0 - child.anchorY) * scaledHeight;
+                if (gravity == "right") {
+                    finalPosY = child.anchorY * scaledHeight;
+                } else if (gravity == "center") {
+                    finalPosY = innerHeight * 0.5 - scaledHeight * (0.5 - child.anchorY);
+                }
+
+                child.x = finalPosX;
+                child.y = finalPosY;
+                leftBoundary = finalPosX + (1.0 - child.anchorX) * scaledWidth;
+            }
+        } else {
+            double topBoundary = innerHeight;
+            for (int i = 0; i < state.orderedChildren.size(); ++i) {
+                NodeModel &child = state.orderedChildren[i];
+                const double scaledWidth = previewScaledWidth(child);
+                const double scaledHeight = previewScaledHeight(child);
+                const double marginTop = (i == 0) ? 0.0 : itemMargin;
+                double finalPosX = child.anchorX * scaledWidth;
+                if (gravity == "right") {
+                    finalPosX = innerWidth - (1.0 - child.anchorX) * scaledWidth;
+                } else if (gravity == "center") {
+                    finalPosX = innerWidth * 0.5 - scaledWidth * (0.5 - child.anchorX);
+                }
+                const double finalPosY = topBoundary - (1.0 - child.anchorY) * scaledHeight - marginTop;
+
+                child.x = finalPosX;
+                child.y = finalPosY;
+                topBoundary = finalPosY - child.anchorY * scaledHeight;
+            }
+        }
+    }
+
+    QPointF innerPosition(0.0, contentHeight - innerHeight);
+    if (node.type == "PageView") {
+        const int pageIndex = pageViewPreviewChildIndex(node);
+        if (pageIndex >= 0 && pageIndex < state.orderedChildren.size()) {
+            const NodeModel &currentPage = state.orderedChildren.at(pageIndex);
+            const double scaledWidth = previewScaledWidth(currentPage);
+            const double scaledHeight = previewScaledHeight(currentPage);
+            const double left = currentPage.x - currentPage.anchorX * scaledWidth;
+            const double bottom = currentPage.y - currentPage.anchorY * scaledHeight;
+            const double centerX = left + scaledWidth * 0.5;
+            const double centerY = bottom + scaledHeight * 0.5;
+            innerPosition = QPointF(contentWidth * 0.5 - centerX, contentHeight * 0.5 - centerY);
+
+            if (!node.rawObject.value("bounceEnabled").toBool(false)) {
+                const double minX = contentWidth - innerWidth;
+                const double minY = contentHeight - innerHeight;
+                innerPosition.setX(std::clamp(innerPosition.x(), minX, 0.0));
+                innerPosition.setY(std::clamp(innerPosition.y(), minY, 0.0));
+            }
+        }
+    }
+
+    state.childParentContentToWorld.translate(innerPosition.x(), innerPosition.y());
+    return state;
+}
+
+void CanvasView::drawPageViewIndicator(
+    QPainter *painter,
+    const NodeModel &node,
+    const QTransform &contentToWorld,
+    const QRectF &bounds) const
+{
+    if (painter == nullptr || node.type != "PageView") {
+        return;
+    }
+
+    const int pageCount = node.children.size();
+    if (!boolLikeValue(node.rawObject, "indicatorEnabled", false) || pageCount <= 1) {
+        return;
+    }
+
+    const int currentIndex = pageViewPreviewChildIndex(node);
+    if (currentIndex < 0) {
+        return;
+    }
+
+    if (!bounds.isValid() || bounds.width() <= 1.0 || bounds.height() <= 1.0) {
+        return;
+    }
+
+    const QString direction = node.rawObject.value("direction").toString("horizontal").toLower();
+    const bool horizontal = direction != "vertical";
+
+    const QPointF indicatorAnchor = horizontal ? QPointF(0.5, 0.1) : QPointF(0.1, 0.5);
+    const QPointF localCenter(node.width * indicatorAnchor.x(), node.height * indicatorAnchor.y());
+    const QPointF centerScreen = worldToScreenTransform().map(contentToWorld.map(localCenter));
+
+    // cocos2d-x UIPageViewIndicator defaults:
+    // - dot texture 32x32
+    // - space between nodes = 23
+    const double dotDiameterLocal = 32.0;
+    const double dotRadiusLocal = 10.5;
+    const double stepLocal = dotDiameterLocal + 23.0;
+    const QPointF axisLocal = horizontal ? QPointF(1.0, 0.0) : QPointF(0.0, -1.0);
+
+    const QPointF stepScreenPoint = worldToScreenTransform().map(contentToWorld.map(localCenter + axisLocal * stepLocal));
+    const QPointF axisScreenVector = stepScreenPoint - centerScreen;
+    const double axisLength = std::hypot(axisScreenVector.x(), axisScreenVector.y());
+    if (axisLength < 1e-6) {
+        return;
+    }
+    const QPointF axis = axisScreenVector / axisLength;
+
+    const QPointF radiusXPoint = worldToScreenTransform().map(contentToWorld.map(localCenter + QPointF(dotRadiusLocal, 0.0)));
+    const QPointF radiusYPoint = worldToScreenTransform().map(contentToWorld.map(localCenter + QPointF(0.0, dotRadiusLocal)));
+    const double radiusX = std::max(1.5, QLineF(centerScreen, radiusXPoint).length());
+    const double radiusY = std::max(1.5, QLineF(centerScreen, radiusYPoint).length());
+    const double spacing = axisLength;
+    const double startOffset = -0.5 * spacing * static_cast<double>(pageCount - 1);
+
+    painter->save();
+    painter->setPen(Qt::NoPen);
+    for (int i = 0; i < pageCount; ++i) {
+        const QPointF dotCenter = centerScreen + axis * (startOffset + i * spacing);
+        painter->setBrush(i == currentIndex ? QColor(96, 96, 255, 252) : QColor(126, 150, 182, 212));
+        painter->drawEllipse(dotCenter, radiusX, radiusY);
+    }
+    painter->restore();
+}
+
+QString CanvasView::runtimeLikeFontFamily(const QString &fontName, const QString &nodeType) const
+{
+    Q_UNUSED(nodeType);
+
+    const QString trimmed = fontName.trimmed();
+    if (!trimmed.isEmpty()) {
+        const auto cached = loaded_font_family_cache_.constFind(trimmed);
+        if (cached != loaded_font_family_cache_.constEnd()) {
+            return *cached;
+        }
+
+        QString resolvedFamily;
+        if (isFontFileCandidate(trimmed)) {
+            QString absolutePath;
+            QFileInfo directInfo(trimmed);
+            if (directInfo.isAbsolute()) {
+                absolutePath = directInfo.absoluteFilePath();
+            } else if (!resource_root_path_.isEmpty()) {
+                absolutePath = QFileInfo(QDir(resource_root_path_).filePath(trimmed)).absoluteFilePath();
+            } else {
+                absolutePath = directInfo.absoluteFilePath();
+            }
+
+            if (!absolutePath.isEmpty() && QFileInfo::exists(absolutePath)) {
+                const int fontId = QFontDatabase::addApplicationFont(absolutePath);
+                if (fontId >= 0) {
+                    const QStringList families = QFontDatabase::applicationFontFamilies(fontId);
+                    if (!families.isEmpty()) {
+                        resolvedFamily = families.first();
+                    }
+                }
+            }
+        }
+
+        if (resolvedFamily.isEmpty()) {
+            const QFontDatabase database;
+            const QStringList families = database.families();
+            if (families.contains(trimmed, Qt::CaseInsensitive)) {
+                resolvedFamily = trimmed;
+            } else {
+                const QFont probeFont(trimmed);
+                const QString probeFamily = QFontInfo(probeFont).family();
+                if (!probeFamily.trimmed().isEmpty()) {
+                    resolvedFamily = probeFamily;
+                }
+            }
+        }
+
+        if (!resolvedFamily.isEmpty()) {
+            loaded_font_family_cache_.insert(trimmed, resolvedFamily);
+            return resolvedFamily;
+        }
+    }
+
+    const QString cacheKey = QStringLiteral("default");
+    const auto cachedDefault = runtime_like_default_font_family_cache_.constFind(cacheKey);
+    if (cachedDefault != runtime_like_default_font_family_cache_.constEnd()) {
+        return *cachedDefault;
+    }
+
+    const QFontDatabase database;
+    const QStringList families = database.families();
+    const QStringList preferredFamilies = {
+        // runtime empty fontName on win32 falls back to DEFAULT_GUI_FONT family
+        QStringLiteral("MS Shell Dlg 2"),
+        QStringLiteral("Microsoft Sans Serif"),
+        QStringLiteral("Arial"),
+        QStringLiteral("Tahoma"),
+        QStringLiteral("Segoe UI"),
+        QStringLiteral("SimSun"),
+        QStringLiteral("NSimSun")};
+
+    QString resolvedFamily;
+    const QString systemGeneral = QFontDatabase::systemFont(QFontDatabase::GeneralFont).family();
+    if (!systemGeneral.trimmed().isEmpty()) {
+        resolvedFamily = systemGeneral;
+    }
+    if (resolvedFamily.isEmpty()) {
+        for (const QString &candidate : preferredFamilies) {
+            for (const QString &family : families) {
+                if (family.compare(candidate, Qt::CaseInsensitive) == 0) {
+                    resolvedFamily = family;
+                    break;
+                }
+            }
+            if (!resolvedFamily.isEmpty()) {
+                break;
+            }
+        }
+    }
+    if (resolvedFamily.isEmpty()) {
+        resolvedFamily = QFont().family();
+    }
+
+    runtime_like_default_font_family_cache_.insert(cacheKey, resolvedFamily);
+    return resolvedFamily;
+}
+
+QFont CanvasView::runtimeLikeFont(const NodeModel &node, double pointSize) const
+{
+    const QString fontField = node.type == "Button" ? "titleFontName" : "fontName";
+    const QString family = runtimeLikeFontFamily(node.rawObject.value(fontField).toString(), node.type);
+    QFont font;
+    if (!family.trimmed().isEmpty()) {
+        font.setFamily(family);
+    }
+    font.setPixelSize(std::max(1, static_cast<int>(std::round(pointSize))));
+    font.setStyleStrategy(static_cast<QFont::StyleStrategy>(QFont::PreferAntialias | QFont::NoSubpixelAntialias));
+    return font;
+}
+
 int CanvasView::pageViewPreviewChildIndex(const NodeModel &node) const
 {
     if (node.type != "PageView" || node.children.isEmpty()) {
@@ -1447,8 +2302,51 @@ QString CanvasView::textForNode(const NodeModel &node) const
         return node.rawObject.value("text").toString();
     }
     if (node.type == "TextField") {
-        const QString text = node.rawObject.value("text").toString();
-        return text.isEmpty() ? node.rawObject.value("placeholder").toString() : text;
+        auto clampToMaxLength = [](const QString &value, int maxLength) -> QString {
+            if (maxLength < 0 || value.isEmpty()) {
+                return value;
+            }
+
+            QTextBoundaryFinder finder(QTextBoundaryFinder::Grapheme, value);
+            int count = 0;
+            finder.toStart();
+            int boundary = finder.position();
+            while (boundary != -1 && count < maxLength) {
+                boundary = finder.toNextBoundary();
+                if (boundary != -1) {
+                    ++count;
+                }
+            }
+
+            if (boundary < 0) {
+                return value;
+            }
+            return value.left(boundary);
+        };
+
+        QString text = node.rawObject.value("text").toString();
+        if (boolLikeValue(node.rawObject, "maxLengthEnabled", false)) {
+            text = clampToMaxLength(text, std::max(0, node.rawObject.value("maxLength").toInt(0)));
+        }
+        if (text.isEmpty()) {
+            return node.rawObject.value("placeholder").toString();
+        }
+
+        if (boolLikeValue(node.rawObject, "passwordEnabled", false)) {
+            QString styleText = node.rawObject.value("passwordStyleText").toString();
+            if (styleText.isEmpty()) {
+                styleText = QString::fromUtf8("\xE2\x80\xA2");
+            }
+            const int charCount = utf8LikeLength(text);
+            QString masked;
+            masked.reserve(styleText.size() * charCount);
+            for (int i = 0; i < charCount; ++i) {
+                masked.append(styleText);
+            }
+            return masked;
+        }
+
+        return text;
     }
 
     if (node.type == "Button") {

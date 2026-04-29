@@ -247,6 +247,8 @@ cocos2d::Node* loadFromJson(const std::string& path);
 - `scrollBarEnabled`
 - `clippingEnabled`
 - `backgroundResource`
+- `backgroundScale9Enabled`
+- `backgroundCapInsets`
 
 运行时规则：
 
@@ -258,6 +260,8 @@ cocos2d::Node* loadFromJson(const std::string& path);
 - `scrollBarEnabled` 映射到滚动条开关
 - `clippingEnabled` 映射到裁剪开关
 - `backgroundResource` 非空时设置背景图
+- `backgroundScale9Enabled == true` 时启用背景九宫格
+- `backgroundCapInsets` 只在背景九宫格启用时应用
 - 子节点继续按 JSON 层级递归挂接
 
 ### `ListView`
