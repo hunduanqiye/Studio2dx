@@ -1,6 +1,9 @@
 param(
     [string]$BuildDir = "build",
-    [string]$QtRoot = "D:/Qt/6.9.2/mingw_64"
+    [string]$QtRoot = "D:/Qt/6.9.2/mingw_64",
+    [ValidateSet("Auto", "Mingw", "Msvc")]
+    [string]$Mode = "Auto",
+    [string]$Preset = "x64-debug"
 )
 
 $ErrorActionPreference = "Stop"
@@ -54,12 +57,77 @@ function Resolve-MingwBin {
     return $null
 }
 
+function Resolve-VsDevCmd {
+    if ($env:COCOSEDITOR_VSDEVCMD) {
+        return $env:COCOSEDITOR_VSDEVCMD
+    }
+
+    $candidates = @(
+        "D:/Program Files/Microsoft Visual Studio/18/Community/Common7/Tools/VsDevCmd.bat",
+        "D:/Program Files/Microsoft Visual Studio/17/Community/Common7/Tools/VsDevCmd.bat",
+        "C:/Program Files/Microsoft Visual Studio/2026/Community/Common7/Tools/VsDevCmd.bat",
+        "C:/Program Files/Microsoft Visual Studio/2022/Community/Common7/Tools/VsDevCmd.bat"
+    )
+    foreach ($candidate in $candidates) {
+        if (Test-Path $candidate) {
+            return $candidate
+        }
+    }
+
+    return $null
+}
+
+function Resolve-MsvcExePath {
+    param(
+        [string]$RepoRoot,
+        [string]$PresetName
+    )
+
+    $candidates = @(
+        (Join-Path $RepoRoot "out/build/$PresetName/CocosEditor.exe")
+    )
+
+    if ($PresetName -match "-debug$") {
+        $candidates += (Join-Path $RepoRoot ("out/build/{0}/CocosEditor.exe" -f ($PresetName -replace "-debug$", "-Debug")))
+    }
+
+    foreach ($candidate in $candidates) {
+        if (Test-Path $candidate) {
+            return $candidate
+        }
+    }
+
+    return $candidates[0]
+}
+
 $repoRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
 $resolvedQtRoot = Resolve-QtRoot -ConfiguredQtRoot $QtRoot
 $qtBaseDir = Resolve-QtBaseDir -ResolvedQtRoot $resolvedQtRoot
 $buildScript = Join-Path $repoRoot "build.ps1"
-$exePath = Join-Path $repoRoot "$BuildDir/CocosEditor.exe"
 
+if ($Mode -eq "Auto") {
+    $resolvedMode = "Mingw"
+    if (Resolve-VsDevCmd) {
+        $resolvedMode = "Msvc"
+    }
+} else {
+    $resolvedMode = $Mode
+}
+
+if ($resolvedMode -eq "Msvc") {
+    $exePath = Resolve-MsvcExePath -RepoRoot $repoRoot -PresetName $Preset
+    if (-not (Test-Path $exePath)) {
+        & $buildScript -BuildDir $BuildDir -QtRoot $resolvedQtRoot -Mode Msvc -Preset $Preset
+        $exePath = Resolve-MsvcExePath -RepoRoot $repoRoot -PresetName $Preset
+    }
+    if (-not (Test-Path $exePath)) {
+        throw "CocosEditor executable not found after MSVC build: $exePath"
+    }
+    & $exePath
+    exit $LASTEXITCODE
+}
+
+$exePath = Join-Path $repoRoot "$BuildDir/CocosEditor.exe"
 if ($resolvedQtRoot -match 'mingw') {
     Add-PathIfExists -PathEntry (Resolve-MingwBin -QtBaseDir $qtBaseDir)
 }
@@ -71,7 +139,7 @@ if (-not (Test-Path $resolvedQtRoot)) {
 }
 
 if (-not (Test-Path $exePath)) {
-    & $buildScript -BuildDir $BuildDir -QtRoot $resolvedQtRoot
+    & $buildScript -BuildDir $BuildDir -QtRoot $resolvedQtRoot -Mode Mingw -Preset $Preset
 }
 
 & $exePath

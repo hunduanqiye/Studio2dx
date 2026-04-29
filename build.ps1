@@ -1,7 +1,10 @@
 param(
     [string]$BuildDir = "build",
     [string]$QtRoot = "D:/Qt/6.9.2/mingw_64",
-    [string]$Generator = "Ninja"
+    [string]$Generator = "Ninja",
+    [ValidateSet("Auto", "Mingw", "Msvc")]
+    [string]$Mode = "Auto",
+    [string]$Preset = "x64-debug"
 )
 
 $ErrorActionPreference = "Stop"
@@ -85,6 +88,26 @@ function Resolve-CMakeBin {
     return $null
 }
 
+function Resolve-VsDevCmd {
+    if ($env:COCOSEDITOR_VSDEVCMD) {
+        return $env:COCOSEDITOR_VSDEVCMD
+    }
+
+    $candidates = @(
+        "D:/Program Files/Microsoft Visual Studio/18/Community/Common7/Tools/VsDevCmd.bat",
+        "D:/Program Files/Microsoft Visual Studio/17/Community/Common7/Tools/VsDevCmd.bat",
+        "C:/Program Files/Microsoft Visual Studio/2026/Community/Common7/Tools/VsDevCmd.bat",
+        "C:/Program Files/Microsoft Visual Studio/2022/Community/Common7/Tools/VsDevCmd.bat"
+    )
+    foreach ($candidate in $candidates) {
+        if (Test-Path $candidate) {
+            return $candidate
+        }
+    }
+
+    return $null
+}
+
 $repoRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
 $resolvedQtRoot = Resolve-QtRoot -ConfiguredQtRoot $QtRoot
 $qtBaseDir = Resolve-QtBaseDir -ResolvedQtRoot $resolvedQtRoot
@@ -105,6 +128,33 @@ if (-not (Test-Path $resolvedQtRoot)) {
 
 if (-not (Test-Path $qt6Dir)) {
     throw "Qt6 CMake package not found: $qt6Dir"
+}
+
+if ($Mode -eq "Auto") {
+    $resolvedMode = "Mingw"
+    if (Resolve-VsDevCmd) {
+        $resolvedMode = "Msvc"
+    }
+} else {
+    $resolvedMode = $Mode
+}
+
+if ($resolvedMode -eq "Msvc") {
+    $vsDevCmd = Resolve-VsDevCmd
+    if (-not $vsDevCmd) {
+        throw "VS Dev Command script not found. Set COCOSEDITOR_VSDEVCMD or install Visual Studio Build Tools."
+    }
+
+    if ($resolvedQtRoot -notmatch "msvc") {
+        Write-Warning "Mode=Msvc but QtRoot does not look like an MSVC kit: $resolvedQtRoot"
+    }
+
+    $cmd = "`"$vsDevCmd`" -arch=x64 -host_arch=x64 && cmake --preset $Preset -DQt6_DIR=`"$qt6Dir`" -DCMAKE_PREFIX_PATH=`"$resolvedQtRoot`" && cmake --build --preset $Preset"
+    & cmd /c $cmd
+    if ($LASTEXITCODE -ne 0) {
+        throw "MSVC preset build failed (preset=$Preset)."
+    }
+    return
 }
 
 cmake -S $repoRoot -B (Join-Path $repoRoot $BuildDir) -G $Generator -DQt6_DIR=$qt6Dir

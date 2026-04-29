@@ -164,9 +164,18 @@ $env:COCOSEDITOR_QT_ROOT = 'D:/Qt/6.9.2/mingw_64'
 
 ### Build Notes
 
-- Default `build.ps1` uses `MinGW + Ninja` and builds `CocosEditor`.
-- With this cocos2d-x branch on Windows, runtime preview target requires `MSVC`.
-- Build runtime preview with MSVC preset:
+- `build.ps1` / `run.ps1` now support dual mode:
+- `-Mode Auto` (default): prefer `MSVC` preset when `VsDevCmd` is available (supports `F5` runtime preview), otherwise fallback to `MinGW`.
+- `-Mode Mingw`: keep legacy MinGW + Ninja editor-only workflow.
+- `-Mode Msvc -Preset x64-debug`: build and run from CMake preset output (`out/build/x64-debug`), including `CocosRuntimePreview`.
+
+Quick start (one-click with F5 runtime preview support):
+
+```powershell
+.\run.ps1 -Mode Auto -QtRoot 'D:/Qt/6.9.2/msvc2022_64'
+```
+
+Equivalent explicit MSVC build:
 
 ```powershell
 git submodule update --init --recursive

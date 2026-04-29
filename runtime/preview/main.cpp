@@ -1,22 +1,33 @@
 #include "runtime/cocos2d-x/CocosUIJsonLoader.h"
 
 #include "cocos2d.h"
+#include "rapidjson/document.h"
 
 #include <cerrno>
 #include <cstdio>
 #include <cstdlib>
+#include <new>
 #include <string>
 #include <utility>
 #include <vector>
 
 namespace
 {
+constexpr float kReloadPollIntervalSeconds = 0.25F;
+
 struct PreviewLaunchConfig
 {
     std::string jsonPath;
     std::string resourceRootPath;
+    std::string controlFilePath;
     int designWidth = 1280;
     int designHeight = 720;
+};
+
+struct PreviewControlState
+{
+    PreviewLaunchConfig config;
+    long long reloadSequence = 0;
 };
 
 bool parsePositiveInt(const char *raw, int *value)
@@ -36,21 +47,11 @@ bool parsePositiveInt(const char *raw, int *value)
     return true;
 }
 
-std::string directoryPathFromFilePath(const std::string &path)
-{
-    const std::string::size_type slashIndex = path.find_last_of("/\\");
-    if (slashIndex == std::string::npos) {
-        return std::string();
-    }
-
-    return path.substr(0, slashIndex);
-}
-
 void printUsage()
 {
     std::fprintf(
         stderr,
-        "Usage: CocosRuntimePreview --json <path> [--resource-root <path>] [--width <number>] [--height <number>]\n");
+        "Usage: CocosRuntimePreview --json <path> [--resource-root <path>] [--width <number>] [--height <number>] [--control-file <path>]\n");
 }
 
 bool parseArguments(int argc, char **argv, PreviewLaunchConfig *config)
@@ -91,17 +92,55 @@ bool parseArguments(int argc, char **argv, PreviewLaunchConfig *config)
             continue;
         }
 
+        if (key == "--control-file") {
+            if (i + 1 >= argc || argv[i + 1] == nullptr) {
+                return false;
+            }
+            config->controlFilePath = argv[++i];
+            continue;
+        }
+
         return false;
     }
 
     return !config->jsonPath.empty();
 }
 
+class RuntimePreviewApplication;
+
+class PreviewReloadController final : public cocos2d::Node
+{
+public:
+    static PreviewReloadController *create(RuntimePreviewApplication *owner, const std::string &controlFilePath)
+    {
+        auto *controller = new (std::nothrow) PreviewReloadController(owner, controlFilePath);
+        if (controller != nullptr && controller->init()) {
+            controller->autorelease();
+            return controller;
+        }
+
+        delete controller;
+        return nullptr;
+    }
+
+private:
+    PreviewReloadController(RuntimePreviewApplication *owner, std::string controlFilePath)
+        : owner_(owner), control_file_path_(std::move(controlFilePath))
+    {
+    }
+
+    bool init() override;
+    void poll(float dt);
+
+    RuntimePreviewApplication *owner_ = nullptr;
+    std::string control_file_path_;
+};
+
 class RuntimePreviewApplication final : public cocos2d::Application
 {
 public:
     explicit RuntimePreviewApplication(PreviewLaunchConfig config)
-        : config_(std::move(config))
+        : launch_config_(std::move(config))
     {
     }
 
@@ -113,38 +152,37 @@ public:
             glView = cocos2d::GLViewImpl::create("Cocos Runtime Preview");
             director->setOpenGLView(glView);
         }
-        glView->setDesignResolutionSize(
-            static_cast<float>(config_.designWidth),
-            static_cast<float>(config_.designHeight),
-            ResolutionPolicy::SHOW_ALL);
-
-        auto *fileUtils = cocos2d::FileUtils::getInstance();
-        if (fileUtils != nullptr) {
-            std::vector<std::string> searchPaths;
-            if (!config_.resourceRootPath.empty()) {
-                searchPaths.push_back(config_.resourceRootPath);
-            }
-            const std::string jsonDirectory = directoryPathFromFilePath(config_.jsonPath);
-            if (!jsonDirectory.empty() && jsonDirectory != config_.resourceRootPath) {
-                searchPaths.push_back(jsonDirectory);
-            }
-
-            const std::vector<std::string> existingPaths = fileUtils->getSearchPaths();
-            searchPaths.insert(searchPaths.end(), existingPaths.begin(), existingPaths.end());
-            fileUtils->setSearchPaths(searchPaths);
+        if (glView == nullptr) {
+            CCLOG("[RuntimePreview][Error] failed to create GLView.");
+            return false;
         }
 
+        active_config_ = launch_config_;
+        if (!launch_config_.controlFilePath.empty()) {
+            PreviewControlState controlState;
+            if (readControlState(launch_config_.controlFilePath, &controlState)) {
+                active_config_ = controlState.config;
+                applied_reload_sequence_ = controlState.reloadSequence;
+            }
+        }
+
+        applyRuntimeConfig(active_config_);
         director->setAnimationInterval(1.0F / 60.0F);
 
-        auto *scene = cocos2d::Scene::create();
-        cocos2d::Node *root = loadFromJson(config_.jsonPath);
-        if (root != nullptr) {
-            scene->addChild(root);
-        } else {
-            CCLOG("[RuntimePreview][Error] loadFromJson failed: %s", config_.jsonPath.c_str());
+        scene_ = cocos2d::Scene::create();
+        if (scene_ == nullptr) {
+            CCLOG("[RuntimePreview][Error] failed to create scene.");
+            return false;
+        }
+        reloadFromJson(active_config_.jsonPath);
+        director->runWithScene(scene_);
+
+        if (!launch_config_.controlFilePath.empty()) {
+            if (auto *controller = PreviewReloadController::create(this, launch_config_.controlFilePath)) {
+                scene_->addChild(controller);
+            }
         }
 
-        director->runWithScene(scene);
         return true;
     }
 
@@ -158,9 +196,156 @@ public:
         cocos2d::Director::getInstance()->startAnimation();
     }
 
+    void reloadIfNeeded(const std::string &controlFilePath)
+    {
+        PreviewControlState controlState;
+        if (!readControlState(controlFilePath, &controlState)) {
+            return;
+        }
+
+        if (controlState.reloadSequence == applied_reload_sequence_) {
+            return;
+        }
+
+        applied_reload_sequence_ = controlState.reloadSequence;
+        active_config_ = controlState.config;
+        applyRuntimeConfig(active_config_);
+        reloadFromJson(active_config_.jsonPath);
+    }
+
 private:
-    PreviewLaunchConfig config_;
+    static bool readControlState(const std::string &controlFilePath, PreviewControlState *state)
+    {
+        if (state == nullptr || controlFilePath.empty()) {
+            return false;
+        }
+
+        auto *fileUtils = cocos2d::FileUtils::getInstance();
+        if (fileUtils == nullptr) {
+            return false;
+        }
+
+        const std::string text = fileUtils->getStringFromFile(controlFilePath);
+        if (text.empty()) {
+            return false;
+        }
+
+        rapidjson::Document document;
+        document.Parse(text.c_str());
+        if (document.HasParseError() || !document.IsObject()) {
+            return false;
+        }
+
+        PreviewControlState parsed;
+        parsed.config.controlFilePath = controlFilePath;
+        if (document.HasMember("jsonPath") && document["jsonPath"].IsString()) {
+            parsed.config.jsonPath = document["jsonPath"].GetString();
+        }
+        if (document.HasMember("resourceRootPath") && document["resourceRootPath"].IsString()) {
+            parsed.config.resourceRootPath = document["resourceRootPath"].GetString();
+        }
+        if (document.HasMember("designWidth") && document["designWidth"].IsInt()) {
+            parsed.config.designWidth = document["designWidth"].GetInt();
+        }
+        if (document.HasMember("designHeight") && document["designHeight"].IsInt()) {
+            parsed.config.designHeight = document["designHeight"].GetInt();
+        }
+
+        if (parsed.config.jsonPath.empty() ||
+            parsed.config.resourceRootPath.empty() ||
+            parsed.config.designWidth <= 0 ||
+            parsed.config.designHeight <= 0) {
+            return false;
+        }
+
+        if (document.HasMember("reloadSequence") && document["reloadSequence"].IsString()) {
+            const std::string sequenceText = document["reloadSequence"].GetString();
+            char *end = nullptr;
+            errno = 0;
+            const long long parsedSequence = std::strtoll(sequenceText.c_str(), &end, 10);
+            if (errno != 0 || end == sequenceText.c_str() || (end != nullptr && *end != '\0')) {
+                return false;
+            }
+            parsed.reloadSequence = parsedSequence;
+        } else if (document.HasMember("reloadSequence") && document["reloadSequence"].IsInt64()) {
+            parsed.reloadSequence = document["reloadSequence"].GetInt64();
+        } else if (document.HasMember("reloadSequence") && document["reloadSequence"].IsInt()) {
+            parsed.reloadSequence = document["reloadSequence"].GetInt();
+        } else {
+            return false;
+        }
+
+        *state = parsed;
+        return true;
+    }
+
+    void applyRuntimeConfig(const PreviewLaunchConfig &config)
+    {
+        auto *director = cocos2d::Director::getInstance();
+        auto *glView = director->getOpenGLView();
+        if (glView != nullptr) {
+            glView->setDesignResolutionSize(
+                static_cast<float>(config.designWidth),
+                static_cast<float>(config.designHeight),
+                ResolutionPolicy::SHOW_ALL);
+        }
+
+        auto *fileUtils = cocos2d::FileUtils::getInstance();
+        if (fileUtils != nullptr) {
+            std::vector<std::string> searchPaths;
+            if (!config.resourceRootPath.empty()) {
+                searchPaths.push_back(config.resourceRootPath);
+            }
+            const std::vector<std::string> existingPaths = fileUtils->getSearchPaths();
+            searchPaths.insert(searchPaths.end(), existingPaths.begin(), existingPaths.end());
+            fileUtils->setSearchPaths(searchPaths);
+        }
+    }
+
+    void reloadFromJson(const std::string &jsonPath)
+    {
+        if (scene_ == nullptr) {
+            return;
+        }
+
+        if (loaded_root_ != nullptr) {
+            loaded_root_->removeFromParent();
+            loaded_root_ = nullptr;
+        }
+
+        loaded_root_ = loadFromJson(jsonPath);
+        if (loaded_root_ == nullptr) {
+            CCLOG("[RuntimePreview][Error] loadFromJson failed: %s", jsonPath.c_str());
+            return;
+        }
+
+        scene_->addChild(loaded_root_);
+        CCLOG("[RuntimePreview][Info] Reloaded preview from: %s", jsonPath.c_str());
+    }
+
+    PreviewLaunchConfig launch_config_;
+    PreviewLaunchConfig active_config_;
+    long long applied_reload_sequence_ = -1;
+    cocos2d::Scene *scene_ = nullptr;
+    cocos2d::Node *loaded_root_ = nullptr;
 };
+
+bool PreviewReloadController::init()
+{
+    if (!Node::init()) {
+        return false;
+    }
+
+    schedule(CC_SCHEDULE_SELECTOR(PreviewReloadController::poll), kReloadPollIntervalSeconds);
+    return true;
+}
+
+void PreviewReloadController::poll(float)
+{
+    if (owner_ != nullptr) {
+        owner_->reloadIfNeeded(control_file_path_);
+    }
+}
 }
 
 int main(int argc, char **argv)

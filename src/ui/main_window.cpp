@@ -3204,57 +3204,163 @@ void MainWindow::showRuntimePreview()
         return;
     }
 
-    const QString previewDirectoryPath = QDir(projectModule.projectRootPath()).filePath(".cocoseditor/preview");
+    QString errorMessage;
+    if (!prepareRuntimePreviewPaths(&errorMessage)) {
+        QMessageBox::warning(this, tr("Runtime Preview"), errorMessage);
+        return;
+    }
+
+    if (!exportRuntimePreviewSnapshot(&errorMessage)) {
+        QMessageBox::warning(this, tr("Runtime Preview"), errorMessage);
+        return;
+    }
+
+    if (!signalRuntimePreviewReload(&errorMessage)) {
+        QMessageBox::warning(this, tr("Runtime Preview"), errorMessage);
+        return;
+    }
+
+    bool startedNow = false;
+    bool restarted = false;
+    if (!ensureRuntimePreviewProcessRunning(&startedNow, &restarted, &errorMessage)) {
+        QMessageBox::warning(this, tr("Runtime Preview"), errorMessage);
+        return;
+    }
+
+    if (startedNow) {
+        statusBar()->showMessage(
+            restarted
+                ? tr("Runtime preview restarted (PID %1).").arg(runtime_preview_process_->processId())
+                : tr("Runtime preview started (PID %1).").arg(runtime_preview_process_->processId()),
+            4000);
+        return;
+    }
+
+    statusBar()->showMessage(tr("Runtime preview reloaded."), 4000);
+}
+
+bool MainWindow::prepareRuntimePreviewPaths(QString *errorMessage)
+{
+    const QString previewDirectoryPath =
+        QDir(context_.projectModule().projectRootPath()).filePath(".cocoseditor/preview");
     if (!QDir().mkpath(previewDirectoryPath)) {
-        QMessageBox::warning(
-            this,
-            tr("Runtime Preview"),
-            tr("Failed to prepare runtime preview directory.\n\n%1").arg(previewDirectoryPath));
-        return;
+        if (errorMessage != nullptr) {
+            *errorMessage = tr("Failed to prepare runtime preview directory.\n\n%1").arg(previewDirectoryPath);
+        }
+        return false;
     }
 
-    QString baseName = QFileInfo(context_.documentModule().displayName()).completeBaseName();
-    if (baseName.trimmed().isEmpty()) {
-        baseName = QStringLiteral("Untitled");
-    }
-    baseName = safeTemplateBaseName(baseName);
-    const QString timestamp = QDateTime::currentDateTimeUtc().toString("yyyyMMdd_HHmmss_zzz");
-    const QString snapshotPath = QDir(previewDirectoryPath).filePath(
-        QString("%1.runtime_preview.%2.ui.json").arg(baseName, timestamp));
+    runtime_preview_snapshot_path_ = QDir(previewDirectoryPath).filePath("runtime_preview.ui.json");
+    runtime_preview_control_file_path_ = QDir(previewDirectoryPath).filePath("runtime_preview.control.json");
+    return true;
+}
 
-    const DocumentOperationResult exportResult = context_.documentModule().exportDocument(snapshotPath);
-    if (!exportResult.success) {
-        QMessageBox::warning(
-            this,
-            tr("Runtime Preview"),
-            tr("Failed to export runtime preview snapshot.\n\n%1").arg(exportResult.message));
-        return;
+bool MainWindow::exportRuntimePreviewSnapshot(QString *errorMessage)
+{
+    const DocumentOperationResult exportResult =
+        context_.documentModule().exportDocument(runtime_preview_snapshot_path_);
+    if (exportResult.success) {
+        return true;
     }
 
-    const QString resourceRootPath = QFileInfo(projectModule.resourceRootPath()).absoluteFilePath();
+    if (errorMessage != nullptr) {
+        *errorMessage = tr("Failed to export runtime preview snapshot.\n\n%1").arg(exportResult.message);
+    }
+    return false;
+}
+
+bool MainWindow::signalRuntimePreviewReload(QString *errorMessage)
+{
+    ++runtime_preview_reload_sequence_;
+    QJsonObject controlObject;
+    controlObject.insert("reloadSequence", QString::number(runtime_preview_reload_sequence_));
+    controlObject.insert("jsonPath", QFileInfo(runtime_preview_snapshot_path_).absoluteFilePath());
+    controlObject.insert("resourceRootPath", QFileInfo(context_.projectModule().resourceRootPath()).absoluteFilePath());
+    controlObject.insert("designWidth", context_.documentModule().designWidth());
+    controlObject.insert("designHeight", context_.documentModule().designHeight());
+
+    QFile controlFile(runtime_preview_control_file_path_);
+    if (!controlFile.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text)) {
+        if (errorMessage != nullptr) {
+            *errorMessage = tr("Failed to write runtime preview control file.\n\n%1")
+                                .arg(runtime_preview_control_file_path_);
+        }
+        return false;
+    }
+
+    controlFile.write(QJsonDocument(controlObject).toJson(QJsonDocument::Compact));
+    controlFile.close();
+    return true;
+}
+
+bool MainWindow::ensureRuntimePreviewProcessRunning(bool *startedNow, bool *restarted, QString *errorMessage)
+{
+    if (startedNow != nullptr) {
+        *startedNow = false;
+    }
+    if (restarted != nullptr) {
+        *restarted = false;
+    }
+
+    bool hadPreviousProcess = runtime_preview_process_ != nullptr;
+    if (runtime_preview_process_ != nullptr &&
+        runtime_preview_process_->state() == QProcess::Running) {
+        if (runtime_preview_process_control_file_path_ ==
+            QFileInfo(runtime_preview_control_file_path_).absoluteFilePath()) {
+            return true;
+        }
+        stopRuntimePreviewProcess();
+        hadPreviousProcess = true;
+    }
+
+    if (runtime_preview_process_ == nullptr) {
+        runtime_preview_process_ = new QProcess(this);
+    }
+
+    runtime_preview_process_->setWorkingDirectory(QFileInfo(runtimePreviewProgramPath()).absolutePath());
     QStringList arguments;
-    arguments << "--json" << QFileInfo(snapshotPath).absoluteFilePath();
-    arguments << "--resource-root" << resourceRootPath;
+    arguments << "--json" << QFileInfo(runtime_preview_snapshot_path_).absoluteFilePath();
+    arguments << "--resource-root" << QFileInfo(context_.projectModule().resourceRootPath()).absoluteFilePath();
     arguments << "--width" << QString::number(context_.documentModule().designWidth());
     arguments << "--height" << QString::number(context_.documentModule().designHeight());
+    arguments << "--control-file" << QFileInfo(runtime_preview_control_file_path_).absoluteFilePath();
+    runtime_preview_process_control_file_path_ = QFileInfo(runtime_preview_control_file_path_).absoluteFilePath();
+    runtime_preview_process_->start(runtimePreviewProgramPath(), arguments);
 
-    qint64 previewProcessId = 0;
-    const bool started = QProcess::startDetached(
-        previewProgramPath,
-        arguments,
-        QFileInfo(previewProgramPath).absolutePath(),
-        &previewProcessId);
-    if (!started) {
-        QMessageBox::warning(
-            this,
-            tr("Runtime Preview"),
-            tr("Failed to launch runtime preview executable.\n\n%1").arg(previewProgramPath));
+    if (!runtime_preview_process_->waitForStarted(5000)) {
+        if (errorMessage != nullptr) {
+            *errorMessage = tr("Failed to launch runtime preview executable.\n\n%1\n\n%2")
+                                .arg(runtimePreviewProgramPath(), runtime_preview_process_->errorString());
+        }
+        return false;
+    }
+
+    if (startedNow != nullptr) {
+        *startedNow = true;
+    }
+    if (restarted != nullptr) {
+        *restarted = hadPreviousProcess;
+    }
+    return true;
+}
+
+void MainWindow::stopRuntimePreviewProcess()
+{
+    if (runtime_preview_process_ == nullptr) {
         return;
     }
 
-    statusBar()->showMessage(
-        tr("Runtime preview started (PID %1).").arg(previewProcessId),
-        4000);
+    if (runtime_preview_process_->state() != QProcess::NotRunning) {
+        runtime_preview_process_->terminate();
+        if (!runtime_preview_process_->waitForFinished(2000)) {
+            runtime_preview_process_->kill();
+            runtime_preview_process_->waitForFinished(2000);
+        }
+    }
+
+    runtime_preview_process_->deleteLater();
+    runtime_preview_process_ = nullptr;
+    runtime_preview_process_control_file_path_.clear();
 }
 
 void MainWindow::setupWindow()
@@ -7973,6 +8079,7 @@ void MainWindow::showDocumentChangeDiff()
 
 void MainWindow::closeEvent(QCloseEvent *event)
 {
+    stopRuntimePreviewProcess();
     saveWorkspaceLayout();
     QMainWindow::closeEvent(event);
 }
