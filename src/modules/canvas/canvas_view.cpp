@@ -2138,7 +2138,7 @@ void CanvasView::drawPageViewIndicator(
     // - dot texture 32x32
     // - space between nodes = 23
     const double dotDiameterLocal = 32.0;
-    const double dotRadiusLocal = 10.5;
+    const double dotRadiusLocal = dotDiameterLocal * 0.5;
     const double stepLocal = dotDiameterLocal + 23.0;
     const QPointF axisLocal = horizontal ? QPointF(1.0, 0.0) : QPointF(0.0, -1.0);
 
