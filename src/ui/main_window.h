@@ -18,6 +18,7 @@ class QListView;
 class QListWidget;
 class QPushButton;
 class QLabel;
+class QTextEdit;
 class QMenu;
 class QProcess;
 class QSortFilterProxyModel;
@@ -190,7 +191,7 @@ private:
 
     ApplicationContext &context_;
     CanvasView *canvas_view_ = nullptr;
-    QLabel *module_summary_label_ = nullptr;
+    QTextEdit *output_text_edit_ = nullptr;
     QDockWidget *hierarchy_dock_ = nullptr;
     QDockWidget *inspector_dock_ = nullptr;
     QDockWidget *resource_dock_ = nullptr;

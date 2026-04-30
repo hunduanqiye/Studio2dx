@@ -28,7 +28,9 @@
 #include <QCheckBox>
 #include <QHeaderView>
 #include <QChildEvent>
+#include <QClipboard>
 #include <QCloseEvent>
+#include <QGuiApplication>
 #include <QHBoxLayout>
 #include <QHash>
 #include <QIcon>
@@ -4063,11 +4065,69 @@ void MainWindow::setupOutputDock()
     output_dock_ = new QDockWidget(tr("Output"), this);
     output_dock_->setObjectName("OutputDock");
     output_dock_->setFeatures(QDockWidget::DockWidgetClosable | QDockWidget::DockWidgetMovable | QDockWidget::DockWidgetFloatable);
-    module_summary_label_ = new QLabel(output_dock_);
-    module_summary_label_->setContentsMargins(10, 6, 10, 6);
-    module_summary_label_->setWordWrap(true);
-    module_summary_label_->setFrameShape(QFrame::StyledPanel);
-    output_dock_->setWidget(wrapWithScrollArea(module_summary_label_, output_dock_));
+
+    auto *container = new QWidget(output_dock_);
+    auto *layout = new QVBoxLayout(container);
+    layout->setContentsMargins(8, 8, 8, 8);
+    layout->setSpacing(6);
+
+    auto *actionRow = new QHBoxLayout();
+    actionRow->setContentsMargins(0, 0, 0, 0);
+    actionRow->setSpacing(6);
+    auto *copyButton = new QPushButton(tr("Copy"), container);
+    auto *clearButton = new QPushButton(tr("Clear"), container);
+    actionRow->addWidget(copyButton, 0);
+    actionRow->addWidget(clearButton, 0);
+    actionRow->addStretch(1);
+
+    output_text_edit_ = new QTextEdit(container);
+    output_text_edit_->setReadOnly(true);
+    output_text_edit_->setAcceptRichText(false);
+    output_text_edit_->setContextMenuPolicy(Qt::CustomContextMenu);
+
+    auto copyOutput = [this]() {
+        if (output_text_edit_ == nullptr) {
+            return;
+        }
+        const QString selected = output_text_edit_->textCursor().selectedText();
+        const QString text = selected.isEmpty() ? output_text_edit_->toPlainText() : selected;
+        if (text.isEmpty()) {
+            return;
+        }
+        QGuiApplication::clipboard()->setText(text);
+        statusBar()->showMessage(tr("Output copied."), 2000);
+    };
+
+    auto clearOutput = [this]() {
+        if (output_text_edit_ == nullptr) {
+            return;
+        }
+        output_text_edit_->clear();
+        statusBar()->showMessage(tr("Output cleared."), 2000);
+    };
+
+    connect(copyButton, &QPushButton::clicked, this, copyOutput);
+    connect(clearButton, &QPushButton::clicked, this, clearOutput);
+    connect(output_text_edit_, &QTextEdit::customContextMenuRequested, this, [this, copyOutput, clearOutput](const QPoint &position) {
+        if (output_text_edit_ == nullptr) {
+            return;
+        }
+        QMenu menu(this);
+        QAction *copyAction = menu.addAction(tr("Copy"));
+        QAction *clearAction = menu.addAction(tr("Clear"));
+        copyAction->setEnabled(!output_text_edit_->toPlainText().isEmpty());
+        clearAction->setEnabled(!output_text_edit_->toPlainText().isEmpty());
+        QAction *selected = menu.exec(output_text_edit_->viewport()->mapToGlobal(position));
+        if (selected == copyAction) {
+            copyOutput();
+        } else if (selected == clearAction) {
+            clearOutput();
+        }
+    });
+
+    layout->addLayout(actionRow);
+    layout->addWidget(output_text_edit_, 1);
+    output_dock_->setWidget(container);
     addDockWidget(Qt::BottomDockWidgetArea, output_dock_);
     window_menu_->addAction(output_dock_->toggleViewAction());
 }
@@ -7798,7 +7858,9 @@ void MainWindow::updateModuleSummary()
     lines << QString("Document dirty state: %1")
                  .arg(document.isDirty() ? "dirty" : "clean");
 
-    module_summary_label_->setText(lines.join('\n'));
+    if (output_text_edit_ != nullptr) {
+        output_text_edit_->setPlainText(lines.join('\n'));
+    }
 }
 
 void MainWindow::updateHistoryPanel()
