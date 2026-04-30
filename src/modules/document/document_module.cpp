@@ -1,5 +1,6 @@
 #include "modules/document/document_module.h"
 
+#include <QDir>
 #include <QJsonArray>
 #include <QFileInfo>
 
@@ -57,6 +58,60 @@ QString adjustNodeIdAfterRemoving(const QString &removedNodeId, const QString &n
     }
 
     return joinNodePath(nodeParts);
+}
+
+QString normalizeResourcePathValue(const QString &value)
+{
+    QString normalized = QDir::cleanPath(value.trimmed());
+    normalized.replace('\\', '/');
+    return normalized;
+}
+
+bool isPathOutsideResourceRoot(const QString &value)
+{
+    return value == ".." || value.startsWith("../");
+}
+
+DocumentOperationResult normalizeRelativeResourcePath(const QString &value, QString *normalizedValue)
+{
+    if (normalizedValue == nullptr) {
+        return makeFailureResult("Internal error: normalized resource path output is null.");
+    }
+
+    const QString normalized = normalizeResourcePathValue(value);
+    if (normalized.isEmpty()) {
+        *normalizedValue = QString();
+        return makeSuccessResult("Resource path cleared.");
+    }
+
+    if (QDir::isAbsolutePath(normalized)) {
+        return makeFailureResult("Resource path must be relative, absolute paths are not allowed.");
+    }
+
+    if (isPathOutsideResourceRoot(normalized)) {
+        return makeFailureResult("Resource path cannot point outside resourceRoot.");
+    }
+
+    *normalizedValue = normalized;
+    return makeSuccessResult("Resource path normalized.");
+}
+
+bool isResourcePathFieldName(const QString &fieldName)
+{
+    return fieldName == "resource" ||
+           fieldName == "normalResource" ||
+           fieldName == "pressedResource" ||
+           fieldName == "disabledResource" ||
+           fieldName == "backgroundResource" ||
+           fieldName == "backgroundSelectedResource" ||
+           fieldName == "crossResource" ||
+           fieldName == "backgroundDisabledResource" ||
+           fieldName == "crossDisabledResource" ||
+           fieldName == "barResource" ||
+           fieldName == "progressResource" ||
+           fieldName == "thumbResource" ||
+           fieldName == "plistResource" ||
+           fieldName == "textureResource";
 }
 }
 
@@ -510,12 +565,18 @@ DocumentOperationResult DocumentModule::setNodeResource(const QString &nodeId, c
         return makeFailureResult("There is no open document.");
     }
 
+    QString normalizedResource;
+    const DocumentOperationResult normalizeResult = normalizeRelativeResourcePath(resource, &normalizedResource);
+    if (!normalizeResult.success) {
+        return normalizeResult;
+    }
+
     const NodeModel *existingNode = findNodeById(state_.rootNodeModel, nodeId);
-    if (existingNode != nullptr && existingNode->rawObject.value("resource").toString() == resource) {
+    if (existingNode != nullptr && existingNode->rawObject.value("resource").toString() == normalizedResource) {
         return makeSuccessResult("Node resource unchanged.");
     }
 
-    if (!setStringFieldInObject(&state_.rootNode, splitNodePath(nodeId), 0, "resource", resource)) {
+    if (!setStringFieldInObject(&state_.rootNode, splitNodePath(nodeId), 0, "resource", normalizedResource)) {
         return makeFailureResult(QString("Node not found: %1").arg(nodeId));
     }
 
@@ -550,12 +611,18 @@ DocumentOperationResult DocumentModule::setButtonNormalResource(const QString &n
         return makeFailureResult("There is no open document.");
     }
 
+    QString normalizedResource;
+    const DocumentOperationResult normalizeResult = normalizeRelativeResourcePath(normalResource, &normalizedResource);
+    if (!normalizeResult.success) {
+        return normalizeResult;
+    }
+
     const NodeModel *existingNode = findNodeById(state_.rootNodeModel, nodeId);
-    if (existingNode != nullptr && existingNode->rawObject.value("normalResource").toString() == normalResource) {
+    if (existingNode != nullptr && existingNode->rawObject.value("normalResource").toString() == normalizedResource) {
         return makeSuccessResult("Button normal resource unchanged.");
     }
 
-    if (!setStringFieldInObject(&state_.rootNode, splitNodePath(nodeId), 0, "normalResource", normalResource)) {
+    if (!setStringFieldInObject(&state_.rootNode, splitNodePath(nodeId), 0, "normalResource", normalizedResource)) {
         return makeFailureResult(QString("Node not found: %1").arg(nodeId));
     }
 
@@ -570,12 +637,18 @@ DocumentOperationResult DocumentModule::setButtonPressedResource(const QString &
         return makeFailureResult("There is no open document.");
     }
 
+    QString normalizedResource;
+    const DocumentOperationResult normalizeResult = normalizeRelativeResourcePath(pressedResource, &normalizedResource);
+    if (!normalizeResult.success) {
+        return normalizeResult;
+    }
+
     const NodeModel *existingNode = findNodeById(state_.rootNodeModel, nodeId);
-    if (existingNode != nullptr && existingNode->rawObject.value("pressedResource").toString() == pressedResource) {
+    if (existingNode != nullptr && existingNode->rawObject.value("pressedResource").toString() == normalizedResource) {
         return makeSuccessResult("Button pressed resource unchanged.");
     }
 
-    if (!setStringFieldInObject(&state_.rootNode, splitNodePath(nodeId), 0, "pressedResource", pressedResource)) {
+    if (!setStringFieldInObject(&state_.rootNode, splitNodePath(nodeId), 0, "pressedResource", normalizedResource)) {
         return makeFailureResult(QString("Node not found: %1").arg(nodeId));
     }
 
@@ -590,12 +663,18 @@ DocumentOperationResult DocumentModule::setButtonDisabledResource(const QString 
         return makeFailureResult("There is no open document.");
     }
 
+    QString normalizedResource;
+    const DocumentOperationResult normalizeResult = normalizeRelativeResourcePath(disabledResource, &normalizedResource);
+    if (!normalizeResult.success) {
+        return normalizeResult;
+    }
+
     const NodeModel *existingNode = findNodeById(state_.rootNodeModel, nodeId);
-    if (existingNode != nullptr && existingNode->rawObject.value("disabledResource").toString() == disabledResource) {
+    if (existingNode != nullptr && existingNode->rawObject.value("disabledResource").toString() == normalizedResource) {
         return makeSuccessResult("Button disabled resource unchanged.");
     }
 
-    if (!setStringFieldInObject(&state_.rootNode, splitNodePath(nodeId), 0, "disabledResource", disabledResource)) {
+    if (!setStringFieldInObject(&state_.rootNode, splitNodePath(nodeId), 0, "disabledResource", normalizedResource)) {
         return makeFailureResult(QString("Node not found: %1").arg(nodeId));
     }
 
@@ -610,13 +689,19 @@ DocumentOperationResult DocumentModule::setLayoutBackgroundResource(const QStrin
         return makeFailureResult("There is no open document.");
     }
 
+    QString normalizedResource;
+    const DocumentOperationResult normalizeResult = normalizeRelativeResourcePath(backgroundResource, &normalizedResource);
+    if (!normalizeResult.success) {
+        return normalizeResult;
+    }
+
     const NodeModel *existingNode = findNodeById(state_.rootNodeModel, nodeId);
     if (existingNode != nullptr &&
-        existingNode->rawObject.value("backgroundResource").toString() == backgroundResource) {
+        existingNode->rawObject.value("backgroundResource").toString() == normalizedResource) {
         return makeSuccessResult("Layout background resource unchanged.");
     }
 
-    if (!setStringFieldInObject(&state_.rootNode, splitNodePath(nodeId), 0, "backgroundResource", backgroundResource)) {
+    if (!setStringFieldInObject(&state_.rootNode, splitNodePath(nodeId), 0, "backgroundResource", normalizedResource)) {
         return makeFailureResult(QString("Node not found: %1").arg(nodeId));
     }
 
@@ -634,12 +719,20 @@ DocumentOperationResult DocumentModule::setNodeStringField(
         return makeFailureResult("There is no open document.");
     }
 
+    QString normalizedValue = value;
+    if (isResourcePathFieldName(fieldName)) {
+        const DocumentOperationResult normalizeResult = normalizeRelativeResourcePath(value, &normalizedValue);
+        if (!normalizeResult.success) {
+            return normalizeResult;
+        }
+    }
+
     const NodeModel *existingNode = findNodeById(state_.rootNodeModel, nodeId);
-    if (existingNode != nullptr && existingNode->rawObject.value(fieldName).toString() == value) {
+    if (existingNode != nullptr && existingNode->rawObject.value(fieldName).toString() == normalizedValue) {
         return makeSuccessResult(QString("Node %1 unchanged.").arg(fieldName));
     }
 
-    if (!setStringFieldInObject(&state_.rootNode, splitNodePath(nodeId), 0, fieldName, value)) {
+    if (!setStringFieldInObject(&state_.rootNode, splitNodePath(nodeId), 0, fieldName, normalizedValue)) {
         return makeFailureResult(QString("Node not found: %1").arg(nodeId));
     }
 

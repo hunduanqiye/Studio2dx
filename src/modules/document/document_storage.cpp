@@ -40,6 +40,81 @@ QJsonObject createPaddingObject()
     object.insert("bottom", 0);
     return object;
 }
+
+QString normalizeResourcePathValue(const QString &value)
+{
+    QString normalized = QDir::cleanPath(value.trimmed());
+    normalized.replace('\\', '/');
+    return normalized;
+}
+
+bool isPathOutsideResourceRoot(const QString &value)
+{
+    return value == ".." || value.startsWith("../");
+}
+
+QStringList resourceFieldNames()
+{
+    return {
+        "resource",
+        "normalResource",
+        "pressedResource",
+        "disabledResource",
+        "backgroundResource",
+        "backgroundSelectedResource",
+        "crossResource",
+        "backgroundDisabledResource",
+        "crossDisabledResource",
+        "barResource",
+        "progressResource",
+        "thumbResource",
+        "plistResource",
+        "textureResource"};
+}
+
+bool validateResourcePaths(const QJsonObject &nodeObject, const QString &nodeId, QString *errorMessage)
+{
+    for (const QString &fieldName : resourceFieldNames()) {
+        if (!nodeObject.contains(fieldName) || !nodeObject.value(fieldName).isString()) {
+            continue;
+        }
+
+        const QString normalizedPath = normalizeResourcePathValue(nodeObject.value(fieldName).toString());
+        if (normalizedPath.isEmpty()) {
+            continue;
+        }
+
+        if (QDir::isAbsolutePath(normalizedPath)) {
+            if (errorMessage != nullptr) {
+                *errorMessage = QString("Node %1 field %2 uses an absolute resource path: %3")
+                                    .arg(nodeId, fieldName, normalizedPath);
+            }
+            return false;
+        }
+
+        if (isPathOutsideResourceRoot(normalizedPath)) {
+            if (errorMessage != nullptr) {
+                *errorMessage = QString("Node %1 field %2 points outside resourceRoot: %3")
+                                    .arg(nodeId, fieldName, normalizedPath);
+            }
+            return false;
+        }
+    }
+
+    const QJsonArray children = nodeObject.value("children").toArray();
+    for (int i = 0; i < children.size(); ++i) {
+        if (!children.at(i).isObject()) {
+            continue;
+        }
+
+        const QString childNodeId = QString("%1/%2").arg(nodeId).arg(i);
+        if (!validateResourcePaths(children.at(i).toObject(), childNodeId, errorMessage)) {
+            return false;
+        }
+    }
+
+    return true;
+}
 }
 
 QJsonObject DocumentStorage::createDefaultRootNode(int width, int height)
@@ -149,6 +224,11 @@ DocumentOperationResult DocumentStorage::save(const QString &filePath, const Doc
 {
     if (!state.isOpen) {
         return makeFailureResult("There is no open document to save.");
+    }
+
+    QString resourceValidationError;
+    if (!validateResourcePaths(state.rootNode, "root", &resourceValidationError)) {
+        return makeFailureResult(QString("Document contains invalid resource path. %1").arg(resourceValidationError));
     }
 
     const QFileInfo fileInfo(filePath);

@@ -5377,6 +5377,23 @@ DocumentOperationResult MainWindow::applyResourceToNodeWithSpriteAutoSize(
     const QString &nodeId,
     const QString &resourcePath)
 {
+    QString normalizedResourcePath = normalizeResourcePath(resourcePath);
+    if (!normalizedResourcePath.isEmpty() && QDir::isAbsolutePath(normalizedResourcePath)) {
+        normalizedResourcePath = selectedResourceRelativePath(normalizedResourcePath);
+        if (normalizedResourcePath.isEmpty()) {
+            DocumentOperationResult result;
+            result.success = false;
+            result.message = QStringLiteral("Resource path must be inside resourceRoot.");
+            return result;
+        }
+    }
+    if (!normalizedResourcePath.isEmpty() && isPathOutsideResourceRoot(normalizedResourcePath)) {
+        DocumentOperationResult result;
+        result.success = false;
+        result.message = QStringLiteral("Resource path cannot point outside resourceRoot.");
+        return result;
+    }
+
     const NodeModel *rootNode = context_.documentModule().rootNodeModel();
     const NodeModel *node = rootNode != nullptr ? findNodeById(*rootNode, nodeId) : nullptr;
     if (node == nullptr) {
@@ -5387,14 +5404,14 @@ DocumentOperationResult MainWindow::applyResourceToNodeWithSpriteAutoSize(
     }
 
     if (node->type != "Sprite") {
-        return context_.commandModule().replaceResource(nodeId, resourcePath);
+        return context_.commandModule().replaceResource(nodeId, normalizedResourcePath);
     }
 
     const bool shouldAutoSize = node->width == 0.0 && node->height == 0.0;
-    const QSize imageSize = shouldAutoSize ? resolveImagePixelSizeForResource(resourcePath) : QSize();
+    const QSize imageSize = shouldAutoSize ? resolveImagePixelSizeForResource(normalizedResourcePath) : QSize();
     if (!imageSize.isEmpty()) {
         QJsonObject replacedNode = node->rawObject;
-        replacedNode.insert("resource", resourcePath);
+        replacedNode.insert("resource", normalizedResourcePath);
         QJsonObject sizeObject = replacedNode.value("size").toObject();
         sizeObject.insert("width", imageSize.width());
         sizeObject.insert("height", imageSize.height());
@@ -5402,7 +5419,7 @@ DocumentOperationResult MainWindow::applyResourceToNodeWithSpriteAutoSize(
         return context_.commandModule().replaceNodeObject(nodeId, replacedNode);
     }
 
-    return context_.commandModule().setNodeResource(nodeId, resourcePath);
+    return context_.commandModule().setNodeResource(nodeId, normalizedResourcePath);
 }
 
 DocumentOperationResult MainWindow::createSpriteNodeFromResource(
@@ -7066,9 +7083,17 @@ void MainWindow::applyRecentResourceToSelectedNode(const QString &resourcePath)
         return;
     }
 
-    const DocumentOperationResult result = applyResourceToNodeWithSpriteAutoSize(selectedNode->nodeId, resourcePath);
+    QString normalizedRecentPath = normalizeResourcePath(resourcePath);
+    if (!normalizedRecentPath.isEmpty() && QDir::isAbsolutePath(normalizedRecentPath)) {
+        const QString relativePath = selectedResourceRelativePath(normalizedRecentPath);
+        if (!relativePath.isEmpty()) {
+            normalizedRecentPath = relativePath;
+        }
+    }
+
+    const DocumentOperationResult result = applyResourceToNodeWithSpriteAutoSize(selectedNode->nodeId, normalizedRecentPath);
     if (result.success) {
-        addRecentResourcePath(resourcePath);
+        addRecentResourcePath(normalizedRecentPath);
     }
     handleDocumentResult(result, tr("Apply Recent Resource Failed"));
 }
