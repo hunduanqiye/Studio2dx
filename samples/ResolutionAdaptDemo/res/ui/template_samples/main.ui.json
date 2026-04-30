@@ -1,0 +1,399 @@
+{
+  "formatVersion": 1,
+  "designResolution": {
+    "width": 1280,
+    "height": 720
+  },
+  "rootNode": {
+    "type": "Layout",
+    "name": "RootLayout",
+    "id": "",
+    "tag": 0,
+    "transform": {
+      "x": 640,
+      "y": 360,
+      "scaleX": 1,
+      "scaleY": 1,
+      "rotation": 0
+    },
+    "size": {
+      "width": 1280,
+      "height": 720
+    },
+    "anchor": {
+      "x": 0.5,
+      "y": 0.5
+    },
+    "visible": true,
+    "locked": false,
+    "opacity": 255,
+    "zOrder": 0,
+    "children": [
+      {
+        "type": "Label",
+        "name": "TitleLabel",
+        "id": "",
+        "tag": 0,
+        "transform": {
+          "x": 640,
+          "y": 655,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotation": 0
+        },
+        "size": {
+          "width": 1120,
+          "height": 44
+        },
+        "anchor": {
+          "x": 0.5,
+          "y": 0.5
+        },
+        "visible": true,
+        "locked": false,
+        "opacity": 255,
+        "zOrder": 5,
+        "children": [],
+        "customData": {},
+        "text": "Template Sync Sample",
+        "fontName": "",
+        "fontSize": 30,
+        "horizontalAlign": "center",
+        "verticalAlign": "center",
+        "color": {
+          "r": 233,
+          "g": 244,
+          "b": 255
+        }
+      },
+      {
+        "type": "RichText",
+        "name": "HintLabel",
+        "id": "",
+        "tag": 0,
+        "transform": {
+          "x": 640,
+          "y": 620,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotation": 0
+        },
+        "size": {
+          "width": 1120,
+          "height": 40
+        },
+        "anchor": {
+          "x": 0.5,
+          "y": 0.5
+        },
+        "visible": true,
+        "locked": false,
+        "opacity": 255,
+        "zOrder": 5,
+        "children": [],
+        "customData": {},
+        "text": "Change title/resource in template file, then click Sync to verify instance update while transform stays.",
+        "fontName": "",
+        "fontSize": 16,
+        "color": {
+          "r": 173,
+          "g": 206,
+          "b": 236
+        }
+      },
+      {
+        "type": "Button",
+        "name": "CTAButtonInstance",
+        "id": "",
+        "tag": 0,
+        "transform": {
+          "x": 260,
+          "y": 500,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotation": 0
+        },
+        "size": {
+          "width": 260,
+          "height": 80
+        },
+        "anchor": {
+          "x": 0.5,
+          "y": 0.5
+        },
+        "visible": true,
+        "locked": false,
+        "opacity": 255,
+        "zOrder": 3,
+        "children": [],
+        "customData": {
+          "templateInstance": {
+            "sourcePath": ".cocoseditor/templates/CTAButton.component.json",
+            "templateType": "ComponentTemplate",
+            "nodeIndex": 0
+          }
+        },
+        "normalResource": "ui/adaptive_demo/btn_primary_normal.png",
+        "pressedResource": "ui/adaptive_demo/btn_primary_pressed.png",
+        "disabledResource": "ui/adaptive_demo/btn_primary_disabled.png",
+        "scale9Enabled": true,
+        "capInsets": {
+          "left": 28,
+          "top": 20,
+          "right": 28,
+          "bottom": 20
+        },
+        "titleText": "Instance CTA",
+        "titleFontName": "",
+        "titleFontSize": 24,
+        "titleColor": {
+          "r": 242,
+          "g": 249,
+          "b": 255
+        }
+      },
+      {
+        "type": "Layout",
+        "name": "InfoCardInstance",
+        "id": "",
+        "tag": 0,
+        "transform": {
+          "x": 760,
+          "y": 470,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotation": 0
+        },
+        "size": {
+          "width": 520,
+          "height": 210
+        },
+        "anchor": {
+          "x": 0.5,
+          "y": 0.5
+        },
+        "visible": true,
+        "locked": false,
+        "opacity": 255,
+        "zOrder": 2,
+        "children": [
+          {
+            "type": "Label",
+            "name": "InfoCardTitle",
+            "id": "",
+            "tag": 0,
+            "transform": {
+              "x": 260,
+              "y": 155,
+              "scaleX": 1,
+              "scaleY": 1,
+              "rotation": 0
+            },
+            "size": {
+              "width": 450,
+              "height": 42
+            },
+            "anchor": {
+              "x": 0.5,
+              "y": 0.5
+            },
+            "visible": true,
+            "locked": false,
+            "opacity": 255,
+            "zOrder": 1,
+            "children": [],
+            "customData": {},
+            "text": "Prefab Card (Instance)",
+            "fontName": "",
+            "fontSize": 28,
+            "horizontalAlign": "center",
+            "verticalAlign": "center",
+            "color": {
+              "r": 230,
+              "g": 241,
+              "b": 253
+            }
+          },
+          {
+            "type": "RichText",
+            "name": "InfoCardBody",
+            "id": "",
+            "tag": 0,
+            "transform": {
+              "x": 260,
+              "y": 88,
+              "scaleX": 1,
+              "scaleY": 1,
+              "rotation": 0
+            },
+            "size": {
+              "width": 450,
+              "height": 56
+            },
+            "anchor": {
+              "x": 0.5,
+              "y": 0.5
+            },
+            "visible": true,
+            "locked": false,
+            "opacity": 255,
+            "zOrder": 1,
+            "children": [],
+            "customData": {},
+            "text": "Try moving this card and then Sync. Position should stay.",
+            "fontName": "",
+            "fontSize": 18,
+            "color": {
+              "r": 173,
+              "g": 206,
+              "b": 236
+            }
+          }
+        ],
+        "customData": {
+          "templateInstance": {
+            "sourcePath": ".cocoseditor/templates/InfoCard.prefab.json",
+            "templateType": "Prefab",
+            "nodeIndex": 0
+          }
+        },
+        "clippingEnabled": false,
+        "backgroundResource": "ui/adaptive_demo/panel_9slice.png",
+        "backgroundScale9Enabled": true,
+        "backgroundCapInsets": {
+          "left": 20,
+          "top": 20,
+          "right": 20,
+          "bottom": 20
+        },
+        "layoutType": "absolute",
+        "padding": {
+          "left": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0
+        }
+      },
+      {
+        "type": "Button",
+        "name": "FragmentLeftInstance",
+        "id": "",
+        "tag": 0,
+        "transform": {
+          "x": 450,
+          "y": 220,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotation": 0
+        },
+        "size": {
+          "width": 220,
+          "height": 70
+        },
+        "anchor": {
+          "x": 0.5,
+          "y": 0.5
+        },
+        "visible": true,
+        "locked": false,
+        "opacity": 255,
+        "zOrder": 2,
+        "children": [],
+        "customData": {
+          "templateInstance": {
+            "sourcePath": ".cocoseditor/templates/QuickActions.fragment.json",
+            "templateType": "NodeFragment",
+            "nodeIndex": 0
+          }
+        },
+        "normalResource": "ui/adaptive_demo/btn_primary_normal.png",
+        "pressedResource": "ui/adaptive_demo/btn_primary_pressed.png",
+        "disabledResource": "ui/adaptive_demo/btn_primary_disabled.png",
+        "scale9Enabled": true,
+        "capInsets": {
+          "left": 28,
+          "top": 20,
+          "right": 28,
+          "bottom": 20
+        },
+        "titleText": "Frag Left",
+        "titleFontName": "",
+        "titleFontSize": 22,
+        "titleColor": {
+          "r": 242,
+          "g": 249,
+          "b": 255
+        }
+      },
+      {
+        "type": "Button",
+        "name": "FragmentRightInstance",
+        "id": "",
+        "tag": 0,
+        "transform": {
+          "x": 830,
+          "y": 220,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotation": 0
+        },
+        "size": {
+          "width": 220,
+          "height": 70
+        },
+        "anchor": {
+          "x": 0.5,
+          "y": 0.5
+        },
+        "visible": true,
+        "locked": false,
+        "opacity": 255,
+        "zOrder": 2,
+        "children": [],
+        "customData": {
+          "templateInstance": {
+            "sourcePath": ".cocoseditor/templates/QuickActions.fragment.json",
+            "templateType": "NodeFragment",
+            "nodeIndex": 1
+          }
+        },
+        "normalResource": "ui/adaptive_demo/btn_primary_normal.png",
+        "pressedResource": "ui/adaptive_demo/btn_primary_pressed.png",
+        "disabledResource": "ui/adaptive_demo/btn_primary_disabled.png",
+        "scale9Enabled": true,
+        "capInsets": {
+          "left": 28,
+          "top": 20,
+          "right": 28,
+          "bottom": 20
+        },
+        "titleText": "Frag Right",
+        "titleFontName": "",
+        "titleFontSize": 22,
+        "titleColor": {
+          "r": 242,
+          "g": 249,
+          "b": 255
+        }
+      }
+    ],
+    "customData": {},
+    "clippingEnabled": false,
+    "backgroundResource": "ui/adaptive_demo/bg_space.png",
+    "backgroundScale9Enabled": false,
+    "backgroundCapInsets": {
+      "left": 0,
+      "top": 0,
+      "right": 0,
+      "bottom": 0
+    },
+    "layoutType": "absolute",
+    "padding": {
+      "left": 0,
+      "top": 0,
+      "right": 0,
+      "bottom": 0
+    }
+  },
+  "animations": []
+}

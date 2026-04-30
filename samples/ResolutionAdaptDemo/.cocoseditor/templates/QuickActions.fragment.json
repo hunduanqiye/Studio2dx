@@ -1,0 +1,101 @@
+{
+  "formatVersion": 1,
+  "type": "NodeFragment",
+  "name": "QuickActions",
+  "nodes": [
+    {
+      "type": "Button",
+      "name": "ActionLeft",
+      "id": "",
+      "tag": 0,
+      "transform": {
+        "x": 0,
+        "y": 0,
+        "scaleX": 1,
+        "scaleY": 1,
+        "rotation": 0
+      },
+      "size": {
+        "width": 220,
+        "height": 70
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "visible": true,
+      "locked": false,
+      "opacity": 255,
+      "zOrder": 0,
+      "children": [],
+      "customData": {
+        "templateNote": "fragment-0"
+      },
+      "normalResource": "ui/adaptive_demo/btn_primary_normal.png",
+      "pressedResource": "ui/adaptive_demo/btn_primary_pressed.png",
+      "disabledResource": "ui/adaptive_demo/btn_primary_disabled.png",
+      "scale9Enabled": true,
+      "capInsets": {
+        "left": 28,
+        "top": 20,
+        "right": 28,
+        "bottom": 20
+      },
+      "titleText": "Fragment Left",
+      "titleFontName": "",
+      "titleFontSize": 22,
+      "titleColor": {
+        "r": 242,
+        "g": 249,
+        "b": 255
+      }
+    },
+    {
+      "type": "Button",
+      "name": "ActionRight",
+      "id": "",
+      "tag": 0,
+      "transform": {
+        "x": 0,
+        "y": 0,
+        "scaleX": 1,
+        "scaleY": 1,
+        "rotation": 0
+      },
+      "size": {
+        "width": 220,
+        "height": 70
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "visible": true,
+      "locked": false,
+      "opacity": 255,
+      "zOrder": 0,
+      "children": [],
+      "customData": {
+        "templateNote": "fragment-1"
+      },
+      "normalResource": "ui/adaptive_demo/btn_primary_normal.png",
+      "pressedResource": "ui/adaptive_demo/btn_primary_pressed.png",
+      "disabledResource": "ui/adaptive_demo/btn_primary_disabled.png",
+      "scale9Enabled": true,
+      "capInsets": {
+        "left": 28,
+        "top": 20,
+        "right": 28,
+        "bottom": 20
+      },
+      "titleText": "Fragment Right",
+      "titleFontName": "",
+      "titleFontSize": 22,
+      "titleColor": {
+        "r": 242,
+        "g": 249,
+        "b": 255
+      }
+    }
+  ]
+}

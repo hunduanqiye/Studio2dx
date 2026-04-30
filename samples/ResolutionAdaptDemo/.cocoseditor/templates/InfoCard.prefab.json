@@ -1,0 +1,123 @@
+{
+  "formatVersion": 1,
+  "type": "Prefab",
+  "name": "InfoCard",
+  "rootNode": {
+    "type": "Layout",
+    "name": "InfoCardRoot",
+    "id": "",
+    "tag": 0,
+    "transform": {
+      "x": 0,
+      "y": 0,
+      "scaleX": 1,
+      "scaleY": 1,
+      "rotation": 0
+    },
+    "size": {
+      "width": 520,
+      "height": 210
+    },
+    "anchor": {
+      "x": 0.5,
+      "y": 0.5
+    },
+    "visible": true,
+    "locked": false,
+    "opacity": 255,
+    "zOrder": 0,
+    "children": [
+      {
+        "type": "Label",
+        "name": "InfoCardTitle",
+        "id": "",
+        "tag": 0,
+        "transform": {
+          "x": 260,
+          "y": 155,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotation": 0
+        },
+        "size": {
+          "width": 450,
+          "height": 42
+        },
+        "anchor": {
+          "x": 0.5,
+          "y": 0.5
+        },
+        "visible": true,
+        "locked": false,
+        "opacity": 255,
+        "zOrder": 1,
+        "children": [],
+        "customData": {},
+        "text": "Prefab Card",
+        "fontName": "",
+        "fontSize": 28,
+        "horizontalAlign": "center",
+        "verticalAlign": "center",
+        "color": {
+          "r": 230,
+          "g": 241,
+          "b": 253
+        }
+      },
+      {
+        "type": "RichText",
+        "name": "InfoCardBody",
+        "id": "",
+        "tag": 0,
+        "transform": {
+          "x": 260,
+          "y": 88,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotation": 0
+        },
+        "size": {
+          "width": 450,
+          "height": 56
+        },
+        "anchor": {
+          "x": 0.5,
+          "y": 0.5
+        },
+        "visible": true,
+        "locked": false,
+        "opacity": 255,
+        "zOrder": 1,
+        "children": [],
+        "customData": {},
+        "text": "Sync keeps transform, but updates content from template source.",
+        "fontName": "",
+        "fontSize": 18,
+        "color": {
+          "r": 173,
+          "g": 206,
+          "b": 236
+        }
+      }
+    ],
+    "customData": {
+      "templateNote": "prefab-template"
+    },
+    "clippingEnabled": false,
+    "backgroundResource": "ui/adaptive_demo/panel_9slice.png",
+    "backgroundScale9Enabled": true,
+    "backgroundCapInsets": {
+      "left": 20,
+      "top": 20,
+      "right": 20,
+      "bottom": 20
+    },
+    "layoutType": "absolute",
+    "padding": {
+      "left": 0,
+      "top": 0,
+      "right": 0,
+      "bottom": 0
+    }
+  }
+}

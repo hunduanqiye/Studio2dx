@@ -1,0 +1,53 @@
+{
+  "formatVersion": 1,
+  "type": "ComponentTemplate",
+  "name": "CTAButton",
+  "componentType": "Button",
+  "rootNode": {
+    "type": "Button",
+    "name": "CTAButtonRoot",
+    "id": "",
+    "tag": 0,
+    "transform": {
+      "x": 0,
+      "y": 0,
+      "scaleX": 1,
+      "scaleY": 1,
+      "rotation": 0
+    },
+    "size": {
+      "width": 260,
+      "height": 80
+    },
+    "anchor": {
+      "x": 0.5,
+      "y": 0.5
+    },
+    "visible": true,
+    "locked": false,
+    "opacity": 255,
+    "zOrder": 0,
+    "children": [],
+    "customData": {
+      "templateNote": "component-template"
+    },
+    "normalResource": "ui/adaptive_demo/btn_primary_normal.png",
+    "pressedResource": "ui/adaptive_demo/btn_primary_pressed.png",
+    "disabledResource": "ui/adaptive_demo/btn_primary_disabled.png",
+    "scale9Enabled": true,
+    "capInsets": {
+      "left": 28,
+      "top": 20,
+      "right": 28,
+      "bottom": 20
+    },
+    "titleText": "Template CTA",
+    "titleFontName": "",
+    "titleFontSize": 24,
+    "titleColor": {
+      "r": 242,
+      "g": 249,
+      "b": 255
+    }
+  }
+}

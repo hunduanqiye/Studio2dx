@@ -19,6 +19,20 @@
 
 - `res/ui/control_samples/README.zh-CN.md`
 
+## 组件化样例
+
+项目内提供模板插入与实例同步样例，目录如下：
+
+- `res/ui/template_samples/`
+
+模板源文件位于：
+
+- `.cocoseditor/templates/`
+
+索引说明文件：
+
+- `res/ui/template_samples/README.zh-CN.md`
+
 ## 适配演示点
 
 - `designResolution` 设为 `1280 x 720`。
