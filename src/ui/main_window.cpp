@@ -8,6 +8,7 @@
 #include <QDialog>
 #include <QComboBox>
 #include <QCoreApplication>
+#include <QColor>
 #include <QDateTime>
 #include <QDesktopServices>
 #include <QDrag>
@@ -23,7 +24,9 @@
 #include <QFileSystemModel>
 #include <QFormLayout>
 #include <QFrame>
+#include <QBrush>
 #include <QCheckBox>
+#include <QHeaderView>
 #include <QChildEvent>
 #include <QCloseEvent>
 #include <QHBoxLayout>
@@ -36,6 +39,7 @@
 #include <QKeySequence>
 #include <QKeySequenceEdit>
 #include <QLabel>
+#include <QLayout>
 #include <QLineEdit>
 #include <QListView>
 #include <QListWidget>
@@ -53,13 +57,16 @@
 #include <QSettings>
 #include <QSet>
 #include <QSortFilterProxyModel>
+#include <QSizePolicy>
 #include <QSpinBox>
 #include <QStatusBar>
+#include <QStyle>
 #include <QStringList>
 #include <QSplitter>
 #include <QTextEdit>
 #include <QTimer>
 #include <QToolBar>
+#include <QToolButton>
 #include <QTreeWidget>
 #include <QTreeWidgetItem>
 #include <QTreeView>
@@ -99,6 +106,23 @@ QScrollArea *wrapWithScrollArea(
     QWidget *content,
     QWidget *parent,
     Qt::ScrollBarPolicy horizontalPolicy = Qt::ScrollBarAlwaysOff);
+
+void clearLayoutItems(QLayout *layout)
+{
+    if (layout == nullptr) {
+        return;
+    }
+
+    while (QLayoutItem *item = layout->takeAt(0)) {
+        if (QLayout *childLayout = item->layout()) {
+            clearLayoutItems(childLayout);
+            delete childLayout;
+        } else if (QWidget *widget = item->widget()) {
+            delete widget;
+        }
+        delete item;
+    }
+}
 }
 
 MainWindow::MainWindow(ApplicationContext &context, QWidget *parent)
@@ -1894,11 +1918,33 @@ void MainWindow::applyEditorPreferences()
     const QString theme = settings.value("preferences/theme", "system").toString();
     if (theme == "dark") {
         qApp->setStyleSheet(
-            "QWidget { background-color: #2b2f36; color: #eef2f7; }"
-            "QLineEdit, QTextEdit, QTreeView, QTreeWidget, QListWidget, QSpinBox, QDoubleSpinBox, QComboBox {"
-            " background-color: #1f2329; border: 1px solid #4c5664; color: #eef2f7; }"
-            "QPushButton { background-color: #3a414b; border: 1px solid #5c6878; padding: 4px 8px; }"
-            "QMenuBar, QMenu { background-color: #2b2f36; color: #eef2f7; }");
+            "QWidget { background-color: #1e222b; color: #d9e1ee; }"
+            "QMainWindow::separator { width: 1px; height: 1px; background: #323946; }"
+            "QMenuBar, QMenu { background-color: #1b1f27; color: #d9e1ee; }"
+            "QMenu::item:selected { background-color: #2e3645; }"
+            "QStatusBar { background-color: #1b1f27; border-top: 1px solid #323946; }"
+            "QToolBar { background-color: #1b1f27; border-bottom: 1px solid #323946; spacing: 4px; }"
+            "QDockWidget { titlebar-close-icon: none; titlebar-normal-icon: none; }"
+            "QDockWidget::title { background: #262c38; color: #d9e1ee; padding: 6px 8px; border-bottom: 1px solid #323946; }"
+            "QLineEdit, QTextEdit, QTreeView, QTreeWidget, QListWidget, QListView, QSpinBox, QDoubleSpinBox, QComboBox {"
+            " background-color: #171b22; border: 1px solid #3a4252; color: #dfe7f3; selection-background-color: #35507a; }"
+            "QLineEdit:focus, QTextEdit:focus, QTreeView:focus, QTreeWidget:focus, QListWidget:focus, QListView:focus,"
+            "QSpinBox:focus, QDoubleSpinBox:focus, QComboBox:focus { border: 1px solid #5f8fd8; }"
+            "QPushButton, QToolButton { background-color: #2a303d; border: 1px solid #3c4658; padding: 4px 8px; border-radius: 3px; }"
+            "QPushButton:hover, QToolButton:hover { background-color: #323b4a; }"
+            "QPushButton:pressed, QToolButton:pressed, QToolButton:checked { background-color: #3a4860; border-color: #5f8fd8; }"
+            "QPushButton:disabled, QToolButton:disabled { color: #7f899a; background-color: #242935; border-color: #313948; }"
+            "QTabWidget::pane { border: 1px solid #323946; }"
+            "QTabBar::tab { background: #262c38; border: 1px solid #323946; padding: 5px 10px; margin-right: 2px; }"
+            "QTabBar::tab:selected { background: #2f3746; border-color: #3f4a5f; }"
+            "QHeaderView::section { background: #262c38; color: #c9d4e5; border: 0; border-right: 1px solid #323946; padding: 4px 6px; }"
+            "QScrollBar:vertical { background: #1b1f27; width: 10px; margin: 2px; }"
+            "QScrollBar::handle:vertical { background: #3a4252; min-height: 24px; border-radius: 4px; }"
+            "QScrollBar:horizontal { background: #1b1f27; height: 10px; margin: 2px; }"
+            "QScrollBar::handle:horizontal { background: #3a4252; min-width: 24px; border-radius: 4px; }"
+            "QScrollBar::add-line, QScrollBar::sub-line, QScrollBar::add-page, QScrollBar::sub-page { background: transparent; border: 0; }"
+            "#InspectorSectionHeader { background-color: #232936; border: 1px solid #323946; padding: 4px 8px; text-align: left; }"
+            "#InspectorSectionBody { background-color: #1b1f27; border: 1px solid #323946; border-top: 0; }");
     } else if (theme == "light") {
         qApp->setStyleSheet("");
     } else {
@@ -4032,6 +4078,7 @@ void MainWindow::setupHistoryDock()
     history_dock_->setObjectName("HistoryDock");
     history_dock_->setFeatures(QDockWidget::DockWidgetClosable | QDockWidget::DockWidgetMovable | QDockWidget::DockWidgetFloatable);
     history_list_ = new QListWidget(history_dock_);
+    history_list_->setAlternatingRowColors(true);
     history_dock_->setWidget(history_list_);
     addDockWidget(Qt::BottomDockWidgetArea, history_dock_);
     tabifyDockWidget(output_dock_, history_dock_);
@@ -4131,6 +4178,7 @@ void MainWindow::setupAnimationDock()
     buttonRow->addWidget(preview_animation_button_);
 
     animation_list_ = new QListWidget(container);
+    animation_list_->setAlternatingRowColors(true);
     connect(animation_list_, &QListWidget::currentItemChanged, this, [this](QListWidgetItem *current) {
         if (current == nullptr || !current->data(kTimelineFrameRole).isValid()) {
             return;
@@ -4247,26 +4295,43 @@ void MainWindow::setupHierarchyDock()
     auto *container = new QWidget(hierarchy_dock_);
     auto *layout = new QVBoxLayout(container);
     layout->setContentsMargins(8, 8, 8, 8);
-    layout->setSpacing(8);
+    layout->setSpacing(6);
 
     auto *buttonRow = new QHBoxLayout();
     buttonRow->setContentsMargins(0, 0, 0, 0);
-    buttonRow->setSpacing(6);
+    buttonRow->setSpacing(4);
 
-    rename_node_button_ = new QPushButton(tr("Rename"), container);
-    toggle_lock_button_ = new QPushButton(tr("Lock"), container);
-    toggle_visibility_button_ = new QPushButton(tr("Hide"), container);
-    delete_node_button_ = new QPushButton(tr("Delete"), container);
+    rename_node_button_ = new QToolButton(container);
+    toggle_lock_button_ = new QToolButton(container);
+    toggle_visibility_button_ = new QToolButton(container);
+    delete_node_button_ = new QToolButton(container);
+
+    auto configureHierarchyButton = [this](QToolButton *button, const QIcon &icon, const QString &tooltip) {
+        if (button == nullptr) {
+            return;
+        }
+        button->setIcon(icon);
+        button->setFixedSize(26, 24);
+        button->setAutoRaise(false);
+        button->setToolButtonStyle(Qt::ToolButtonIconOnly);
+        button->setToolTip(tooltip);
+        button->setFocusPolicy(Qt::NoFocus);
+    };
+
+    configureHierarchyButton(rename_node_button_, style()->standardIcon(QStyle::SP_FileDialogDetailedView), rename_node_action_->toolTip());
+    configureHierarchyButton(toggle_lock_button_, style()->standardIcon(QStyle::SP_MessageBoxWarning), toggle_lock_action_->toolTip());
+    configureHierarchyButton(toggle_visibility_button_, style()->standardIcon(QStyle::SP_DesktopIcon), toggle_visibility_action_->toolTip());
+    configureHierarchyButton(delete_node_button_, style()->standardIcon(QStyle::SP_TrashIcon), delete_action_->toolTip());
 
     rename_node_button_->setToolTip(rename_node_action_->toolTip());
     toggle_lock_button_->setToolTip(toggle_lock_action_->toolTip());
     toggle_visibility_button_->setToolTip(toggle_visibility_action_->toolTip());
     delete_node_button_->setToolTip(delete_action_->toolTip());
 
-    connect(rename_node_button_, &QPushButton::clicked, rename_node_action_, &QAction::trigger);
-    connect(delete_node_button_, &QPushButton::clicked, delete_action_, &QAction::trigger);
-    connect(toggle_lock_button_, &QPushButton::clicked, toggle_lock_action_, &QAction::trigger);
-    connect(toggle_visibility_button_, &QPushButton::clicked, toggle_visibility_action_, &QAction::trigger);
+    connect(rename_node_button_, &QToolButton::clicked, rename_node_action_, &QAction::trigger);
+    connect(delete_node_button_, &QToolButton::clicked, delete_action_, &QAction::trigger);
+    connect(toggle_lock_button_, &QToolButton::clicked, toggle_lock_action_, &QAction::trigger);
+    connect(toggle_visibility_button_, &QToolButton::clicked, toggle_visibility_action_, &QAction::trigger);
 
     buttonRow->addWidget(rename_node_button_);
     buttonRow->addWidget(toggle_lock_button_);
@@ -4281,9 +4346,19 @@ void MainWindow::setupHierarchyDock()
     selected_branch_only_check_ = new QCheckBox(tr("Selected branch only"), container);
     connect(selected_branch_only_check_, &QCheckBox::toggled, this, &MainWindow::applyHierarchyFilter);
 
+    auto *filterRow = new QHBoxLayout();
+    filterRow->setContentsMargins(0, 0, 0, 0);
+    filterRow->setSpacing(6);
+    filterRow->addWidget(hierarchy_search_edit_, 1);
+    filterRow->addWidget(selected_branch_only_check_, 0);
+
     auto *hierarchyTree = new HierarchyTreeWidget(container);
     hierarchy_tree_ = hierarchyTree;
     hierarchy_tree_->setHeaderLabels({tr("Node"), tr("Type")});
+    hierarchy_tree_->setRootIsDecorated(true);
+    hierarchy_tree_->setAlternatingRowColors(true);
+    hierarchy_tree_->setUniformRowHeights(true);
+    hierarchy_tree_->setIndentation(14);
     hierarchy_tree_->setSelectionMode(QAbstractItemView::ExtendedSelection);
     hierarchy_tree_->setDragEnabled(true);
     hierarchy_tree_->setAcceptDrops(true);
@@ -4291,6 +4366,9 @@ void MainWindow::setupHierarchyDock()
     hierarchy_tree_->setDragDropMode(QAbstractItemView::DragDrop);
     hierarchy_tree_->setDefaultDropAction(Qt::MoveAction);
     hierarchy_tree_->setContextMenuPolicy(Qt::CustomContextMenu);
+    hierarchy_tree_->header()->setStretchLastSection(false);
+    hierarchy_tree_->header()->setSectionResizeMode(0, QHeaderView::Stretch);
+    hierarchy_tree_->header()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
     hierarchyTree->setMoveNodeHandler([this](const QString &sourceNodeId, const QString &targetParentNodeId, int targetIndex) {
         moveHierarchyNode(sourceNodeId, targetParentNodeId, targetIndex);
     });
@@ -4330,8 +4408,7 @@ void MainWindow::setupHierarchyDock()
     });
 
     layout->addLayout(buttonRow);
-    layout->addWidget(hierarchy_search_edit_);
-    layout->addWidget(selected_branch_only_check_);
+    layout->addLayout(filterRow);
     layout->addWidget(hierarchy_tree_);
     hierarchy_dock_->setWidget(container);
     addDockWidget(Qt::LeftDockWidgetArea, hierarchy_dock_);
@@ -4346,9 +4423,15 @@ void MainWindow::setupInspectorDock()
     inspector_content_ = new QWidget(inspector_dock_);
     auto *spinWheelGuard = new InspectorSpinWheelGuard(inspector_content_);
     spinWheelGuard->attach(inspector_content_);
-    inspector_form_layout_ = new QFormLayout(inspector_content_);
-    inspector_form_layout_->setContentsMargins(12, 12, 12, 12);
-    inspector_form_layout_->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
+    auto *layout = new QVBoxLayout(inspector_content_);
+    layout->setContentsMargins(10, 10, 10, 10);
+    layout->setSpacing(8);
+    inspector_sections_container_ = new QWidget(inspector_content_);
+    inspector_sections_layout_ = new QVBoxLayout(inspector_sections_container_);
+    inspector_sections_layout_->setContentsMargins(0, 0, 0, 0);
+    inspector_sections_layout_->setSpacing(8);
+    layout->addWidget(inspector_sections_container_);
+    layout->addStretch(1);
     inspector_dock_->setWidget(wrapWithScrollArea(inspector_content_, inspector_dock_));
     addDockWidget(Qt::RightDockWidgetArea, inspector_dock_);
     window_menu_->addAction(inspector_dock_->toggleViewAction());
@@ -4570,6 +4653,7 @@ void MainWindow::setupResourceDock()
     resource_directory_tree_ = new QTreeView(leftPanel);
     resource_directory_tree_->setModel(resource_directory_filter_model_);
     resource_directory_tree_->setHeaderHidden(true);
+    resource_directory_tree_->setAlternatingRowColors(true);
     resource_directory_tree_->setSelectionMode(QAbstractItemView::SingleSelection);
     resource_directory_tree_->setEditTriggers(QAbstractItemView::NoEditTriggers);
     resource_directory_tree_->setContextMenuPolicy(Qt::CustomContextMenu);
@@ -5256,19 +5340,27 @@ void MainWindow::refreshUiState()
     insert_prefab_button_->setEnabled(hasProject && hasDocument);
     sync_prefab_button_->setEnabled(hasProject && hasDocument);
     rename_node_button_->setEnabled(rename_node_action_->isEnabled());
+    rename_node_button_->setIcon(style()->standardIcon(QStyle::SP_FileDialogDetailedView));
+    rename_node_button_->setToolTip(rename_node_action_->text());
     toggle_lock_button_->setEnabled(toggle_lock_action_->isEnabled());
     if (context_.documentModule().selectedNode() != nullptr) {
         const QString lockText = context_.documentModule().selectedNode()->locked ? tr("Unlock") : tr("Lock");
-        toggle_lock_button_->setText(lockText);
+        const bool locked = context_.documentModule().selectedNode()->locked;
+        toggle_lock_button_->setIcon(style()->standardIcon(locked ? QStyle::SP_DialogApplyButton : QStyle::SP_MessageBoxWarning));
+        toggle_lock_button_->setToolTip(lockText);
         toggle_lock_action_->setText(lockText);
     }
     toggle_visibility_button_->setEnabled(toggle_visibility_action_->isEnabled());
     if (context_.documentModule().selectedNode() != nullptr) {
         const QString visibilityText = context_.documentModule().selectedNode()->visible ? tr("Hide") : tr("Show");
-        toggle_visibility_button_->setText(visibilityText);
+        const bool visible = context_.documentModule().selectedNode()->visible;
+        toggle_visibility_button_->setIcon(style()->standardIcon(visible ? QStyle::SP_DesktopIcon : QStyle::SP_DialogCancelButton));
+        toggle_visibility_button_->setToolTip(visibilityText);
         toggle_visibility_action_->setText(visibilityText);
     }
     delete_node_button_->setEnabled(delete_action_->isEnabled());
+    delete_node_button_->setIcon(style()->standardIcon(QStyle::SP_TrashIcon));
+    delete_node_button_->setToolTip(delete_action_->text());
     populateHierarchyTree();
     syncHierarchySelection();
     updateInspectorPanel();
@@ -5481,6 +5573,15 @@ void MainWindow::populateHierarchyTreeItem(QTreeWidgetItem *parentItem, const No
         node.abnormal
             ? node.abnormalReason
             : (node.locked ? tr("Locked nodes are skipped by canvas hit testing and box selection.") : QString()));
+    if (node.abnormal) {
+        parentItem->setForeground(0, QBrush(QColor("#f4b860")));
+        parentItem->setForeground(1, QBrush(QColor("#f4b860")));
+    } else if (node.locked) {
+        parentItem->setForeground(0, QBrush(QColor("#a8b0c0")));
+        parentItem->setForeground(1, QBrush(QColor("#a8b0c0")));
+    } else {
+        parentItem->setForeground(1, QBrush(QColor("#8d96a8")));
+    }
 
     for (const NodeModel &child : node.children) {
         auto *childItem = new QTreeWidgetItem(parentItem);
@@ -5560,20 +5661,102 @@ void MainWindow::syncHierarchySelection()
 
 void MainWindow::updateInspectorPanel()
 {
-    while (inspector_form_layout_->rowCount() > 0) {
-        inspector_form_layout_->removeRow(0);
+    if (inspector_sections_layout_ == nullptr || inspector_sections_container_ == nullptr) {
+        return;
     }
+
+    clearLayoutItems(inspector_sections_layout_);
+
+    auto makeSection = [this](const QString &title, const QString &key, bool defaultExpanded) {
+        auto *section = new QWidget(inspector_sections_container_);
+        auto *sectionLayout = new QVBoxLayout(section);
+        sectionLayout->setContentsMargins(0, 0, 0, 0);
+        sectionLayout->setSpacing(0);
+
+        auto *header = new QToolButton(section);
+        header->setObjectName("InspectorSectionHeader");
+        header->setText(title);
+        header->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+        header->setCheckable(true);
+        header->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+
+        auto *body = new QWidget(section);
+        body->setObjectName("InspectorSectionBody");
+        auto *bodyLayout = new QFormLayout(body);
+        bodyLayout->setContentsMargins(10, 8, 10, 8);
+        bodyLayout->setHorizontalSpacing(10);
+        bodyLayout->setVerticalSpacing(6);
+        bodyLayout->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
+
+        const QString settingsKey = QString("inspector/section/%1").arg(key);
+        const bool expanded = QSettings().value(settingsKey, defaultExpanded).toBool();
+        header->setChecked(expanded);
+        header->setArrowType(expanded ? Qt::DownArrow : Qt::RightArrow);
+        body->setVisible(expanded);
+
+        connect(header, &QToolButton::toggled, body, [header, body, settingsKey](bool checked) {
+            body->setVisible(checked);
+            header->setArrowType(checked ? Qt::DownArrow : Qt::RightArrow);
+            QSettings().setValue(settingsKey, checked);
+        });
+
+        sectionLayout->addWidget(header);
+        sectionLayout->addWidget(body);
+        section->setVisible(false);
+        inspector_sections_layout_->addWidget(section);
+        return std::pair<QWidget *, QFormLayout *>(section, bodyLayout);
+    };
+
+    const auto favoritesSection = makeSection(tr("Favorites"), "favorites", true);
+    const auto basicSection = makeSection(tr("Basic"), "basic", true);
+    const auto transformSection = makeSection(tr("Transform"), "transform", true);
+    const auto displaySection = makeSection(tr("Display"), "display", true);
+    const auto typeSection = makeSection(tr("Type Properties"), "typeProperties", true);
+    const auto extendedSection = makeSection(tr("Extended Data"), "extended", false);
+
+    auto normalizedLabel = [](const QString &label) {
+        return label.trimmed().toLower();
+    };
+
+    auto addInspectorRow = [&](const QString &label, QWidget *field) {
+        QWidget *targetSection = typeSection.first;
+        QFormLayout *targetForm = typeSection.second;
+        const QString key = normalizedLabel(label);
+        if (key == "favorites" || key.startsWith("favorite ")) {
+            targetSection = favoritesSection.first;
+            targetForm = favoritesSection.second;
+        } else if (key == "name" || key == "state" || key == "abnormal" || key == "type" ||
+                   key == "node id" || key == "business id" || key == "tag" || key == "z order" ||
+                   key == "children") {
+            targetSection = basicSection.first;
+            targetForm = basicSection.second;
+        } else if (key == "x" || key == "y" || key == "scale x" || key == "scale y" ||
+                   key == "rotation" || key == "width" || key == "height" ||
+                   key == "anchor x" || key == "anchor y") {
+            targetSection = transformSection.first;
+            targetForm = transformSection.second;
+        } else if (key == "visible" || key == "locked" || key == "opacity") {
+            targetSection = displaySection.first;
+            targetForm = displaySection.second;
+        } else if (key == "custom data") {
+            targetSection = extendedSection.first;
+            targetForm = extendedSection.second;
+        }
+
+        targetSection->setVisible(true);
+        targetForm->addRow(label, field);
+    };
 
     const NodeModel *selectedNode = context_.documentModule().selectedNode();
     if (selectedNode == nullptr) {
-        inspector_form_layout_->addRow(tr("State"), new QLabel(tr("No node selected."), inspector_content_));
+        addInspectorRow(tr("State"), new QLabel(tr("No node selected."), inspector_content_));
         return;
     }
 
     if (selectedNode->abnormal) {
         auto *abnormalLabel = new QLabel(selectedNode->abnormalReason, inspector_content_);
         abnormalLabel->setWordWrap(true);
-        inspector_form_layout_->addRow(tr("Abnormal"), abnormalLabel);
+        addInspectorRow(tr("Abnormal"), abnormalLabel);
     }
 
     const QStringList favoriteProperties =
@@ -5631,9 +5814,9 @@ void MainWindow::updateInspectorPanel()
 
         auto *favoritesLabel = new QLabel(tr("Configured in File > Favorite Properties"), inspector_content_);
         favoritesLabel->setWordWrap(true);
-        inspector_form_layout_->addRow(tr("Favorites"), favoritesLabel);
+        addInspectorRow(tr("Favorites"), favoritesLabel);
         for (const QString &propertyName : favoriteProperties) {
-            inspector_form_layout_->addRow(
+            addInspectorRow(
                 tr("Favorite %1").arg(propertyName),
                 new QLabel(favoriteValue(propertyName), inspector_content_));
         }
@@ -5654,7 +5837,7 @@ void MainWindow::updateInspectorPanel()
         }
 
         if (selectedNodes.isEmpty()) {
-            inspector_form_layout_->addRow(tr("State"), new QLabel(tr("No editable nodes selected."), inspector_content_));
+            addInspectorRow(tr("State"), new QLabel(tr("No editable nodes selected."), inspector_content_));
             return;
         }
 
@@ -5787,21 +5970,21 @@ void MainWindow::updateInspectorPanel()
             handleDocumentResult(context_.commandModule().setNodesAnchorY(editableNodeIds, value), tr("Update Anchor Y Failed"));
         });
 
-        inspector_form_layout_->addRow(tr("State"), stateLabel);
-        inspector_form_layout_->addRow(tr("Type"), new QLabel(typeLabel, inspector_content_));
-        inspector_form_layout_->addRow(tr("Tag"), tagSpin);
-        inspector_form_layout_->addRow(tr("Z Order"), zOrderSpin);
-        inspector_form_layout_->addRow(tr("X"), xSpin);
-        inspector_form_layout_->addRow(tr("Y"), ySpin);
-        inspector_form_layout_->addRow(tr("Scale X"), scaleXSpin);
-        inspector_form_layout_->addRow(tr("Scale Y"), scaleYSpin);
-        inspector_form_layout_->addRow(tr("Rotation"), rotationSpin);
-        inspector_form_layout_->addRow(tr("Width"), widthSpin);
-        inspector_form_layout_->addRow(tr("Height"), heightSpin);
-        inspector_form_layout_->addRow(tr("Anchor X"), anchorXSpin);
-        inspector_form_layout_->addRow(tr("Anchor Y"), anchorYSpin);
-        inspector_form_layout_->addRow(tr("Visible"), visibleCheck);
-        inspector_form_layout_->addRow(tr("Opacity"), opacitySpin);
+        addInspectorRow(tr("State"), stateLabel);
+        addInspectorRow(tr("Type"), new QLabel(typeLabel, inspector_content_));
+        addInspectorRow(tr("Tag"), tagSpin);
+        addInspectorRow(tr("Z Order"), zOrderSpin);
+        addInspectorRow(tr("X"), xSpin);
+        addInspectorRow(tr("Y"), ySpin);
+        addInspectorRow(tr("Scale X"), scaleXSpin);
+        addInspectorRow(tr("Scale Y"), scaleYSpin);
+        addInspectorRow(tr("Rotation"), rotationSpin);
+        addInspectorRow(tr("Width"), widthSpin);
+        addInspectorRow(tr("Height"), heightSpin);
+        addInspectorRow(tr("Anchor X"), anchorXSpin);
+        addInspectorRow(tr("Anchor Y"), anchorYSpin);
+        addInspectorRow(tr("Visible"), visibleCheck);
+        addInspectorRow(tr("Opacity"), opacitySpin);
         return;
     }
 
@@ -5965,24 +6148,24 @@ void MainWindow::updateInspectorPanel()
             tr("Update Anchor Y Failed"));
     });
 
-    inspector_form_layout_->addRow(tr("Name"), nameEdit);
-    inspector_form_layout_->addRow(tr("Type"), new QLabel(selectedNode->type, inspector_content_));
-    inspector_form_layout_->addRow(tr("Node ID"), new QLabel(selectedNode->nodeId, inspector_content_));
-    inspector_form_layout_->addRow(tr("Business ID"), idEdit);
-    inspector_form_layout_->addRow(tr("Tag"), tagSpin);
-    inspector_form_layout_->addRow(tr("Z Order"), zOrderSpin);
-    inspector_form_layout_->addRow(tr("X"), xSpin);
-    inspector_form_layout_->addRow(tr("Y"), ySpin);
-    inspector_form_layout_->addRow(tr("Scale X"), scaleXSpin);
-    inspector_form_layout_->addRow(tr("Scale Y"), scaleYSpin);
-    inspector_form_layout_->addRow(tr("Rotation"), rotationSpin);
-    inspector_form_layout_->addRow(tr("Width"), widthSpin);
-    inspector_form_layout_->addRow(tr("Height"), heightSpin);
-    inspector_form_layout_->addRow(tr("Anchor X"), anchorXSpin);
-    inspector_form_layout_->addRow(tr("Anchor Y"), anchorYSpin);
-    inspector_form_layout_->addRow(tr("Visible"), visibleCheck);
-    inspector_form_layout_->addRow(tr("Locked"), lockedCheck);
-    inspector_form_layout_->addRow(tr("Opacity"), opacitySpin);
+    addInspectorRow(tr("Name"), nameEdit);
+    addInspectorRow(tr("Type"), new QLabel(selectedNode->type, inspector_content_));
+    addInspectorRow(tr("Node ID"), new QLabel(selectedNode->nodeId, inspector_content_));
+    addInspectorRow(tr("Business ID"), idEdit);
+    addInspectorRow(tr("Tag"), tagSpin);
+    addInspectorRow(tr("Z Order"), zOrderSpin);
+    addInspectorRow(tr("X"), xSpin);
+    addInspectorRow(tr("Y"), ySpin);
+    addInspectorRow(tr("Scale X"), scaleXSpin);
+    addInspectorRow(tr("Scale Y"), scaleYSpin);
+    addInspectorRow(tr("Rotation"), rotationSpin);
+    addInspectorRow(tr("Width"), widthSpin);
+    addInspectorRow(tr("Height"), heightSpin);
+    addInspectorRow(tr("Anchor X"), anchorXSpin);
+    addInspectorRow(tr("Anchor Y"), anchorYSpin);
+    addInspectorRow(tr("Visible"), visibleCheck);
+    addInspectorRow(tr("Locked"), lockedCheck);
+    addInspectorRow(tr("Opacity"), opacitySpin);
 
     auto makeColorEditor = [this, nodeId = selectedNode->nodeId](const QJsonObject &source, const QString &fieldName) {
         QJsonObject color = source.value(fieldName).toObject();
@@ -6250,7 +6433,7 @@ void MainWindow::updateInspectorPanel()
                 context_.commandModule().setNodeText(nodeId, textEdit->text()),
                 tr("Update Text Failed"));
         });
-        inspector_form_layout_->addRow(tr("Text"), textEdit);
+        addInspectorRow(tr("Text"), textEdit);
 
         auto *fontNameEdit = new QLineEdit(selectedNode->rawObject.value("fontName").toString(), inspector_content_);
         connect(fontNameEdit, &QLineEdit::editingFinished, this, [this, fontNameEdit, nodeId = selectedNode->nodeId]() {
@@ -6267,23 +6450,23 @@ void MainWindow::updateInspectorPanel()
                 context_.commandModule().setNodeIntField(nodeId, "fontSize", value),
                 tr("Update Font Size Failed"));
         });
-        inspector_form_layout_->addRow(tr("Font Name"), fontNameEdit);
-        inspector_form_layout_->addRow(tr("Font Size"), fontSizeSpin);
-        inspector_form_layout_->addRow(
+        addInspectorRow(tr("Font Name"), fontNameEdit);
+        addInspectorRow(tr("Font Size"), fontSizeSpin);
+        addInspectorRow(
             tr("Horizontal Align"),
             makeStringCombo(
                 "horizontalAlign",
                 {"left", "center", "right"},
                 selectedNode->rawObject.value("horizontalAlign").toString("center"),
                 tr("Update Horizontal Align Failed")));
-        inspector_form_layout_->addRow(
+        addInspectorRow(
             tr("Vertical Align"),
             makeStringCombo(
                 "verticalAlign",
                 {"top", "center", "bottom"},
                 selectedNode->rawObject.value("verticalAlign").toString("center"),
                 tr("Update Vertical Align Failed")));
-        inspector_form_layout_->addRow(tr("Color"), makeColorEditor(selectedNode->rawObject, "color"));
+        addInspectorRow(tr("Color"), makeColorEditor(selectedNode->rawObject, "color"));
     } else if (selectedNode->type == "Sprite" || selectedNode->type == "ImageView") {
         QLineEdit *resourceEdit = nullptr;
         if (selectedNode->type == "Sprite") {
@@ -6301,7 +6484,7 @@ void MainWindow::updateInspectorPanel()
                     tr("Update Resource Failed"));
             });
         }
-        inspector_form_layout_->addRow(tr("Resource"), resourceEdit);
+        addInspectorRow(tr("Resource"), resourceEdit);
         if (selectedNode->type == "Sprite") {
             auto *resetSizeButton = new QPushButton(tr("Reset To Image Size"), inspector_content_);
             const QSize imageSize = resolveImagePixelSizeForResource(selectedNode->rawObject.value("resource").toString());
@@ -6319,9 +6502,9 @@ void MainWindow::updateInspectorPanel()
                         tr("Reset Sprite Size Failed"));
                 });
             }
-            inspector_form_layout_->addRow(tr("Size"), resetSizeButton);
+            addInspectorRow(tr("Size"), resetSizeButton);
         }
-        inspector_form_layout_->addRow(tr("Color"), makeColorEditor(selectedNode->rawObject, "color"));
+        addInspectorRow(tr("Color"), makeColorEditor(selectedNode->rawObject, "color"));
 
         if (selectedNode->type == "ImageView") {
             auto *scale9Check = new QCheckBox(inspector_content_);
@@ -6331,13 +6514,13 @@ void MainWindow::updateInspectorPanel()
                     context_.commandModule().setNodeBoolField(nodeId, "scale9Enabled", checked),
                     tr("Update Scale9 Failed"));
             });
-            inspector_form_layout_->addRow(tr("Scale9 Enabled"), scale9Check);
-            inspector_form_layout_->addRow(
+            addInspectorRow(tr("Scale9 Enabled"), scale9Check);
+            addInspectorRow(
                 tr("Cap Insets"),
                 makeInsetsEditor(selectedNode->rawObject, "capInsets", tr("Update Cap Insets Failed")));
         }
         if (QWidget *preview = makeInspectorResourcePreview({"resource"})) {
-            inspector_form_layout_->addRow(tr("Resource Preview"), preview);
+            addInspectorRow(tr("Resource Preview"), preview);
         }
     } else if (selectedNode->type == "Button") {
         auto *normalResourceEdit = makeImageResourceEdit(
@@ -6346,7 +6529,7 @@ void MainWindow::updateInspectorPanel()
             [this, nodeId = selectedNode->nodeId](const QString &resourcePath) {
                 return context_.commandModule().setButtonNormalResource(nodeId, resourcePath);
             });
-        inspector_form_layout_->addRow(tr("Normal Resource"), normalResourceEdit);
+        addInspectorRow(tr("Normal Resource"), normalResourceEdit);
 
         auto *pressedResourceEdit = makeImageResourceEdit(
             selectedNode->rawObject.value("pressedResource").toString(),
@@ -6354,7 +6537,7 @@ void MainWindow::updateInspectorPanel()
             [this, nodeId = selectedNode->nodeId](const QString &resourcePath) {
                 return context_.commandModule().setButtonPressedResource(nodeId, resourcePath);
             });
-        inspector_form_layout_->addRow(tr("Pressed Resource"), pressedResourceEdit);
+        addInspectorRow(tr("Pressed Resource"), pressedResourceEdit);
 
         auto *disabledResourceEdit = makeImageResourceEdit(
             selectedNode->rawObject.value("disabledResource").toString(),
@@ -6362,7 +6545,7 @@ void MainWindow::updateInspectorPanel()
             [this, nodeId = selectedNode->nodeId](const QString &resourcePath) {
                 return context_.commandModule().setButtonDisabledResource(nodeId, resourcePath);
             });
-        inspector_form_layout_->addRow(tr("Disabled Resource"), disabledResourceEdit);
+        addInspectorRow(tr("Disabled Resource"), disabledResourceEdit);
 
         auto *titleTextEdit = new QLineEdit(selectedNode->rawObject.value("titleText").toString(), inspector_content_);
         connect(titleTextEdit, &QLineEdit::editingFinished, this, [this, titleTextEdit, nodeId = selectedNode->nodeId]() {
@@ -6370,7 +6553,7 @@ void MainWindow::updateInspectorPanel()
                 context_.commandModule().setButtonTitleText(nodeId, titleTextEdit->text()),
                 tr("Update Title Text Failed"));
         });
-        inspector_form_layout_->addRow(tr("Title Text"), titleTextEdit);
+        addInspectorRow(tr("Title Text"), titleTextEdit);
 
         auto *scale9Check = new QCheckBox(inspector_content_);
         scale9Check->setChecked(selectedNode->rawObject.value("scale9Enabled").toBool(false));
@@ -6398,15 +6581,15 @@ void MainWindow::updateInspectorPanel()
                 context_.commandModule().setNodeIntField(nodeId, "titleFontSize", value),
                 tr("Update Title Font Size Failed"));
         });
-        inspector_form_layout_->addRow(tr("Scale9 Enabled"), scale9Check);
-        inspector_form_layout_->addRow(
+        addInspectorRow(tr("Scale9 Enabled"), scale9Check);
+        addInspectorRow(
             tr("Cap Insets"),
             makeInsetsEditor(selectedNode->rawObject, "capInsets", tr("Update Cap Insets Failed")));
-        inspector_form_layout_->addRow(tr("Title Font Name"), titleFontNameEdit);
-        inspector_form_layout_->addRow(tr("Title Font Size"), titleFontSizeSpin);
-        inspector_form_layout_->addRow(tr("Title Color"), makeColorEditor(selectedNode->rawObject, "titleColor"));
+        addInspectorRow(tr("Title Font Name"), titleFontNameEdit);
+        addInspectorRow(tr("Title Font Size"), titleFontSizeSpin);
+        addInspectorRow(tr("Title Color"), makeColorEditor(selectedNode->rawObject, "titleColor"));
         if (QWidget *preview = makeInspectorResourcePreview({"normalResource", "pressedResource", "disabledResource"})) {
-            inspector_form_layout_->addRow(tr("Resource Preview"), preview);
+            addInspectorRow(tr("Resource Preview"), preview);
         }
     } else if (selectedNode->type == "Layout") {
         auto *backgroundResourceEdit =
@@ -6420,7 +6603,7 @@ void MainWindow::updateInspectorPanel()
                     context_.commandModule().setLayoutBackgroundResource(nodeId, backgroundResourceEdit->text()),
                     tr("Update Background Resource Failed"));
             });
-        inspector_form_layout_->addRow(tr("Background Resource"), backgroundResourceEdit);
+        addInspectorRow(tr("Background Resource"), backgroundResourceEdit);
 
         auto *clippingCheck = new QCheckBox(inspector_content_);
         clippingCheck->setChecked(selectedNode->rawObject.value("clippingEnabled").toBool(false));
@@ -6436,23 +6619,23 @@ void MainWindow::updateInspectorPanel()
                 context_.commandModule().setNodeBoolField(nodeId, "backgroundScale9Enabled", checked),
                 tr("Update Background Scale9 Failed"));
         });
-        inspector_form_layout_->addRow(tr("Clipping Enabled"), clippingCheck);
-        inspector_form_layout_->addRow(tr("Background Scale9"), backgroundScale9Check);
-        inspector_form_layout_->addRow(
+        addInspectorRow(tr("Clipping Enabled"), clippingCheck);
+        addInspectorRow(tr("Background Scale9"), backgroundScale9Check);
+        addInspectorRow(
             tr("Background Cap Insets"),
             makeInsetsEditor(selectedNode->rawObject, "backgroundCapInsets", tr("Update Background Cap Insets Failed")));
-        inspector_form_layout_->addRow(
+        addInspectorRow(
             tr("Layout Type"),
             makeStringCombo(
                 "layoutType",
                 {"absolute", "horizontal", "vertical"},
                 selectedNode->rawObject.value("layoutType").toString("absolute"),
                 tr("Update Layout Type Failed")));
-        inspector_form_layout_->addRow(
+        addInspectorRow(
             tr("Padding"),
             makeInsetsEditor(selectedNode->rawObject, "padding", tr("Update Padding Failed")));
         if (QWidget *preview = makeInspectorResourcePreview({"backgroundResource"})) {
-            inspector_form_layout_->addRow(tr("Resource Preview"), preview);
+            addInspectorRow(tr("Resource Preview"), preview);
         }
     } else if (selectedNode->type == "ScrollView") {
         auto *backgroundResourceEdit =
@@ -6466,12 +6649,12 @@ void MainWindow::updateInspectorPanel()
                     context_.commandModule().setLayoutBackgroundResource(nodeId, backgroundResourceEdit->text()),
                     tr("Update Background Resource Failed"));
             });
-        inspector_form_layout_->addRow(tr("Background Resource"), backgroundResourceEdit);
+        addInspectorRow(tr("Background Resource"), backgroundResourceEdit);
 
-        inspector_form_layout_->addRow(
+        addInspectorRow(
             tr("Inner Size"),
             makeSizeObjectEditor(selectedNode->rawObject, "innerSize", tr("Update Inner Size Failed")));
-        inspector_form_layout_->addRow(
+        addInspectorRow(
             tr("Direction"),
             makeStringCombo(
                 "direction",
@@ -6486,7 +6669,7 @@ void MainWindow::updateInspectorPanel()
                 context_.commandModule().setNodeBoolField(nodeId, "bounceEnabled", checked),
                 tr("Update Bounce Failed"));
         });
-        inspector_form_layout_->addRow(tr("Bounce Enabled"), bounceCheck);
+        addInspectorRow(tr("Bounce Enabled"), bounceCheck);
 
         auto *scrollBarCheck = new QCheckBox(inspector_content_);
         scrollBarCheck->setChecked(selectedNode->rawObject.value("scrollBarEnabled").toBool(true));
@@ -6495,7 +6678,7 @@ void MainWindow::updateInspectorPanel()
                 context_.commandModule().setNodeBoolField(nodeId, "scrollBarEnabled", checked),
                 tr("Update Scroll Bar Failed"));
         });
-        inspector_form_layout_->addRow(tr("Scroll Bar Enabled"), scrollBarCheck);
+        addInspectorRow(tr("Scroll Bar Enabled"), scrollBarCheck);
 
         auto *clippingCheck = new QCheckBox(inspector_content_);
         clippingCheck->setChecked(selectedNode->rawObject.value("clippingEnabled").toBool(true));
@@ -6504,19 +6687,19 @@ void MainWindow::updateInspectorPanel()
                 context_.commandModule().setNodeBoolField(nodeId, "clippingEnabled", checked),
                 tr("Update Clipping Failed"));
         });
-        inspector_form_layout_->addRow(tr("Clipping Enabled"), clippingCheck);
+        addInspectorRow(tr("Clipping Enabled"), clippingCheck);
         if (QWidget *preview = makeInspectorResourcePreview({"backgroundResource"})) {
-            inspector_form_layout_->addRow(tr("Resource Preview"), preview);
+            addInspectorRow(tr("Resource Preview"), preview);
         }
     } else if (selectedNode->type == "ListView") {
-        inspector_form_layout_->addRow(
+        addInspectorRow(
             tr("Direction"),
             makeStringCombo(
                 "direction",
                 {"vertical", "horizontal"},
                 selectedNode->rawObject.value("direction").toString("vertical"),
                 tr("Update List Direction Failed")));
-        inspector_form_layout_->addRow(
+        addInspectorRow(
             tr("Gravity"),
             makeStringCombo(
                 "gravity",
@@ -6533,7 +6716,7 @@ void MainWindow::updateInspectorPanel()
                 context_.commandModule().setNodeIntField(nodeId, "itemMargin", value),
                 tr("Update Item Margin Failed"));
         });
-        inspector_form_layout_->addRow(tr("Item Margin"), itemMarginSpin);
+        addInspectorRow(tr("Item Margin"), itemMarginSpin);
 
         auto *bounceCheck = new QCheckBox(inspector_content_);
         bounceCheck->setChecked(selectedNode->rawObject.value("bounceEnabled").toBool(false));
@@ -6542,7 +6725,7 @@ void MainWindow::updateInspectorPanel()
                 context_.commandModule().setNodeBoolField(nodeId, "bounceEnabled", checked),
                 tr("Update Bounce Failed"));
         });
-        inspector_form_layout_->addRow(tr("Bounce Enabled"), bounceCheck);
+        addInspectorRow(tr("Bounce Enabled"), bounceCheck);
 
         auto *scrollBarCheck = new QCheckBox(inspector_content_);
         scrollBarCheck->setChecked(selectedNode->rawObject.value("scrollBarEnabled").toBool(true));
@@ -6551,7 +6734,7 @@ void MainWindow::updateInspectorPanel()
                 context_.commandModule().setNodeBoolField(nodeId, "scrollBarEnabled", checked),
                 tr("Update Scroll Bar Failed"));
         });
-        inspector_form_layout_->addRow(tr("Scroll Bar Enabled"), scrollBarCheck);
+        addInspectorRow(tr("Scroll Bar Enabled"), scrollBarCheck);
 
         auto *clippingCheck = new QCheckBox(inspector_content_);
         clippingCheck->setChecked(selectedNode->rawObject.value("clippingEnabled").toBool(true));
@@ -6560,9 +6743,9 @@ void MainWindow::updateInspectorPanel()
                 context_.commandModule().setNodeBoolField(nodeId, "clippingEnabled", checked),
                 tr("Update Clipping Failed"));
         });
-        inspector_form_layout_->addRow(tr("Clipping Enabled"), clippingCheck);
+        addInspectorRow(tr("Clipping Enabled"), clippingCheck);
     } else if (selectedNode->type == "PageView") {
-        inspector_form_layout_->addRow(
+        addInspectorRow(
             tr("Direction"),
             makeStringCombo(
                 "direction",
@@ -6579,7 +6762,7 @@ void MainWindow::updateInspectorPanel()
                 context_.commandModule().setNodeIntField(nodeId, "pageIndex", value),
                 tr("Update Page Index Failed"));
         });
-        inspector_form_layout_->addRow(tr("Page Index"), pageIndexSpin);
+        addInspectorRow(tr("Page Index"), pageIndexSpin);
 
         auto *bounceCheck = new QCheckBox(inspector_content_);
         bounceCheck->setChecked(selectedNode->rawObject.value("bounceEnabled").toBool(false));
@@ -6588,7 +6771,7 @@ void MainWindow::updateInspectorPanel()
                 context_.commandModule().setNodeBoolField(nodeId, "bounceEnabled", checked),
                 tr("Update Bounce Failed"));
         });
-        inspector_form_layout_->addRow(tr("Bounce Enabled"), bounceCheck);
+        addInspectorRow(tr("Bounce Enabled"), bounceCheck);
 
         auto *indicatorCheck = new QCheckBox(inspector_content_);
         indicatorCheck->setChecked(selectedNode->rawObject.value("indicatorEnabled").toBool(false));
@@ -6597,7 +6780,7 @@ void MainWindow::updateInspectorPanel()
                 context_.commandModule().setNodeBoolField(nodeId, "indicatorEnabled", checked),
                 tr("Update Indicator Failed"));
         });
-        inspector_form_layout_->addRow(tr("Indicator Enabled"), indicatorCheck);
+        addInspectorRow(tr("Indicator Enabled"), indicatorCheck);
     } else if (selectedNode->type == "LoadingBar") {
         auto *resourceEdit = new QLineEdit(selectedNode->rawObject.value("resource").toString(), inspector_content_);
         connect(resourceEdit, &QLineEdit::editingFinished, this, [this, resourceEdit, nodeId = selectedNode->nodeId, handleResourceEditResult]() {
@@ -6605,7 +6788,7 @@ void MainWindow::updateInspectorPanel()
                 context_.commandModule().setNodeResource(nodeId, resourceEdit->text()),
                 tr("Update Resource Failed"));
         });
-        inspector_form_layout_->addRow(tr("Resource"), resourceEdit);
+        addInspectorRow(tr("Resource"), resourceEdit);
 
         auto *percentSpin = new QSpinBox(inspector_content_);
         percentSpin->setRange(0, 100);
@@ -6616,8 +6799,8 @@ void MainWindow::updateInspectorPanel()
                 context_.commandModule().setNodeIntField(nodeId, "percent", value),
                 tr("Update Percent Failed"));
         });
-        inspector_form_layout_->addRow(tr("Percent"), percentSpin);
-        inspector_form_layout_->addRow(
+        addInspectorRow(tr("Percent"), percentSpin);
+        addInspectorRow(
             tr("Direction"),
             makeStringCombo(
                 "direction",
@@ -6632,13 +6815,13 @@ void MainWindow::updateInspectorPanel()
                 context_.commandModule().setNodeBoolField(nodeId, "scale9Enabled", checked),
                 tr("Update Scale9 Failed"));
         });
-        inspector_form_layout_->addRow(tr("Scale9 Enabled"), scale9Check);
-        inspector_form_layout_->addRow(
+        addInspectorRow(tr("Scale9 Enabled"), scale9Check);
+        addInspectorRow(
             tr("Cap Insets"),
             makeInsetsEditor(selectedNode->rawObject, "capInsets", tr("Update Cap Insets Failed")));
-        inspector_form_layout_->addRow(tr("Color"), makeColorEditor(selectedNode->rawObject, "color"));
+        addInspectorRow(tr("Color"), makeColorEditor(selectedNode->rawObject, "color"));
         if (QWidget *preview = makeInspectorResourcePreview({"resource"})) {
-            inspector_form_layout_->addRow(tr("Resource Preview"), preview);
+            addInspectorRow(tr("Resource Preview"), preview);
         }
     } else if (selectedNode->type == "Slider") {
         const QVector<QPair<QString, QString>> resourceRows = {
@@ -6656,7 +6839,7 @@ void MainWindow::updateInspectorPanel()
                         context_.commandModule().setNodeStringField(nodeId, fieldName, resourceEdit->text()),
                         tr("Update Slider Resource Failed"));
                 });
-            inspector_form_layout_->addRow(row.second, resourceEdit);
+            addInspectorRow(row.second, resourceEdit);
         }
 
         auto *percentSpin = new QSpinBox(inspector_content_);
@@ -6668,7 +6851,7 @@ void MainWindow::updateInspectorPanel()
                 context_.commandModule().setNodeIntField(nodeId, "percent", value),
                 tr("Update Percent Failed"));
         });
-        inspector_form_layout_->addRow(tr("Percent"), percentSpin);
+        addInspectorRow(tr("Percent"), percentSpin);
 
         auto *scale9Check = new QCheckBox(inspector_content_);
         scale9Check->setChecked(selectedNode->rawObject.value("scale9Enabled").toBool(false));
@@ -6677,12 +6860,12 @@ void MainWindow::updateInspectorPanel()
                 context_.commandModule().setNodeBoolField(nodeId, "scale9Enabled", checked),
                 tr("Update Scale9 Failed"));
         });
-        inspector_form_layout_->addRow(tr("Scale9 Enabled"), scale9Check);
-        inspector_form_layout_->addRow(
+        addInspectorRow(tr("Scale9 Enabled"), scale9Check);
+        addInspectorRow(
             tr("Cap Insets"),
             makeInsetsEditor(selectedNode->rawObject, "capInsets", tr("Update Cap Insets Failed")));
         if (QWidget *preview = makeInspectorResourcePreview({"thumbResource", "progressResource", "barResource"})) {
-            inspector_form_layout_->addRow(tr("Resource Preview"), preview);
+            addInspectorRow(tr("Resource Preview"), preview);
         }
     } else if (selectedNode->type == "CheckBox") {
         const QVector<QPair<QString, QString>> resourceRows = {
@@ -6702,7 +6885,7 @@ void MainWindow::updateInspectorPanel()
                         context_.commandModule().setNodeStringField(nodeId, fieldName, resourceEdit->text()),
                         tr("Update CheckBox Resource Failed"));
                 });
-            inspector_form_layout_->addRow(row.second, resourceEdit);
+            addInspectorRow(row.second, resourceEdit);
         }
 
         auto *selectedCheck = new QCheckBox(inspector_content_);
@@ -6712,10 +6895,10 @@ void MainWindow::updateInspectorPanel()
                 context_.commandModule().setNodeBoolField(nodeId, "selected", checked),
                 tr("Update Selected Failed"));
         });
-        inspector_form_layout_->addRow(tr("Selected"), selectedCheck);
+        addInspectorRow(tr("Selected"), selectedCheck);
         if (QWidget *preview = makeInspectorResourcePreview(
                 {"crossResource", "backgroundSelectedResource", "backgroundResource"})) {
-            inspector_form_layout_->addRow(tr("Resource Preview"), preview);
+            addInspectorRow(tr("Resource Preview"), preview);
         }
     } else if (selectedNode->type == "TextField") {
         const QVector<QPair<QString, QString>> stringRows = {
@@ -6733,7 +6916,7 @@ void MainWindow::updateInspectorPanel()
                         context_.commandModule().setNodeStringField(nodeId, fieldName, textEdit->text()),
                         tr("Update TextField Failed"));
                 });
-            inspector_form_layout_->addRow(row.second, textEdit);
+            addInspectorRow(row.second, textEdit);
         }
 
         auto *fontSizeSpin = new QSpinBox(inspector_content_);
@@ -6745,8 +6928,8 @@ void MainWindow::updateInspectorPanel()
                 context_.commandModule().setNodeIntField(nodeId, "fontSize", value),
                 tr("Update Font Size Failed"));
         });
-        inspector_form_layout_->addRow(tr("Font Size"), fontSizeSpin);
-        inspector_form_layout_->addRow(tr("Color"), makeColorEditor(selectedNode->rawObject, "color"));
+        addInspectorRow(tr("Font Size"), fontSizeSpin);
+        addInspectorRow(tr("Color"), makeColorEditor(selectedNode->rawObject, "color"));
 
         auto *maxLengthEnabledCheck = new QCheckBox(inspector_content_);
         maxLengthEnabledCheck->setChecked(selectedNode->rawObject.value("maxLengthEnabled").toBool(false));
@@ -6755,7 +6938,7 @@ void MainWindow::updateInspectorPanel()
                 context_.commandModule().setNodeBoolField(nodeId, "maxLengthEnabled", checked),
                 tr("Update Max Length Enabled Failed"));
         });
-        inspector_form_layout_->addRow(tr("Max Length Enabled"), maxLengthEnabledCheck);
+        addInspectorRow(tr("Max Length Enabled"), maxLengthEnabledCheck);
 
         auto *maxLengthSpin = new QSpinBox(inspector_content_);
         maxLengthSpin->setRange(0, 999999);
@@ -6766,7 +6949,7 @@ void MainWindow::updateInspectorPanel()
                 context_.commandModule().setNodeIntField(nodeId, "maxLength", value),
                 tr("Update Max Length Failed"));
         });
-        inspector_form_layout_->addRow(tr("Max Length"), maxLengthSpin);
+        addInspectorRow(tr("Max Length"), maxLengthSpin);
 
         auto *passwordEnabledCheck = new QCheckBox(inspector_content_);
         passwordEnabledCheck->setChecked(selectedNode->rawObject.value("passwordEnabled").toBool(false));
@@ -6775,7 +6958,7 @@ void MainWindow::updateInspectorPanel()
                 context_.commandModule().setNodeBoolField(nodeId, "passwordEnabled", checked),
                 tr("Update Password Enabled Failed"));
         });
-        inspector_form_layout_->addRow(tr("Password Enabled"), passwordEnabledCheck);
+        addInspectorRow(tr("Password Enabled"), passwordEnabledCheck);
     } else if (selectedNode->type == "RichText") {
         auto *textEdit = new QLineEdit(selectedNode->rawObject.value("text").toString(), inspector_content_);
         connect(textEdit, &QLineEdit::editingFinished, this, [this, textEdit, nodeId = selectedNode->nodeId]() {
@@ -6783,7 +6966,7 @@ void MainWindow::updateInspectorPanel()
                 context_.commandModule().setNodeText(nodeId, textEdit->text()),
                 tr("Update Rich Text Failed"));
         });
-        inspector_form_layout_->addRow(tr("Text"), textEdit);
+        addInspectorRow(tr("Text"), textEdit);
 
         auto *fontNameEdit = new QLineEdit(selectedNode->rawObject.value("fontName").toString(), inspector_content_);
         connect(fontNameEdit, &QLineEdit::editingFinished, this, [this, fontNameEdit, nodeId = selectedNode->nodeId]() {
@@ -6791,7 +6974,7 @@ void MainWindow::updateInspectorPanel()
                 context_.commandModule().setNodeStringField(nodeId, "fontName", fontNameEdit->text()),
                 tr("Update Font Name Failed"));
         });
-        inspector_form_layout_->addRow(tr("Font Name"), fontNameEdit);
+        addInspectorRow(tr("Font Name"), fontNameEdit);
 
         auto *fontSizeSpin = new QSpinBox(inspector_content_);
         fontSizeSpin->setRange(1, 9999);
@@ -6802,8 +6985,8 @@ void MainWindow::updateInspectorPanel()
                 context_.commandModule().setNodeIntField(nodeId, "fontSize", value),
                 tr("Update Font Size Failed"));
         });
-        inspector_form_layout_->addRow(tr("Font Size"), fontSizeSpin);
-        inspector_form_layout_->addRow(tr("Color"), makeColorEditor(selectedNode->rawObject, "color"));
+        addInspectorRow(tr("Font Size"), fontSizeSpin);
+        addInspectorRow(tr("Color"), makeColorEditor(selectedNode->rawObject, "color"));
     } else if (selectedNode->type == "ParticleSystem") {
         const QVector<QPair<QString, QString>> resourceRows = {
             {"plistResource", tr("Plist Resource")},
@@ -6832,7 +7015,7 @@ void MainWindow::updateInspectorPanel()
                     }
                     handleResourceEditResult(result, tr("Update Particle Resource Failed"));
                 });
-            inspector_form_layout_->addRow(row.second, resourceEdit);
+            addInspectorRow(row.second, resourceEdit);
         }
 
         auto *autoRemoveCheck = new QCheckBox(inspector_content_);
@@ -6842,9 +7025,9 @@ void MainWindow::updateInspectorPanel()
                 context_.commandModule().setNodeBoolField(nodeId, "autoRemoveOnFinish", checked),
                 tr("Update Auto Remove Failed"));
         });
-        inspector_form_layout_->addRow(tr("Auto Remove On Finish"), autoRemoveCheck);
+        addInspectorRow(tr("Auto Remove On Finish"), autoRemoveCheck);
         if (QWidget *preview = makeInspectorResourcePreview({"textureResource", "plistResource"})) {
-            inspector_form_layout_->addRow(tr("Resource Preview"), preview);
+            addInspectorRow(tr("Resource Preview"), preview);
         }
     }
 
@@ -6882,9 +7065,9 @@ void MainWindow::updateInspectorPanel()
     customDataLayout->setSpacing(6);
     customDataLayout->addWidget(customDataEditor);
     customDataLayout->addWidget(applyCustomDataButton);
-    inspector_form_layout_->addRow(tr("Custom Data"), customDataContainer);
+    addInspectorRow(tr("Custom Data"), customDataContainer);
 
-    inspector_form_layout_->addRow(
+    addInspectorRow(
         tr("Children"), new QLabel(QString::number(selectedNode->children.size()), inspector_content_));
 }
 
