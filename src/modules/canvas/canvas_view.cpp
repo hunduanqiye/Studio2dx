@@ -1021,9 +1021,9 @@ void CanvasView::drawDocument(QPainter *painter)
 void CanvasView::drawDesignBackground(QPainter *painter) const
 {
     const QRectF designRect = designScreenRect();
-    painter->fillRect(designRect, QColor(246, 248, 250));
+    painter->fillRect(designRect, QColor(0, 0, 0));
 
-    painter->setPen(QPen(QColor(216, 222, 230), 1.0));
+    painter->setPen(QPen(QColor(58, 66, 78), 1.0));
     const double gridStep = 64.0 * effectiveZoom();
     if (gridStep >= 8.0) {
         for (double x = designRect.left(); x <= designRect.right(); x += gridStep) {
@@ -1034,7 +1034,7 @@ void CanvasView::drawDesignBackground(QPainter *painter) const
         }
     }
 
-    painter->setPen(QPen(QColor(85, 96, 112), 2.0));
+    painter->setPen(QPen(QColor(116, 126, 142), 2.0));
     drawSafeAreaPreview(painter, designRect);
     painter->drawRect(designRect);
 }
@@ -1658,7 +1658,11 @@ void CanvasView::drawNodeBody(QPainter *painter, const NodeModel &node, const QP
     }
 
     if (!drewNodeTexture) {
-        drawFallbackBody();
+        const bool skipRootLayoutPlaceholder =
+            isRootNode && node.type == "Layout" && resourcePath.trimmed().isEmpty();
+        if (!skipRootLayoutPlaceholder) {
+            drawFallbackBody();
+        }
     }
 
     if ((node.type == "Sprite" || node.type == "ImageView" || node.type == "Button" || node.type == "Layout") &&
