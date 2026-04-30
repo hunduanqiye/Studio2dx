@@ -13,3 +13,6 @@ compile_commands.json
 *.exe
 *.dll
 *.pdb
+
+# Local runtime preview artifacts
+**/.cocoseditor/preview/
