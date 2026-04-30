@@ -1,0 +1,535 @@
+{
+  "formatVersion": 1,
+  "designResolution": {
+    "width": 1280,
+    "height": 720
+  },
+  "rootNode": {
+    "type": "Layout",
+    "name": "RootLayout",
+    "id": "",
+    "tag": 0,
+    "transform": {
+      "x": 640,
+      "y": 360,
+      "scaleX": 1,
+      "scaleY": 1,
+      "rotation": 0
+    },
+    "size": {
+      "width": 1280,
+      "height": 720
+    },
+    "anchor": {
+      "x": 0.5,
+      "y": 0.5
+    },
+    "visible": true,
+    "locked": false,
+    "opacity": 255,
+    "zOrder": 0,
+    "children": [
+      {
+        "type": "Label",
+        "name": "TitleLabel",
+        "id": "",
+        "tag": 0,
+        "transform": {
+          "x": 640,
+          "y": 650,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotation": 0
+        },
+        "size": {
+          "width": 1120,
+          "height": 44
+        },
+        "anchor": {
+          "x": 0.5,
+          "y": 0.5
+        },
+        "visible": true,
+        "locked": false,
+        "opacity": 255,
+        "zOrder": 5,
+        "children": [],
+        "customData": {},
+        "text": "Animation Timeline Sample",
+        "fontName": "",
+        "fontSize": 30,
+        "horizontalAlign": "center",
+        "verticalAlign": "center",
+        "color": {
+          "r": 233,
+          "g": 244,
+          "b": 255
+        }
+      },
+      {
+        "type": "RichText",
+        "name": "HintLabel",
+        "id": "",
+        "tag": 0,
+        "transform": {
+          "x": 640,
+          "y": 614,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotation": 0
+        },
+        "size": {
+          "width": 1120,
+          "height": 40
+        },
+        "anchor": {
+          "x": 0.5,
+          "y": 0.5
+        },
+        "visible": true,
+        "locked": false,
+        "opacity": 255,
+        "zOrder": 5,
+        "children": [],
+        "customData": {},
+        "text": "Use Animation panel: keyframe, event, curve, and preview at frame.",
+        "fontName": "",
+        "fontSize": 16,
+        "color": {
+          "r": 173,
+          "g": 206,
+          "b": 236
+        }
+      },
+      {
+        "type": "Sprite",
+        "name": "OrbitSprite",
+        "id": "",
+        "tag": 0,
+        "transform": {
+          "x": 260,
+          "y": 360,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotation": 0
+        },
+        "size": {
+          "width": 256,
+          "height": 256
+        },
+        "anchor": {
+          "x": 0.5,
+          "y": 0.5
+        },
+        "visible": true,
+        "locked": false,
+        "opacity": 255,
+        "zOrder": 3,
+        "children": [],
+        "customData": {},
+        "resource": "ui/adaptive_demo/deco_planet_left.png",
+        "color": {
+          "r": 255,
+          "g": 255,
+          "b": 255
+        },
+        "flipX": false,
+        "flipY": false
+      },
+      {
+        "type": "Button",
+        "name": "PulseButton",
+        "id": "",
+        "tag": 0,
+        "transform": {
+          "x": 640,
+          "y": 192,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotation": 0
+        },
+        "size": {
+          "width": 280,
+          "height": 86
+        },
+        "anchor": {
+          "x": 0.5,
+          "y": 0.5
+        },
+        "visible": true,
+        "locked": false,
+        "opacity": 255,
+        "zOrder": 4,
+        "children": [],
+        "customData": {},
+        "normalResource": "ui/adaptive_demo/btn_primary_normal.png",
+        "pressedResource": "ui/adaptive_demo/btn_primary_pressed.png",
+        "disabledResource": "ui/adaptive_demo/btn_primary_disabled.png",
+        "scale9Enabled": true,
+        "capInsets": {
+          "left": 28,
+          "top": 20,
+          "right": 28,
+          "bottom": 20
+        },
+        "titleText": "Pulse",
+        "titleFontName": "",
+        "titleFontSize": 24,
+        "titleColor": {
+          "r": 242,
+          "g": 249,
+          "b": 255
+        }
+      },
+      {
+        "type": "Layout",
+        "name": "FadePanel",
+        "id": "",
+        "tag": 0,
+        "transform": {
+          "x": 930,
+          "y": 360,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotation": 0
+        },
+        "size": {
+          "width": 360,
+          "height": 220
+        },
+        "anchor": {
+          "x": 0.5,
+          "y": 0.5
+        },
+        "visible": true,
+        "locked": false,
+        "opacity": 255,
+        "zOrder": 2,
+        "children": [
+          {
+            "type": "Label",
+            "name": "PanelLabel",
+            "id": "",
+            "tag": 0,
+            "transform": {
+              "x": 180,
+              "y": 110,
+              "scaleX": 1,
+              "scaleY": 1,
+              "rotation": 0
+            },
+            "size": {
+              "width": 320,
+              "height": 52
+            },
+            "anchor": {
+              "x": 0.5,
+              "y": 0.5
+            },
+            "visible": true,
+            "locked": false,
+            "opacity": 255,
+            "zOrder": 1,
+            "children": [],
+            "customData": {},
+            "text": "Panel fades and toggles.",
+            "fontName": "",
+            "fontSize": 22,
+            "horizontalAlign": "center",
+            "verticalAlign": "center",
+            "color": {
+              "r": 230,
+              "g": 241,
+              "b": 253
+            }
+          }
+        ],
+        "customData": {},
+        "clippingEnabled": false,
+        "backgroundResource": "ui/adaptive_demo/panel_9slice.png",
+        "backgroundScale9Enabled": true,
+        "backgroundCapInsets": {
+          "left": 20,
+          "top": 20,
+          "right": 20,
+          "bottom": 20
+        },
+        "layoutType": "absolute",
+        "padding": {
+          "left": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0
+        }
+      }
+    ],
+    "customData": {},
+    "clippingEnabled": false,
+    "backgroundResource": "ui/adaptive_demo/bg_space.png",
+    "backgroundScale9Enabled": false,
+    "backgroundCapInsets": {
+      "left": 0,
+      "top": 0,
+      "right": 0,
+      "bottom": 0
+    },
+    "layoutType": "absolute",
+    "padding": {
+      "left": 0,
+      "top": 0,
+      "right": 0,
+      "bottom": 0
+    }
+  },
+  "animations": [
+    {
+      "name": "OrbitPulse",
+      "fps": 60,
+      "durationFrames": 180,
+      "keyframes": [
+        {
+          "frame": 0,
+          "nodeId": "root/2",
+          "nodeName": "OrbitSprite",
+          "curve": "Linear",
+          "properties": {
+            "x": 260,
+            "y": 360,
+            "scaleX": 1,
+            "scaleY": 1,
+            "rotation": 0,
+            "opacity": 255,
+            "visible": true
+          }
+        },
+        {
+          "frame": 60,
+          "nodeId": "root/2",
+          "nodeName": "OrbitSprite",
+          "curve": "Ease Out",
+          "properties": {
+            "x": 640,
+            "y": 520,
+            "scaleX": 1.1,
+            "scaleY": 1.1,
+            "rotation": 120,
+            "opacity": 255,
+            "visible": true
+          }
+        },
+        {
+          "frame": 120,
+          "nodeId": "root/2",
+          "nodeName": "OrbitSprite",
+          "curve": "Ease In Out",
+          "properties": {
+            "x": 980,
+            "y": 360,
+            "scaleX": 1.2,
+            "scaleY": 1.2,
+            "rotation": 240,
+            "opacity": 255,
+            "visible": true
+          }
+        },
+        {
+          "frame": 180,
+          "nodeId": "root/2",
+          "nodeName": "OrbitSprite",
+          "curve": "Ease In",
+          "properties": {
+            "x": 260,
+            "y": 360,
+            "scaleX": 1,
+            "scaleY": 1,
+            "rotation": 360,
+            "opacity": 255,
+            "visible": true
+          }
+        },
+        {
+          "frame": 0,
+          "nodeId": "root/3",
+          "nodeName": "PulseButton",
+          "curve": "Linear",
+          "properties": {
+            "x": 640,
+            "y": 192,
+            "scaleX": 1,
+            "scaleY": 1,
+            "rotation": 0,
+            "opacity": 255,
+            "visible": true
+          }
+        },
+        {
+          "frame": 45,
+          "nodeId": "root/3",
+          "nodeName": "PulseButton",
+          "curve": "Ease Out",
+          "properties": {
+            "x": 640,
+            "y": 192,
+            "scaleX": 1.15,
+            "scaleY": 1.15,
+            "rotation": 0,
+            "opacity": 255,
+            "visible": true
+          }
+        },
+        {
+          "frame": 90,
+          "nodeId": "root/3",
+          "nodeName": "PulseButton",
+          "curve": "Ease In",
+          "properties": {
+            "x": 640,
+            "y": 192,
+            "scaleX": 1,
+            "scaleY": 1,
+            "rotation": 0,
+            "opacity": 255,
+            "visible": true
+          }
+        },
+        {
+          "frame": 0,
+          "nodeId": "root/4",
+          "nodeName": "FadePanel",
+          "curve": "Linear",
+          "properties": {
+            "x": 930,
+            "y": 360,
+            "scaleX": 1,
+            "scaleY": 1,
+            "rotation": 0,
+            "opacity": 255,
+            "visible": true
+          }
+        },
+        {
+          "frame": 90,
+          "nodeId": "root/4",
+          "nodeName": "FadePanel",
+          "curve": "Ease Out",
+          "properties": {
+            "x": 930,
+            "y": 360,
+            "scaleX": 1,
+            "scaleY": 1,
+            "rotation": 0,
+            "opacity": 120,
+            "visible": true
+          }
+        },
+        {
+          "frame": 180,
+          "nodeId": "root/4",
+          "nodeName": "FadePanel",
+          "curve": "Ease In",
+          "properties": {
+            "x": 930,
+            "y": 360,
+            "scaleX": 1,
+            "scaleY": 1,
+            "rotation": 0,
+            "opacity": 255,
+            "visible": true
+          }
+        }
+      ],
+      "events": [
+        {
+          "frame": 30,
+          "name": "pulse_start",
+          "payload": {
+            "node": "PulseButton"
+          }
+        },
+        {
+          "frame": 90,
+          "name": "panel_dim",
+          "payload": {
+            "node": "FadePanel",
+            "opacity": 120
+          }
+        },
+        {
+          "frame": 180,
+          "name": "loop_end",
+          "payload": {
+            "clip": "OrbitPulse"
+          }
+        }
+      ]
+    },
+    {
+      "name": "PanelToggle",
+      "fps": 30,
+      "durationFrames": 90,
+      "keyframes": [
+        {
+          "frame": 0,
+          "nodeId": "root/4",
+          "nodeName": "FadePanel",
+          "curve": "Linear",
+          "properties": {
+            "x": 930,
+            "y": 360,
+            "scaleX": 1,
+            "scaleY": 1,
+            "rotation": 0,
+            "opacity": 255,
+            "visible": true
+          }
+        },
+        {
+          "frame": 45,
+          "nodeId": "root/4",
+          "nodeName": "FadePanel",
+          "curve": "Ease In Out",
+          "properties": {
+            "x": 930,
+            "y": 360,
+            "scaleX": 1,
+            "scaleY": 1,
+            "rotation": 0,
+            "opacity": 0,
+            "visible": false
+          }
+        },
+        {
+          "frame": 90,
+          "nodeId": "root/4",
+          "nodeName": "FadePanel",
+          "curve": "Ease In Out",
+          "properties": {
+            "x": 930,
+            "y": 360,
+            "scaleX": 1,
+            "scaleY": 1,
+            "rotation": 0,
+            "opacity": 255,
+            "visible": true
+          }
+        }
+      ],
+      "events": [
+        {
+          "frame": 45,
+          "name": "panel_hidden",
+          "payload": {
+            "visible": false
+          }
+        },
+        {
+          "frame": 90,
+          "name": "panel_shown",
+          "payload": {
+            "visible": true
+          }
+        }
+      ]
+    }
+  ]
+}

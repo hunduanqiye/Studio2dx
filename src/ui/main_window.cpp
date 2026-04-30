@@ -4192,9 +4192,17 @@ void MainWindow::setupAnimationDock()
     add_keyframe_button_ = new QPushButton(tr("Keyframe"), container);
     add_event_button_ = new QPushButton(tr("Event"), container);
     preview_animation_button_ = new QPushButton(tr("Preview"), container);
+    play_animation_button_ = new QPushButton(tr("Play"), container);
+    pause_animation_button_ = new QPushButton(tr("Pause"), container);
+    stop_animation_button_ = new QPushButton(tr("Stop"), container);
+    loop_animation_check_ = new QCheckBox(tr("Loop"), container);
+    loop_animation_check_->setChecked(true);
     connect(add_keyframe_button_, &QPushButton::clicked, this, &MainWindow::addAnimationKeyframe);
     connect(add_event_button_, &QPushButton::clicked, this, &MainWindow::addAnimationEvent);
     connect(preview_animation_button_, &QPushButton::clicked, this, &MainWindow::previewAnimation);
+    connect(play_animation_button_, &QPushButton::clicked, this, &MainWindow::playAnimationPlayback);
+    connect(pause_animation_button_, &QPushButton::clicked, this, &MainWindow::pauseAnimationPlayback);
+    connect(stop_animation_button_, &QPushButton::clicked, this, &MainWindow::stopAnimationPlayback);
     connect(newClipButton, &QPushButton::clicked, this, [this]() {
         if (!context_.documentModule().hasOpenDocument()) {
             return;
@@ -4210,6 +4218,9 @@ void MainWindow::setupAnimationDock()
         }
     });
     connect(animation_clip_combo_, &QComboBox::currentIndexChanged, this, [this]() {
+        if (animation_playback_running_ || animation_playback_paused_) {
+            stopAnimationPlayback();
+        }
         updateAnimationPanel();
     });
     connect(animation_clip_name_edit_, &QLineEdit::editingFinished, this, [this]() {
@@ -4238,6 +4249,14 @@ void MainWindow::setupAnimationDock()
     buttonRow->addWidget(add_keyframe_button_);
     buttonRow->addWidget(add_event_button_);
     buttonRow->addWidget(preview_animation_button_);
+    buttonRow->addWidget(play_animation_button_);
+    buttonRow->addWidget(pause_animation_button_);
+    buttonRow->addWidget(stop_animation_button_);
+    buttonRow->addWidget(loop_animation_check_);
+
+    animation_playback_timer_ = new QTimer(this);
+    animation_playback_timer_->setTimerType(Qt::PreciseTimer);
+    connect(animation_playback_timer_, &QTimer::timeout, this, &MainWindow::advanceAnimationPlayback);
 
     animation_list_ = new QListWidget(container);
     animation_list_->setAlternatingRowColors(true);
@@ -5544,11 +5563,19 @@ void MainWindow::refreshUiState()
     updateModuleSummary();
     if (canvas_view_ != nullptr) {
         if (!hasDocument) {
+            if (animation_playback_timer_ != nullptr) {
+                animation_playback_timer_->stop();
+            }
+            animation_playback_running_ = false;
+            animation_playback_paused_ = false;
+            animation_playback_accumulated_ms_ = 0.0;
             canvas_view_->clearAnimationPreviewOverrides();
         }
         canvas_view_->setResourceRootPath(context_.projectModule().resourceRootPath());
         canvas_view_->refresh();
     }
+
+    refreshAnimationPlaybackControls();
 }
 
 void MainWindow::scheduleUiRefresh()
@@ -8004,6 +8031,7 @@ void MainWindow::updateAnimationPanel()
     animation_list_->clear();
     if (!hasDocument) {
         animation_clip_combo_->clear();
+        refreshAnimationPlaybackControls();
         return;
     }
 
@@ -8068,6 +8096,7 @@ void MainWindow::updateAnimationPanel()
 
     if (rows.isEmpty()) {
         animation_list_->addItem(tr("No timeline items."));
+        refreshAnimationPlaybackControls();
         return;
     }
 
@@ -8077,6 +8106,8 @@ void MainWindow::updateAnimationPanel()
         item->setData(kTimelineFrameRole, row.frame);
         item->setData(kTimelineNodeIdRole, row.nodeId);
     }
+
+    refreshAnimationPlaybackControls();
 }
 
 void MainWindow::applyCurrentAnimationClip(const QJsonObject &clip)
@@ -8155,29 +8186,23 @@ void MainWindow::addAnimationEvent()
     handleDocumentResult(context_.commandModule().setAnimations(animations), tr("Add Animation Event Failed"));
 }
 
-void MainWindow::previewAnimation()
+bool MainWindow::hasAnimationTimelineItems(const QJsonObject &clip) const
 {
-    if (!context_.documentModule().hasOpenDocument()) {
+    return !clip.value("keyframes").toArray().isEmpty() || !clip.value("events").toArray().isEmpty();
+}
+
+void MainWindow::applyAnimationPreviewFrame(const QJsonObject &clip, int frame, bool showStatusMessage)
+{
+    if (!hasAnimationTimelineItems(clip)) {
         if (canvas_view_ != nullptr) {
             canvas_view_->clearAnimationPreviewOverrides();
         }
-        statusBar()->showMessage(tr("No animation timeline items to preview."), 3000);
-        return;
-    }
-
-    const QJsonObject clip = animationClipAt(
-        context_.documentModule().animations(),
-        animation_clip_combo_ != nullptr ? animation_clip_combo_->currentIndex() : 0);
-    const int itemCount = clip.value("keyframes").toArray().size() + clip.value("events").toArray().size();
-    if (itemCount == 0) {
-        if (canvas_view_ != nullptr) {
-            canvas_view_->clearAnimationPreviewOverrides();
+        if (showStatusMessage) {
+            statusBar()->showMessage(tr("No animation timeline items to preview."), 3000);
         }
-        statusBar()->showMessage(tr("No animation timeline items to preview."), 3000);
         return;
     }
 
-    const int frame = animation_frame_spin_ != nullptr ? animation_frame_spin_->value() : 0;
     const QHash<QString, QJsonObject> overrides = sampledAnimationOverrides(clip, frame);
     QStringList triggeredEvents;
     for (const QJsonValue &value : clip.value("events").toArray()) {
@@ -8194,9 +8219,210 @@ void MainWindow::previewAnimation()
         canvas_view_->setAnimationPreviewOverrides(overrides, label);
     }
 
-    statusBar()->showMessage(
-        tr("Animation preview applied at frame %1 with %2 keyed node(s).").arg(frame).arg(overrides.size()),
-        3000);
+    if (showStatusMessage) {
+        statusBar()->showMessage(
+            tr("Animation preview applied at frame %1 with %2 keyed node(s).").arg(frame).arg(overrides.size()),
+            3000);
+    }
+}
+
+void MainWindow::refreshAnimationPlaybackControls()
+{
+    if (play_animation_button_ == nullptr || pause_animation_button_ == nullptr ||
+        stop_animation_button_ == nullptr || loop_animation_check_ == nullptr || animation_frame_spin_ == nullptr) {
+        return;
+    }
+
+    const bool hasDocument = context_.documentModule().hasOpenDocument();
+    const QJsonObject clip = animationClipAt(
+        context_.documentModule().animations(),
+        animation_clip_combo_ != nullptr ? animation_clip_combo_->currentIndex() : 0);
+    const bool hasTimeline = hasDocument && hasAnimationTimelineItems(clip);
+    const bool isPlaying =
+        animation_playback_running_ && animation_playback_timer_ != nullptr && animation_playback_timer_->isActive();
+    const bool isPaused = animation_playback_paused_ && !isPlaying;
+    const bool canStopAtCurrentFrame = hasTimeline && (isPlaying || isPaused || animation_frame_spin_->value() != 0);
+
+    play_animation_button_->setEnabled(hasTimeline && !isPlaying);
+    pause_animation_button_->setEnabled(isPlaying);
+    stop_animation_button_->setEnabled(canStopAtCurrentFrame);
+    loop_animation_check_->setEnabled(hasDocument);
+}
+
+void MainWindow::playAnimationPlayback()
+{
+    if (!context_.documentModule().hasOpenDocument()) {
+        refreshAnimationPlaybackControls();
+        return;
+    }
+
+    const QJsonObject clip = animationClipAt(
+        context_.documentModule().animations(),
+        animation_clip_combo_ != nullptr ? animation_clip_combo_->currentIndex() : 0);
+    if (!hasAnimationTimelineItems(clip)) {
+        if (canvas_view_ != nullptr) {
+            canvas_view_->clearAnimationPreviewOverrides();
+        }
+        statusBar()->showMessage(tr("No animation timeline items to preview."), 3000);
+        refreshAnimationPlaybackControls();
+        return;
+    }
+
+    if (animation_playback_timer_ == nullptr) {
+        animation_playback_timer_ = new QTimer(this);
+        animation_playback_timer_->setTimerType(Qt::PreciseTimer);
+        connect(animation_playback_timer_, &QTimer::timeout, this, &MainWindow::advanceAnimationPlayback);
+    }
+
+    const int fps = std::clamp(clip.value("fps").toInt(60), 1, 240);
+    const double frameDurationMs = 1000.0 / static_cast<double>(fps);
+    const int intervalMs = std::max(1, static_cast<int>(std::floor(frameDurationMs * 0.5)));
+    if (animation_playback_timer_->interval() != intervalMs) {
+        animation_playback_timer_->setInterval(intervalMs);
+    }
+
+    animation_playback_running_ = true;
+    animation_playback_paused_ = false;
+    animation_playback_accumulated_ms_ = 0.0;
+    animation_playback_elapsed_timer_.restart();
+    if (!animation_playback_timer_->isActive()) {
+        animation_playback_timer_->start();
+    }
+
+    if (animation_frame_spin_ != nullptr) {
+        const int durationFrames = std::max(0, clip.value("durationFrames").toInt(120));
+        const bool loopEnabled = loop_animation_check_ != nullptr ? loop_animation_check_->isChecked() : true;
+        if (animation_frame_spin_->value() > durationFrames) {
+            animation_frame_spin_->setValue(durationFrames);
+        } else if (!loopEnabled && animation_frame_spin_->value() >= durationFrames && durationFrames > 0) {
+            animation_frame_spin_->setValue(0);
+        }
+    }
+    applyAnimationPreviewFrame(clip, animation_frame_spin_ != nullptr ? animation_frame_spin_->value() : 0, false);
+    statusBar()->showMessage(tr("Animation playback started."), 2000);
+    refreshAnimationPlaybackControls();
+}
+
+void MainWindow::pauseAnimationPlayback()
+{
+    if (!animation_playback_running_ || animation_playback_timer_ == nullptr) {
+        refreshAnimationPlaybackControls();
+        return;
+    }
+
+    animation_playback_timer_->stop();
+    animation_playback_running_ = false;
+    animation_playback_paused_ = true;
+    statusBar()->showMessage(tr("Animation playback paused."), 2000);
+    refreshAnimationPlaybackControls();
+}
+
+void MainWindow::stopAnimationPlayback()
+{
+    if (animation_playback_timer_ != nullptr) {
+        animation_playback_timer_->stop();
+    }
+
+    animation_playback_running_ = false;
+    animation_playback_paused_ = false;
+    animation_playback_accumulated_ms_ = 0.0;
+
+    if (animation_frame_spin_ != nullptr) {
+        animation_frame_spin_->setValue(0);
+    }
+
+    if (context_.documentModule().hasOpenDocument()) {
+        const QJsonObject clip = animationClipAt(
+            context_.documentModule().animations(),
+            animation_clip_combo_ != nullptr ? animation_clip_combo_->currentIndex() : 0);
+        applyAnimationPreviewFrame(clip, 0, false);
+    } else if (canvas_view_ != nullptr) {
+        canvas_view_->clearAnimationPreviewOverrides();
+    }
+
+    statusBar()->showMessage(tr("Animation playback stopped."), 2000);
+    refreshAnimationPlaybackControls();
+}
+
+void MainWindow::advanceAnimationPlayback()
+{
+    if (!animation_playback_running_ || !context_.documentModule().hasOpenDocument() || animation_frame_spin_ == nullptr) {
+        return;
+    }
+
+    const QJsonObject clip = animationClipAt(
+        context_.documentModule().animations(),
+        animation_clip_combo_ != nullptr ? animation_clip_combo_->currentIndex() : 0);
+    if (!hasAnimationTimelineItems(clip)) {
+        stopAnimationPlayback();
+        return;
+    }
+
+    const int fps = std::clamp(clip.value("fps").toInt(60), 1, 240);
+    const double frameDurationMs = 1000.0 / static_cast<double>(fps);
+    if (animation_playback_timer_ != nullptr) {
+        const int intervalMs = std::max(1, static_cast<int>(std::floor(frameDurationMs * 0.5)));
+        if (animation_playback_timer_->interval() != intervalMs) {
+            animation_playback_timer_->setInterval(intervalMs);
+        }
+    }
+
+    if (!animation_playback_elapsed_timer_.isValid()) {
+        animation_playback_elapsed_timer_.start();
+    }
+    animation_playback_accumulated_ms_ += static_cast<double>(animation_playback_elapsed_timer_.restart());
+
+    int frameSteps = static_cast<int>(std::floor(animation_playback_accumulated_ms_ / frameDurationMs));
+    if (frameSteps <= 0) {
+        return;
+    }
+    const int maxStepsPerTick = 12;
+    frameSteps = std::min(frameSteps, maxStepsPerTick);
+    animation_playback_accumulated_ms_ -= frameDurationMs * static_cast<double>(frameSteps);
+
+    const int durationFrames = std::max(0, clip.value("durationFrames").toInt(120));
+    const bool loopEnabled = loop_animation_check_ != nullptr ? loop_animation_check_->isChecked() : true;
+
+    int nextFrame = animation_frame_spin_->value();
+    if (loopEnabled) {
+        const int cycleLength = durationFrames + 1;
+        nextFrame = cycleLength > 0 ? (nextFrame + frameSteps) % cycleLength : 0;
+    } else {
+        nextFrame = std::min(durationFrames, nextFrame + frameSteps);
+        if (nextFrame >= durationFrames) {
+            animation_playback_running_ = false;
+            animation_playback_paused_ = true;
+            if (animation_playback_timer_ != nullptr) {
+                animation_playback_timer_->stop();
+            }
+        }
+    }
+
+    animation_frame_spin_->setValue(nextFrame);
+    applyAnimationPreviewFrame(clip, nextFrame, false);
+
+    if (!animation_playback_running_) {
+        statusBar()->showMessage(tr("Animation playback reached end frame."), 2500);
+    }
+    refreshAnimationPlaybackControls();
+}
+
+void MainWindow::previewAnimation()
+{
+    if (!context_.documentModule().hasOpenDocument()) {
+        if (canvas_view_ != nullptr) {
+            canvas_view_->clearAnimationPreviewOverrides();
+        }
+        statusBar()->showMessage(tr("No animation timeline items to preview."), 3000);
+        refreshAnimationPlaybackControls();
+        return;
+    }
+
+    const QJsonObject clip = animationClipAt(
+        context_.documentModule().animations(),
+        animation_clip_combo_ != nullptr ? animation_clip_combo_->currentIndex() : 0);
+    applyAnimationPreviewFrame(clip, animation_frame_spin_ != nullptr ? animation_frame_spin_->value() : 0, true);
+    refreshAnimationPlaybackControls();
 }
 
 void MainWindow::saveSelectedAsPrefab()

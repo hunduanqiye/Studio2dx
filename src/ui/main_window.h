@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QMainWindow>
+#include <QElapsedTimer>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QSize>
@@ -150,6 +151,13 @@ private:
     void addAnimationKeyframe();
     void addAnimationEvent();
     void previewAnimation();
+    void playAnimationPlayback();
+    void pauseAnimationPlayback();
+    void stopAnimationPlayback();
+    void advanceAnimationPlayback();
+    bool hasAnimationTimelineItems(const QJsonObject &clip) const;
+    void applyAnimationPreviewFrame(const QJsonObject &clip, int frame, bool showStatusMessage);
+    void refreshAnimationPlaybackControls();
     void saveSelectedAsPrefab();
     void saveComponentTemplate();
     void saveNodeFragment();
@@ -221,6 +229,15 @@ private:
     QPushButton *add_keyframe_button_ = nullptr;
     QPushButton *add_event_button_ = nullptr;
     QPushButton *preview_animation_button_ = nullptr;
+    QPushButton *play_animation_button_ = nullptr;
+    QPushButton *pause_animation_button_ = nullptr;
+    QPushButton *stop_animation_button_ = nullptr;
+    QCheckBox *loop_animation_check_ = nullptr;
+    QTimer *animation_playback_timer_ = nullptr;
+    bool animation_playback_running_ = false;
+    bool animation_playback_paused_ = false;
+    QElapsedTimer animation_playback_elapsed_timer_;
+    double animation_playback_accumulated_ms_ = 0.0;
     QPushButton *save_prefab_button_ = nullptr;
     QPushButton *save_component_template_button_ = nullptr;
     QPushButton *save_fragment_button_ = nullptr;

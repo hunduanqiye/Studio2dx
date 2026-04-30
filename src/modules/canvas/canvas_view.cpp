@@ -1007,7 +1007,7 @@ void CanvasView::drawDocument(QPainter *painter)
         return;
     }
 
-    drawNode(painter, *rootNode, QTransform(), 0);
+    drawNode(painter, *rootNode, QTransform(), 0, 255);
     if (!animation_preview_label_.isEmpty()) {
         painter->save();
         painter->setPen(QColor(42, 54, 74));
@@ -1190,27 +1190,35 @@ void CanvasView::drawNode(
     QPainter *painter,
     const NodeModel &node,
     const QTransform &parentContentToWorld,
-    int depth)
+    int depth,
+    int inheritedOpacity)
 {
     const NodeModel effectiveNode = nodeWithAnimationPreview(node);
     if (!effectiveNode.visible) {
         return;
     }
+    NodeModel renderedNode = effectiveNode;
+    const int parentOpacity = std::clamp(inheritedOpacity, 0, 255);
+    const int selfOpacity = std::clamp(effectiveNode.opacity, 0, 255);
+    renderedNode.opacity = std::clamp(
+        static_cast<int>(std::lround((static_cast<double>(parentOpacity) * static_cast<double>(selfOpacity)) / 255.0)),
+        0,
+        255);
 
     QPointF previewPosition;
     const QTransform contentToWorld =
-        drag_.dragging && dragPreviewPositionForNode(effectiveNode.nodeId, &previewPosition)
-            ? nodeContentToWorld(effectiveNode, parentContentToWorld, previewPosition)
-            : nodeContentToWorld(effectiveNode, parentContentToWorld);
-    const QPolygonF polygon = nodeScreenPolygon(effectiveNode, contentToWorld);
-    const QRectF bounds = nodeScreenBounds(effectiveNode, polygon, contentToWorld);
+        drag_.dragging && dragPreviewPositionForNode(renderedNode.nodeId, &previewPosition)
+            ? nodeContentToWorld(renderedNode, parentContentToWorld, previewPosition)
+            : nodeContentToWorld(renderedNode, parentContentToWorld);
+    const QPolygonF polygon = nodeScreenPolygon(renderedNode, contentToWorld);
+    const QRectF bounds = nodeScreenBounds(renderedNode, polygon, contentToWorld);
 
-    if (parent_links_visible_ && effectiveNode.nodeId != "root") {
+    if (parent_links_visible_ && renderedNode.nodeId != "root") {
         painter->save();
         painter->setBrush(Qt::NoBrush);
         painter->setPen(QPen(QColor(118, 139, 170, 120), 1.0, Qt::DashLine));
         const QPointF parentOrigin = worldToScreenTransform().map(parentContentToWorld.map(QPointF(0.0, 0.0)));
-        const QPointF childAnchor = worldToScreenTransform().map(parentContentToWorld.map(QPointF(effectiveNode.x, effectiveNode.y)));
+        const QPointF childAnchor = worldToScreenTransform().map(parentContentToWorld.map(QPointF(renderedNode.x, renderedNode.y)));
         painter->drawLine(parentOrigin, childAnchor);
         painter->setBrush(QColor(118, 139, 170, 160));
         painter->setPen(Qt::NoPen);
@@ -1219,12 +1227,12 @@ void CanvasView::drawNode(
         painter->restore();
     }
 
-    drawNodeBody(painter, effectiveNode, polygon, bounds);
-    drawNodeLabel(painter, effectiveNode, bounds);
-    drawSelection(painter, effectiveNode, polygon, contentToWorld);
+    drawNodeBody(painter, renderedNode, polygon, bounds);
+    drawNodeLabel(painter, renderedNode, bounds);
+    drawSelection(painter, renderedNode, polygon, contentToWorld);
 
     bool clipApplied = false;
-    if (shouldClipChildren(effectiveNode)) {
+    if (shouldClipChildren(renderedNode)) {
         const QPainterPath clipPath = clipPathForNode(polygon, bounds);
         if (!clipPath.isEmpty()) {
             painter->save();
@@ -1233,17 +1241,17 @@ void CanvasView::drawNode(
         }
     }
 
-    const ContainerPreviewState state = buildContainerPreviewState(effectiveNode, contentToWorld);
+    const ContainerPreviewState state = buildContainerPreviewState(renderedNode, contentToWorld);
     for (const NodeModel &child : state.orderedChildren) {
-        drawNode(painter, child, state.childParentContentToWorld, depth + 1);
+        drawNode(painter, child, state.childParentContentToWorld, depth + 1, renderedNode.opacity);
     }
 
     if (clipApplied) {
         painter->restore();
     }
 
-    if (effectiveNode.type == "PageView") {
-        drawPageViewIndicator(painter, effectiveNode, contentToWorld, bounds);
+    if (renderedNode.type == "PageView") {
+        drawPageViewIndicator(painter, renderedNode, contentToWorld, bounds);
     }
 }
 
@@ -2680,7 +2688,10 @@ NodeModel CanvasView::nodeWithAnimationPreview(const NodeModel &node) const
         effectiveNode.rotation = properties.value("rotation").toDouble(effectiveNode.rotation);
     }
     if (properties.contains("opacity")) {
-        effectiveNode.opacity = std::clamp(properties.value("opacity").toInt(effectiveNode.opacity), 0, 255);
+        effectiveNode.opacity = std::clamp(
+            static_cast<int>(std::lround(properties.value("opacity").toDouble(static_cast<double>(effectiveNode.opacity)))),
+            0,
+            255);
     }
     if (properties.contains("visible")) {
         effectiveNode.visible = properties.value("visible").toBool(effectiveNode.visible);

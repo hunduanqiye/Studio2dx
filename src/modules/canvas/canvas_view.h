@@ -142,7 +142,8 @@ private:
         QPainter *painter,
         const NodeModel &node,
         const QTransform &parentContentToWorld,
-        int depth);
+        int depth,
+        int inheritedOpacity = 255);
     void drawNodeBody(QPainter *painter, const NodeModel &node, const QPolygonF &polygon, const QRectF &bounds) const;
     void drawNodeLabel(QPainter *painter, const NodeModel &node, const QRectF &bounds) const;
     void drawSelection(

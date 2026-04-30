@@ -33,6 +33,16 @@
 
 - `res/ui/template_samples/README.zh-CN.md`
 
+## 动画样例
+
+项目内提供时间轴关键帧、曲线和事件轨道样例，目录如下：
+
+- `res/ui/animation_samples/`
+
+索引说明文件：
+
+- `res/ui/animation_samples/README.zh-CN.md`
+
 ## 适配演示点
 
 - `designResolution` 设为 `1280 x 720`。
