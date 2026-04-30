@@ -61,6 +61,7 @@
 #include <QSortFilterProxyModel>
 #include <QSizePolicy>
 #include <QSpinBox>
+#include <QScrollBar>
 #include <QStatusBar>
 #include <QStyle>
 #include <QStringList>
@@ -103,6 +104,7 @@ constexpr char kPreviewResolutionPresetWidthSettingsKey[] = "preview/runtimeReso
 constexpr char kPreviewResolutionPresetHeightSettingsKey[] = "preview/runtimeResolutionPresetHeight";
 constexpr char kPreviewResolutionCustomWidthSettingsKey[] = "preview/runtimeResolutionCustomWidth";
 constexpr char kPreviewResolutionCustomHeightSettingsKey[] = "preview/runtimeResolutionCustomHeight";
+constexpr char kResourceRightPaneViewModeSettingsKey[] = "resource/rightPaneViewMode";
 bool safeModeEnabled();
 QScrollArea *wrapWithScrollArea(
     QWidget *content,
@@ -4559,6 +4561,20 @@ void MainWindow::setupResourceDock()
     resource_search_edit_->setMinimumHeight(26);
     resource_search_edit_->setPlaceholderText(tr("Search project"));
 
+    resource_view_icon_button_ = new QToolButton(rightPanel);
+    resource_view_icon_button_->setCheckable(true);
+    resource_view_icon_button_->setAutoExclusive(true);
+    resource_view_icon_button_->setToolButtonStyle(Qt::ToolButtonIconOnly);
+    resource_view_icon_button_->setIcon(style()->standardIcon(QStyle::SP_FileDialogInfoView));
+    resource_view_icon_button_->setToolTip(tr("Grid view"));
+
+    resource_view_list_button_ = new QToolButton(rightPanel);
+    resource_view_list_button_->setCheckable(true);
+    resource_view_list_button_->setAutoExclusive(true);
+    resource_view_list_button_->setToolButtonStyle(Qt::ToolButtonIconOnly);
+    resource_view_list_button_->setIcon(style()->standardIcon(QStyle::SP_FileDialogListView));
+    resource_view_list_button_->setToolTip(tr("List view"));
+
     resource_model_ = new ResourceFileSystemModel(resource_dock_);
     resource_model_->setReadOnly(false);
     resource_model_->setFilter(QDir::AllDirs | QDir::Files | QDir::NoDotAndDotDot);
@@ -4764,6 +4780,13 @@ void MainWindow::setupResourceDock()
     resourceListView->setUniformItemSizes(true);
     resourceListView->setResourceRootPath(context_.projectModule().resourceRootPath());
     resource_list_ = resourceListView;
+    connect(resource_view_icon_button_, &QToolButton::clicked, this, [this]() {
+        applyResourceRightViewMode(ResourceRightViewMode::IconGrid, true);
+    });
+    connect(resource_view_list_button_, &QToolButton::clicked, this, [this]() {
+        applyResourceRightViewMode(ResourceRightViewMode::List, true);
+    });
+    applyResourceRightViewMode(loadResourceRightViewMode(), false);
     connect(resourceListView->selectionModel(), &QItemSelectionModel::selectionChanged, this, [this]() {
         updateResourcePreview();
     });
@@ -5130,6 +5153,8 @@ void MainWindow::setupResourceDock()
     topRowLayout->setSpacing(6);
     topRowLayout->addWidget(refreshButton, 0);
     topRowLayout->addWidget(resource_search_edit_, 1);
+    topRowLayout->addWidget(resource_view_icon_button_, 0);
+    topRowLayout->addWidget(resource_view_list_button_, 0);
 
     auto *secondRowLayout = new QHBoxLayout();
     secondRowLayout->setContentsMargins(0, 0, 0, 0);
@@ -5163,6 +5188,93 @@ void MainWindow::setupResourceDock()
     resource_dock_->setWidget(container);
     addDockWidget(Qt::LeftDockWidgetArea, resource_dock_);
     window_menu_->addAction(resource_dock_->toggleViewAction());
+}
+
+void MainWindow::applyResourceRightViewMode(ResourceRightViewMode mode, bool persist)
+{
+    resource_right_view_mode_ = mode;
+    if (resource_list_ == nullptr) {
+        if (persist) {
+            saveResourceRightViewMode(mode);
+        }
+        return;
+    }
+
+    const QModelIndex currentRoot = resource_list_->rootIndex();
+    const QModelIndex currentIndex = resource_list_->currentIndex();
+    const int verticalValue = resource_list_->verticalScrollBar() != nullptr
+                                  ? resource_list_->verticalScrollBar()->value()
+                                  : 0;
+    const int horizontalValue = resource_list_->horizontalScrollBar() != nullptr
+                                    ? resource_list_->horizontalScrollBar()->value()
+                                    : 0;
+
+    if (mode == ResourceRightViewMode::IconGrid) {
+        resource_list_->setViewMode(QListView::IconMode);
+        resource_list_->setIconSize(QSize(64, 64));
+        resource_list_->setResizeMode(QListView::Adjust);
+        resource_list_->setMovement(QListView::Static);
+        resource_list_->setGridSize(QSize(104, 92));
+        resource_list_->setWordWrap(true);
+        resource_list_->setFlow(QListView::LeftToRight);
+        resource_list_->setWrapping(true);
+        resource_list_->setSpacing(0);
+        resource_list_->setUniformItemSizes(true);
+    } else {
+        resource_list_->setViewMode(QListView::ListMode);
+        resource_list_->setIconSize(QSize(20, 20));
+        resource_list_->setResizeMode(QListView::Adjust);
+        resource_list_->setMovement(QListView::Static);
+        resource_list_->setGridSize(QSize());
+        resource_list_->setWordWrap(false);
+        resource_list_->setFlow(QListView::TopToBottom);
+        resource_list_->setWrapping(false);
+        resource_list_->setSpacing(2);
+        resource_list_->setUniformItemSizes(true);
+    }
+
+    resource_list_->setRootIndex(currentRoot);
+    if (currentIndex.isValid()) {
+        resource_list_->setCurrentIndex(currentIndex);
+        resource_list_->scrollTo(currentIndex, QAbstractItemView::PositionAtCenter);
+    }
+
+    if (resource_list_->verticalScrollBar() != nullptr) {
+        resource_list_->verticalScrollBar()->setValue(verticalValue);
+    }
+    if (resource_list_->horizontalScrollBar() != nullptr) {
+        resource_list_->horizontalScrollBar()->setValue(horizontalValue);
+    }
+
+    if (resource_view_icon_button_ != nullptr && resource_view_list_button_ != nullptr) {
+        const bool iconMode = mode == ResourceRightViewMode::IconGrid;
+        const bool iconSignalsBlocked = resource_view_icon_button_->blockSignals(true);
+        const bool listSignalsBlocked = resource_view_list_button_->blockSignals(true);
+        resource_view_icon_button_->setChecked(iconMode);
+        resource_view_list_button_->setChecked(!iconMode);
+        resource_view_icon_button_->blockSignals(iconSignalsBlocked);
+        resource_view_list_button_->blockSignals(listSignalsBlocked);
+    }
+
+    if (persist) {
+        saveResourceRightViewMode(mode);
+    }
+}
+
+MainWindow::ResourceRightViewMode MainWindow::loadResourceRightViewMode() const
+{
+    const QString modeValue = QSettings().value(kResourceRightPaneViewModeSettingsKey, QStringLiteral("icon")).toString();
+    if (modeValue.compare("list", Qt::CaseInsensitive) == 0) {
+        return ResourceRightViewMode::List;
+    }
+    return ResourceRightViewMode::IconGrid;
+}
+
+void MainWindow::saveResourceRightViewMode(ResourceRightViewMode mode) const
+{
+    QSettings().setValue(
+        kResourceRightPaneViewModeSettingsKey,
+        mode == ResourceRightViewMode::List ? QStringLiteral("list") : QStringLiteral("icon"));
 }
 
 void MainWindow::setupAutoSave()

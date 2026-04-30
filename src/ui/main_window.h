@@ -48,6 +48,12 @@ private:
         Custom
     };
 
+    enum class ResourceRightViewMode
+    {
+        IconGrid,
+        List
+    };
+
     void createDocument();
     void openDocument();
     void saveDocument();
@@ -153,6 +159,9 @@ private:
     void refreshComponentTemplates();
     void updateResourcePanel();
     void updateResourcePreview();
+    void applyResourceRightViewMode(ResourceRightViewMode mode, bool persist);
+    ResourceRightViewMode loadResourceRightViewMode() const;
+    void saveResourceRightViewMode(ResourceRightViewMode mode) const;
     QString selectedProjectFilePath() const;
     bool isPathInsideResourceRoot(const QString &path) const;
     QString selectedResourceRelativePath(const QString &absolutePath) const;
@@ -227,6 +236,8 @@ private:
     QSortFilterProxyModel *resource_directory_filter_model_ = nullptr;
     QSortFilterProxyModel *resource_filter_model_ = nullptr;
     QLineEdit *resource_search_edit_ = nullptr;
+    QToolButton *resource_view_icon_button_ = nullptr;
+    QToolButton *resource_view_list_button_ = nullptr;
     QCheckBox *selected_branch_only_check_ = nullptr;
     QTimer *auto_save_timer_ = nullptr;
     QPushButton *apply_resource_button_ = nullptr;
@@ -346,6 +357,7 @@ private:
     QString runtime_preview_process_control_file_path_;
     qint64 runtime_preview_reload_sequence_ = 0;
     RuntimePreviewResolutionMode runtime_preview_resolution_mode_ = RuntimePreviewResolutionMode::DocumentDesign;
+    ResourceRightViewMode resource_right_view_mode_ = ResourceRightViewMode::IconGrid;
     QSize runtime_preview_preset_size_ = QSize(1280, 720);
     QString runtime_preview_preset_id_ = QStringLiteral("1280x720");
     QSize runtime_preview_custom_size_ = QSize(1280, 720);
