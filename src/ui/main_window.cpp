@@ -87,6 +87,13 @@ namespace
 {
 constexpr int kWorkspaceStateVersion = 1;
 constexpr int kWorkspaceLayoutSchemaVersion = 1;
+constexpr int kRuntimePreviewResolutionUpperBound = 32767;
+constexpr char kPreviewResolutionModeSettingsKey[] = "preview/runtimeResolutionMode";
+constexpr char kPreviewResolutionPresetIdSettingsKey[] = "preview/runtimeResolutionPresetId";
+constexpr char kPreviewResolutionPresetWidthSettingsKey[] = "preview/runtimeResolutionPresetWidth";
+constexpr char kPreviewResolutionPresetHeightSettingsKey[] = "preview/runtimeResolutionPresetHeight";
+constexpr char kPreviewResolutionCustomWidthSettingsKey[] = "preview/runtimeResolutionCustomWidth";
+constexpr char kPreviewResolutionCustomHeightSettingsKey[] = "preview/runtimeResolutionCustomHeight";
 bool safeModeEnabled();
 QScrollArea *wrapWithScrollArea(
     QWidget *content,
@@ -3243,6 +3250,180 @@ void MainWindow::showStaticPreview()
     dialog.exec();
 }
 
+void MainWindow::selectRuntimePreviewResolutionDocumentDesign()
+{
+    runtime_preview_resolution_mode_ = RuntimePreviewResolutionMode::DocumentDesign;
+    saveRuntimePreviewResolutionSettings();
+    refreshRuntimePreviewResolutionActions();
+    statusBar()->showMessage(
+        tr("Runtime preview resolution: %1").arg(runtimePreviewResolutionLabel()),
+        3000);
+}
+
+void MainWindow::selectRuntimePreviewResolutionPreset(const QSize &size, const QString &presetId)
+{
+    if (!size.isValid()) {
+        return;
+    }
+
+    runtime_preview_resolution_mode_ = RuntimePreviewResolutionMode::Preset;
+    runtime_preview_preset_size_ = size;
+    runtime_preview_preset_id_ = presetId;
+    saveRuntimePreviewResolutionSettings();
+    refreshRuntimePreviewResolutionActions();
+    statusBar()->showMessage(
+        tr("Runtime preview resolution: %1").arg(runtimePreviewResolutionLabel()),
+        3000);
+}
+
+void MainWindow::selectRuntimePreviewResolutionCustom()
+{
+    QDialog dialog(this);
+    dialog.setWindowTitle(tr("Runtime Preview Resolution"));
+    auto *layout = new QFormLayout(&dialog);
+
+    const QSize initialSize = runtime_preview_custom_size_.isValid()
+                                  ? runtime_preview_custom_size_
+                                  : runtimePreviewFrameSize();
+
+    auto *widthSpin = new QSpinBox(&dialog);
+    widthSpin->setRange(1, kRuntimePreviewResolutionUpperBound);
+    widthSpin->setValue(initialSize.width());
+
+    auto *heightSpin = new QSpinBox(&dialog);
+    heightSpin->setRange(1, kRuntimePreviewResolutionUpperBound);
+    heightSpin->setValue(initialSize.height());
+
+    auto *buttonRow = new QHBoxLayout();
+    auto *okButton = new QPushButton(tr("OK"), &dialog);
+    auto *cancelButton = new QPushButton(tr("Cancel"), &dialog);
+    buttonRow->addStretch();
+    buttonRow->addWidget(okButton);
+    buttonRow->addWidget(cancelButton);
+
+    connect(okButton, &QPushButton::clicked, &dialog, &QDialog::accept);
+    connect(cancelButton, &QPushButton::clicked, &dialog, &QDialog::reject);
+
+    layout->addRow(tr("Width"), widthSpin);
+    layout->addRow(tr("Height"), heightSpin);
+    layout->addRow(buttonRow);
+
+    if (dialog.exec() != QDialog::Accepted) {
+        refreshRuntimePreviewResolutionActions();
+        return;
+    }
+
+    runtime_preview_resolution_mode_ = RuntimePreviewResolutionMode::Custom;
+    runtime_preview_custom_size_ = QSize(widthSpin->value(), heightSpin->value());
+    saveRuntimePreviewResolutionSettings();
+    refreshRuntimePreviewResolutionActions();
+    statusBar()->showMessage(
+        tr("Runtime preview resolution: %1").arg(runtimePreviewResolutionLabel()),
+        3000);
+}
+
+QSize MainWindow::runtimePreviewFrameSize() const
+{
+    const QSize designSize(context_.documentModule().designWidth(), context_.documentModule().designHeight());
+    if (runtime_preview_resolution_mode_ == RuntimePreviewResolutionMode::Preset &&
+        runtime_preview_preset_size_.isValid()) {
+        return runtime_preview_preset_size_;
+    }
+    if (runtime_preview_resolution_mode_ == RuntimePreviewResolutionMode::Custom &&
+        runtime_preview_custom_size_.isValid()) {
+        return runtime_preview_custom_size_;
+    }
+    return designSize.isValid() ? designSize : QSize(1280, 720);
+}
+
+QString MainWindow::runtimePreviewResolutionLabel() const
+{
+    const QSize size = runtimePreviewFrameSize();
+    if (runtime_preview_resolution_mode_ == RuntimePreviewResolutionMode::DocumentDesign) {
+        return tr("Design Size (%1 x %2)").arg(size.width()).arg(size.height());
+    }
+    if (runtime_preview_resolution_mode_ == RuntimePreviewResolutionMode::Custom) {
+        return tr("Custom (%1 x %2)").arg(size.width()).arg(size.height());
+    }
+    return QStringLiteral("%1 x %2").arg(size.width()).arg(size.height());
+}
+
+void MainWindow::loadRuntimePreviewResolutionSettings()
+{
+    QSettings settings;
+
+    const int presetWidth = settings.value(kPreviewResolutionPresetWidthSettingsKey, 1280).toInt();
+    const int presetHeight = settings.value(kPreviewResolutionPresetHeightSettingsKey, 720).toInt();
+    if (presetWidth > 0 && presetHeight > 0) {
+        runtime_preview_preset_size_ = QSize(presetWidth, presetHeight);
+    }
+
+    const int customWidth = settings.value(kPreviewResolutionCustomWidthSettingsKey, 1280).toInt();
+    const int customHeight = settings.value(kPreviewResolutionCustomHeightSettingsKey, 720).toInt();
+    if (customWidth > 0 && customHeight > 0) {
+        runtime_preview_custom_size_ = QSize(customWidth, customHeight);
+    }
+
+    runtime_preview_preset_id_ = settings.value(kPreviewResolutionPresetIdSettingsKey, QStringLiteral("1280x720")).toString();
+    const QString mode = settings.value(kPreviewResolutionModeSettingsKey, QStringLiteral("document")).toString();
+    if (mode == "preset") {
+        runtime_preview_resolution_mode_ = RuntimePreviewResolutionMode::Preset;
+    } else if (mode == "custom") {
+        runtime_preview_resolution_mode_ = RuntimePreviewResolutionMode::Custom;
+    } else {
+        runtime_preview_resolution_mode_ = RuntimePreviewResolutionMode::DocumentDesign;
+    }
+}
+
+void MainWindow::saveRuntimePreviewResolutionSettings() const
+{
+    QSettings settings;
+    QString mode = QStringLiteral("document");
+    if (runtime_preview_resolution_mode_ == RuntimePreviewResolutionMode::Preset) {
+        mode = "preset";
+    } else if (runtime_preview_resolution_mode_ == RuntimePreviewResolutionMode::Custom) {
+        mode = "custom";
+    }
+
+    settings.setValue(kPreviewResolutionModeSettingsKey, mode);
+    settings.setValue(kPreviewResolutionPresetIdSettingsKey, runtime_preview_preset_id_);
+    settings.setValue(kPreviewResolutionPresetWidthSettingsKey, runtime_preview_preset_size_.width());
+    settings.setValue(kPreviewResolutionPresetHeightSettingsKey, runtime_preview_preset_size_.height());
+    settings.setValue(kPreviewResolutionCustomWidthSettingsKey, runtime_preview_custom_size_.width());
+    settings.setValue(kPreviewResolutionCustomHeightSettingsKey, runtime_preview_custom_size_.height());
+}
+
+void MainWindow::refreshRuntimePreviewResolutionActions()
+{
+    if (runtime_preview_resolution_document_action_ != nullptr) {
+        runtime_preview_resolution_document_action_->setChecked(
+            runtime_preview_resolution_mode_ == RuntimePreviewResolutionMode::DocumentDesign);
+    }
+    if (runtime_preview_resolution_custom_action_ != nullptr) {
+        runtime_preview_resolution_custom_action_->setText(
+            tr("Custom... (%1 x %2)").arg(runtime_preview_custom_size_.width()).arg(runtime_preview_custom_size_.height()));
+        runtime_preview_resolution_custom_action_->setChecked(
+            runtime_preview_resolution_mode_ == RuntimePreviewResolutionMode::Custom);
+    }
+
+    if (runtime_preview_resolution_menu_ != nullptr) {
+        const QList<QAction *> actions = runtime_preview_resolution_menu_->actions();
+        for (QAction *action : actions) {
+            if (action == nullptr || !action->property("runtimePreviewPreset").toBool()) {
+                continue;
+            }
+
+            const int width = action->property("runtimePreviewWidth").toInt();
+            const int height = action->property("runtimePreviewHeight").toInt();
+            const QString presetId = action->property("runtimePreviewPresetId").toString();
+            const bool selectedPreset = runtime_preview_resolution_mode_ == RuntimePreviewResolutionMode::Preset &&
+                                        runtime_preview_preset_size_ == QSize(width, height) &&
+                                        (runtime_preview_preset_id_.isEmpty() || runtime_preview_preset_id_ == presetId);
+            action->setChecked(selectedPreset);
+        }
+    }
+}
+
 void MainWindow::showRuntimePreview()
 {
     if (!context_.documentModule().hasOpenDocument()) {
@@ -3340,6 +3521,7 @@ bool MainWindow::exportRuntimePreviewSnapshot(QString *errorMessage)
 
 bool MainWindow::signalRuntimePreviewReload(QString *errorMessage)
 {
+    const QSize frameSize = runtimePreviewFrameSize();
     ++runtime_preview_reload_sequence_;
     QJsonObject controlObject;
     controlObject.insert("reloadSequence", QString::number(runtime_preview_reload_sequence_));
@@ -3347,6 +3529,8 @@ bool MainWindow::signalRuntimePreviewReload(QString *errorMessage)
     controlObject.insert("resourceRootPath", QFileInfo(context_.projectModule().resourceRootPath()).absoluteFilePath());
     controlObject.insert("designWidth", context_.documentModule().designWidth());
     controlObject.insert("designHeight", context_.documentModule().designHeight());
+    controlObject.insert("frameWidth", frameSize.width());
+    controlObject.insert("frameHeight", frameSize.height());
 
     QFile controlFile(runtime_preview_control_file_path_);
     if (!controlFile.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text)) {
@@ -3387,11 +3571,14 @@ bool MainWindow::ensureRuntimePreviewProcessRunning(bool *startedNow, bool *rest
     }
 
     runtime_preview_process_->setWorkingDirectory(QFileInfo(runtimePreviewProgramPath()).absolutePath());
+    const QSize frameSize = runtimePreviewFrameSize();
     QStringList arguments;
     arguments << "--json" << QFileInfo(runtime_preview_snapshot_path_).absoluteFilePath();
     arguments << "--resource-root" << QFileInfo(context_.projectModule().resourceRootPath()).absoluteFilePath();
     arguments << "--width" << QString::number(context_.documentModule().designWidth());
     arguments << "--height" << QString::number(context_.documentModule().designHeight());
+    arguments << "--frame-width" << QString::number(frameSize.width());
+    arguments << "--frame-height" << QString::number(frameSize.height());
     arguments << "--control-file" << QFileInfo(runtime_preview_control_file_path_).absoluteFilePath();
     runtime_preview_process_control_file_path_ = QFileInfo(runtime_preview_control_file_path_).absoluteFilePath();
     runtime_preview_process_->start(runtimePreviewProgramPath(), arguments);
@@ -3578,6 +3765,50 @@ void MainWindow::setupMenus()
     static_preview_action_ = view_menu_->addAction(tr("Static Preview"), this, &MainWindow::showStaticPreview);
     quick_preview_action_ = view_menu_->addAction(tr("Quick Run Preview"), this, &MainWindow::showRuntimePreview);
     quick_preview_action_->setShortcut(QKeySequence(Qt::Key_F5));
+    runtime_preview_resolution_menu_ = view_menu_->addMenu(tr("Runtime Preview Resolution"));
+    runtime_preview_resolution_group_ = new QActionGroup(this);
+    runtime_preview_resolution_group_->setExclusive(true);
+    runtime_preview_resolution_document_action_ =
+        runtime_preview_resolution_menu_->addAction(tr("Use Document Design Size"));
+    runtime_preview_resolution_document_action_->setCheckable(true);
+    runtime_preview_resolution_group_->addAction(runtime_preview_resolution_document_action_);
+    connect(
+        runtime_preview_resolution_document_action_,
+        &QAction::triggered,
+        this,
+        &MainWindow::selectRuntimePreviewResolutionDocumentDesign);
+    runtime_preview_resolution_menu_->addSeparator();
+
+    auto addRuntimePreviewPresetAction = [this](const QString &presetId, int width, int height) {
+        QAction *action = runtime_preview_resolution_menu_->addAction(tr("%1 x %2").arg(width).arg(height));
+        action->setCheckable(true);
+        action->setProperty("runtimePreviewPreset", true);
+        action->setProperty("runtimePreviewPresetId", presetId);
+        action->setProperty("runtimePreviewWidth", width);
+        action->setProperty("runtimePreviewHeight", height);
+        runtime_preview_resolution_group_->addAction(action);
+        connect(action, &QAction::triggered, this, [this, width, height, presetId]() {
+            selectRuntimePreviewResolutionPreset(QSize(width, height), presetId);
+        });
+    };
+
+    addRuntimePreviewPresetAction(QStringLiteral("1280x720"), 1280, 720);
+    addRuntimePreviewPresetAction(QStringLiteral("1920x1080"), 1920, 1080);
+    addRuntimePreviewPresetAction(QStringLiteral("750x1334"), 750, 1334);
+    addRuntimePreviewPresetAction(QStringLiteral("1080x1920"), 1080, 1920);
+    addRuntimePreviewPresetAction(QStringLiteral("1536x2048"), 1536, 2048);
+    addRuntimePreviewPresetAction(QStringLiteral("2048x1536"), 2048, 1536);
+    runtime_preview_resolution_menu_->addSeparator();
+    runtime_preview_resolution_custom_action_ = runtime_preview_resolution_menu_->addAction(tr("Custom..."));
+    runtime_preview_resolution_custom_action_->setCheckable(true);
+    runtime_preview_resolution_group_->addAction(runtime_preview_resolution_custom_action_);
+    connect(
+        runtime_preview_resolution_custom_action_,
+        &QAction::triggered,
+        this,
+        &MainWindow::selectRuntimePreviewResolutionCustom);
+    loadRuntimePreviewResolutionSettings();
+    refreshRuntimePreviewResolutionActions();
     view_menu_->addSeparator();
     rulers_action_ = view_menu_->addAction(tr("Rulers"), [this](bool checked) {
         canvas_view_->setRulersVisible(checked);
@@ -3666,7 +3897,9 @@ void MainWindow::setupMenus()
     describeAction(toggle_lock_action_, tr("Toggle whether the selected node can be hit or moved on the canvas."));
     describeAction(toggle_visibility_action_, tr("Toggle the selected node visibility."));
     describeAction(delete_action_, tr("Delete the selected non-root node."));
-    describeAction(quick_preview_action_, tr("Run the current UI document in the cocos2d-x runtime preview executable."));
+    describeAction(
+        quick_preview_action_,
+        tr("Run the current UI document in the cocos2d-x runtime preview executable using the selected runtime preview resolution."));
     describeAction(apply_resource_action_, tr("Apply the selected resource to the selected node."));
     describeAction(apply_recent_resource_action_, tr("Apply the currently selected recent resource to the selected node."));
     describeAction(locate_resource_action_, tr("Select nodes that reference the current resource."));

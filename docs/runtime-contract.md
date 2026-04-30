@@ -534,4 +534,5 @@ cocos2d::Node* loadFromJson(const std::string& path);
 - The editor runtime preview mode uses a separate executable host process (`CocosRuntimePreview`) instead of embedding cocos2d-x into the Qt editor process.
 - Preview data flow is one-way: `DocumentModel -> temporary JSON snapshot -> loadFromJson(path)`. Runtime preview must not write back to the open editor document.
 - The preview host sets `FileUtils` search paths (at least resource root and snapshot directory) before calling `loadFromJson(path)`.
+- Runtime preview may set a frame/window size (`frameWidth`/`frameHeight`) that differs from JSON `designResolution` to simulate different device resolutions. This frame size is preview-host configuration only and is not persisted into UI JSON.
 - `loadFromJson(path)` remains the runtime loading entry point and keeps the single-argument API contract in preview mode.

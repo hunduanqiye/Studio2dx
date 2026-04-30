@@ -22,6 +22,8 @@ struct PreviewLaunchConfig
     std::string controlFilePath;
     int designWidth = 1280;
     int designHeight = 720;
+    int frameWidth = 1280;
+    int frameHeight = 720;
 };
 
 struct PreviewControlState
@@ -51,7 +53,7 @@ void printUsage()
 {
     std::fprintf(
         stderr,
-        "Usage: CocosRuntimePreview --json <path> [--resource-root <path>] [--width <number>] [--height <number>] [--control-file <path>]\n");
+        "Usage: CocosRuntimePreview --json <path> [--resource-root <path>] [--width <number>] [--height <number>] [--frame-width <number>] [--frame-height <number>] [--control-file <path>]\n");
 }
 
 bool parseArguments(int argc, char **argv, PreviewLaunchConfig *config)
@@ -100,7 +102,28 @@ bool parseArguments(int argc, char **argv, PreviewLaunchConfig *config)
             continue;
         }
 
+        if (key == "--frame-width") {
+            if (i + 1 >= argc || !parsePositiveInt(argv[++i], &config->frameWidth)) {
+                return false;
+            }
+            continue;
+        }
+
+        if (key == "--frame-height") {
+            if (i + 1 >= argc || !parsePositiveInt(argv[++i], &config->frameHeight)) {
+                return false;
+            }
+            continue;
+        }
+
         return false;
+    }
+
+    if (config->frameWidth <= 0) {
+        config->frameWidth = config->designWidth;
+    }
+    if (config->frameHeight <= 0) {
+        config->frameHeight = config->designHeight;
     }
 
     return !config->jsonPath.empty();
@@ -250,12 +273,24 @@ private:
         if (document.HasMember("designHeight") && document["designHeight"].IsInt()) {
             parsed.config.designHeight = document["designHeight"].GetInt();
         }
+        if (document.HasMember("frameWidth") && document["frameWidth"].IsInt()) {
+            parsed.config.frameWidth = document["frameWidth"].GetInt();
+        }
+        if (document.HasMember("frameHeight") && document["frameHeight"].IsInt()) {
+            parsed.config.frameHeight = document["frameHeight"].GetInt();
+        }
 
         if (parsed.config.jsonPath.empty() ||
             parsed.config.resourceRootPath.empty() ||
             parsed.config.designWidth <= 0 ||
             parsed.config.designHeight <= 0) {
             return false;
+        }
+        if (parsed.config.frameWidth <= 0) {
+            parsed.config.frameWidth = parsed.config.designWidth;
+        }
+        if (parsed.config.frameHeight <= 0) {
+            parsed.config.frameHeight = parsed.config.designHeight;
         }
 
         if (document.HasMember("reloadSequence") && document["reloadSequence"].IsString()) {
@@ -284,6 +319,9 @@ private:
         auto *director = cocos2d::Director::getInstance();
         auto *glView = director->getOpenGLView();
         if (glView != nullptr) {
+            glView->setFrameSize(
+                static_cast<float>(config.frameWidth),
+                static_cast<float>(config.frameHeight));
             glView->setDesignResolutionSize(
                 static_cast<float>(config.designWidth),
                 static_cast<float>(config.designHeight),

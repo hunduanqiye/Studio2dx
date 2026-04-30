@@ -340,6 +340,7 @@
 - Daily UI editing commands should stay in the primary workflow menus: project and document lifecycle in `File`, selection and clipboard in `Edit`, node mutations in `Node`, layout commands in `Arrange`, canvas preview/display options in `View`, and asset operations in `Resources`.
 - `Static Preview` in `View` uses Qt canvas rendering and remains an editor-side visual check.
 - `Quick Run Preview` in `View` exports a one-way JSON snapshot from `DocumentModule` to `.cocoseditor/preview/` and starts the standalone cocos2d-x runtime preview process.
+- `Runtime Preview Resolution` in `View` controls the runtime preview window/device size only. It does not modify document `designResolution` and does not write to UI JSON.
 - Runtime preview launch is not a document mutation and must not enter undo/redo history.
 - Low-frequency migration, build, release check, and extension entries belong in `Tools` so they do not compete with daily editing commands.
 - Dock visibility and workspace reset belong in `Window`. Showing, hiding, tabbing, floating, or resetting panels is a view/workspace operation and must not enter undo history.

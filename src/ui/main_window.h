@@ -7,6 +7,7 @@
 #include <QString>
 
 class QAction;
+class QActionGroup;
 class QCloseEvent;
 class QDockWidget;
 class QCheckBox;
@@ -38,6 +39,13 @@ public:
     explicit MainWindow(ApplicationContext &context, QWidget *parent = nullptr);
 
 private:
+    enum class RuntimePreviewResolutionMode
+    {
+        DocumentDesign,
+        Preset,
+        Custom
+    };
+
     void createDocument();
     void openDocument();
     void saveDocument();
@@ -87,6 +95,14 @@ private:
     void switchOrientation();
     void showStaticPreview();
     void showRuntimePreview();
+    void selectRuntimePreviewResolutionDocumentDesign();
+    void selectRuntimePreviewResolutionPreset(const QSize &size, const QString &presetId);
+    void selectRuntimePreviewResolutionCustom();
+    QSize runtimePreviewFrameSize() const;
+    QString runtimePreviewResolutionLabel() const;
+    void loadRuntimePreviewResolutionSettings();
+    void saveRuntimePreviewResolutionSettings() const;
+    void refreshRuntimePreviewResolutionActions();
     bool ensureRuntimePreviewProcessRunning(bool *startedNow, bool *restarted, QString *errorMessage);
     bool exportRuntimePreviewSnapshot(QString *errorMessage);
     bool signalRuntimePreviewReload(QString *errorMessage);
@@ -289,6 +305,10 @@ private:
     QAction *switch_orientation_action_ = nullptr;
     QAction *static_preview_action_ = nullptr;
     QAction *quick_preview_action_ = nullptr;
+    QMenu *runtime_preview_resolution_menu_ = nullptr;
+    QActionGroup *runtime_preview_resolution_group_ = nullptr;
+    QAction *runtime_preview_resolution_document_action_ = nullptr;
+    QAction *runtime_preview_resolution_custom_action_ = nullptr;
     QAction *safe_area_preview_action_ = nullptr;
     QAction *rulers_action_ = nullptr;
     QAction *reference_lines_action_ = nullptr;
@@ -322,4 +342,8 @@ private:
     QString runtime_preview_control_file_path_;
     QString runtime_preview_process_control_file_path_;
     qint64 runtime_preview_reload_sequence_ = 0;
+    RuntimePreviewResolutionMode runtime_preview_resolution_mode_ = RuntimePreviewResolutionMode::DocumentDesign;
+    QSize runtime_preview_preset_size_ = QSize(1280, 720);
+    QString runtime_preview_preset_id_ = QStringLiteral("1280x720");
+    QSize runtime_preview_custom_size_ = QSize(1280, 720);
 };
