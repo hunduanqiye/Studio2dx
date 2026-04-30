@@ -349,10 +349,25 @@ cocos2d::Node *createNodeForType(const JsonValue &nodeObject, const std::string 
         if (!fontName.empty()) {
             logMissingResource(file, name, type, "fontName", fontName);
         }
-        auto *label = cocos2d::ui::Text::create(text, fontName, floatValue(nodeObject, "fontSize", 24.0F));
+        cocos2d::ui::Text *label = nullptr;
+        const float fontSize = floatValue(nodeObject, "fontSize", 24.0F);
+        if (fontName.empty()) {
+            // On desktop preview, make empty fontName deterministic to avoid platform-specific
+            // fallback differences (which can look like color mismatches).
+            label = cocos2d::ui::Text::create(text, "Arial", fontSize);
+        } else {
+            label = cocos2d::ui::Text::create(text, fontName, fontSize);
+        }
+        if (label == nullptr) {
+            return nullptr;
+        }
         label->setTextHorizontalAlignment(horizontalAlignmentValue(stringValue(nodeObject, "horizontalAlign", "center")));
         label->setTextVerticalAlignment(verticalAlignmentValue(stringValue(nodeObject, "verticalAlign", "center")));
-        label->setColor(colorValue(nodeObject, "color", cocos2d::Color3B::WHITE));
+        const cocos2d::Color3B color = colorValue(nodeObject, "color", cocos2d::Color3B::WHITE);
+        // Match cocos2d-x TextReader behavior: use JSON color as text fill color only.
+        // Keep widget tint at white to avoid unexpected color multiplication on runtime.
+        label->setTextColor(cocos2d::Color4B(color));
+        label->setColor(cocos2d::Color3B::WHITE);
         return label;
     }
 

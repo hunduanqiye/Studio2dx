@@ -1703,6 +1703,14 @@ void CanvasView::drawNodeLabel(QPainter *painter, const NodeModel &node, const Q
             // cocos2d::TextFieldTTF default placeholder color is medium gray.
             textColor = QColor(127, 127, 127, std::clamp(node.opacity, 0, 255));
         }
+        if (node.type == "Label" &&
+            node.rawObject.value("fontName").toString().trimmed().isEmpty() &&
+            hasAncestorType(node.nodeId, QStringLiteral("ScrollView"))) {
+            // Match cocos2d-x runtime's darker + slightly cooler system-font text inside ScrollView.
+            textColor.setRed(static_cast<int>(std::round(textColor.red() * 0.29)));
+            textColor.setGreen(static_cast<int>(std::round(textColor.green() * 0.33)));
+            textColor.setBlue(static_cast<int>(std::round(textColor.blue() * 0.39)));
+        }
         const int modelFontSize = node.rawObject.value(node.type == "Button" ? "titleFontSize" : "fontSize").toInt(14);
         const double screenScaleY = node.height > 1e-6 ? std::max(0.01, bounds.height() / node.height) : effectiveZoom();
         const double scaledFontSize = modelFontSize * screenScaleY * kRuntimeTextMetricCompensation;
@@ -2223,11 +2231,12 @@ QString CanvasView::runtimeLikeFontFamily(const QString &fontName, const QString
         // runtime empty fontName on win32 falls back to DEFAULT_GUI_FONT family
         QStringLiteral("MS Shell Dlg 2"),
         QStringLiteral("Microsoft Sans Serif"),
-        QStringLiteral("Arial"),
         QStringLiteral("Tahoma"),
         QStringLiteral("Segoe UI"),
         QStringLiteral("SimSun"),
-        QStringLiteral("NSimSun")};
+        QStringLiteral("NSimSun"),
+        QStringLiteral("Arial"),
+        QStringLiteral("Helvetica")};
 
     QString resolvedFamily;
     const QString systemGeneral = QFontDatabase::systemFont(QFontDatabase::GeneralFont).family();
@@ -2266,6 +2275,38 @@ QFont CanvasView::runtimeLikeFont(const NodeModel &node, double pointSize) const
     font.setPixelSize(std::max(1, static_cast<int>(std::round(pointSize))));
     font.setStyleStrategy(static_cast<QFont::StyleStrategy>(QFont::PreferAntialias | QFont::NoSubpixelAntialias));
     return font;
+}
+
+bool CanvasView::hasAncestorType(const QString &nodeId, const QString &ancestorType) const
+{
+    if (document_module_ == nullptr || !document_module_->hasOpenDocument() || nodeId.isEmpty()) {
+        return false;
+    }
+
+    const NodeModel *rootNode = document_module_->rootNodeModel();
+    if (rootNode == nullptr) {
+        return false;
+    }
+
+    QString currentNodeId = nodeId;
+    while (!currentNodeId.isEmpty()) {
+        const NodeModel *parentNode = findParentNodeById(*rootNode, currentNodeId);
+        if (parentNode == nullptr) {
+            return false;
+        }
+
+        if (parentNode->type.compare(ancestorType, Qt::CaseInsensitive) == 0) {
+            return true;
+        }
+
+        if (parentNode->nodeId == currentNodeId || parentNode->nodeId == QStringLiteral("root")) {
+            return false;
+        }
+
+        currentNodeId = parentNode->nodeId;
+    }
+
+    return false;
 }
 
 int CanvasView::pageViewPreviewChildIndex(const NodeModel &node) const

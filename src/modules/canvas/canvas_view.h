@@ -191,6 +191,7 @@ private:
         const QTransform &contentToWorld) const;
     QString runtimeLikeFontFamily(const QString &fontName, const QString &nodeType) const;
     QFont runtimeLikeFont(const NodeModel &node, double pointSize) const;
+    bool hasAncestorType(const QString &nodeId, const QString &ancestorType) const;
     int pageViewPreviewChildIndex(const NodeModel &node) const;
 
     DocumentModule *document_module_ = nullptr;
