@@ -1660,7 +1660,9 @@ void CanvasView::drawNodeBody(QPainter *painter, const NodeModel &node, const QP
     if (!drewNodeTexture) {
         const bool skipRootLayoutPlaceholder =
             isRootNode && node.type == "Layout" && resourcePath.trimmed().isEmpty();
-        if (!skipRootLayoutPlaceholder) {
+        const bool runtimeTransparentPlaceholder =
+            node.type == "ListView" || node.type == "PageView";
+        if (!skipRootLayoutPlaceholder && !runtimeTransparentPlaceholder) {
             drawFallbackBody();
         }
     }
@@ -2167,8 +2169,6 @@ void CanvasView::drawPageViewIndicator(
 
 QString CanvasView::runtimeLikeFontFamily(const QString &fontName, const QString &nodeType) const
 {
-    Q_UNUSED(nodeType);
-
     const QString trimmed = fontName.trimmed();
     if (!trimmed.isEmpty()) {
         const auto cached = loaded_font_family_cache_.constFind(trimmed);
@@ -2227,6 +2227,15 @@ QString CanvasView::runtimeLikeFontFamily(const QString &fontName, const QString
 
     const QFontDatabase database;
     const QStringList families = database.families();
+    const bool preferArialFallback = nodeType == "Label" || nodeType == "RichText";
+    if (preferArialFallback) {
+        for (const QString &family : families) {
+            if (family.compare(QStringLiteral("Arial"), Qt::CaseInsensitive) == 0) {
+                runtime_like_default_font_family_cache_.insert(cacheKey, family);
+                return family;
+            }
+        }
+    }
     const QStringList preferredFamilies = {
         // runtime empty fontName on win32 falls back to DEFAULT_GUI_FONT family
         QStringLiteral("MS Shell Dlg 2"),
