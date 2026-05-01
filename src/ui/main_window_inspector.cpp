@@ -679,43 +679,7 @@ void MainWindow::updateInspectorPanel()
                 tr("Update Clipping Failed"));
         });
         addInspectorRow(tr("Clipping Enabled"), clippingCheck);
-    } else if (selectedNode->type == "PageView") {
-        addInspectorRow(
-            tr("Direction"),
-            makeStringCombo(
-                "direction",
-                {"horizontal", "vertical"},
-                selectedNode->rawObject.value("direction").toString("horizontal"),
-                tr("Update Page Direction Failed")));
-
-        auto *pageIndexSpin = new QSpinBox(inspector_panel_->contentWidget());
-        pageIndexSpin->setRange(0, 999999);
-        pageIndexSpin->setKeyboardTracking(false);
-        pageIndexSpin->setValue(selectedNode->rawObject.value("pageIndex").toInt(0));
-        connect(pageIndexSpin, &QSpinBox::valueChanged, this, [this, nodeId = selectedNode->nodeId](int value) {
-            handleDocumentResult(
-                context_.commandModule().setNodeIntField(nodeId, "pageIndex", value),
-                tr("Update Page Index Failed"));
-        });
-        addInspectorRow(tr("Page Index"), pageIndexSpin);
-
-        auto *bounceCheck = new QCheckBox(inspector_panel_->contentWidget());
-        bounceCheck->setChecked(selectedNode->rawObject.value("bounceEnabled").toBool(false));
-        connect(bounceCheck, &QCheckBox::toggled, this, [this, nodeId = selectedNode->nodeId](bool checked) {
-            handleDocumentResult(
-                context_.commandModule().setNodeBoolField(nodeId, "bounceEnabled", checked),
-                tr("Update Bounce Failed"));
-        });
-        addInspectorRow(tr("Bounce Enabled"), bounceCheck);
-
-        auto *indicatorCheck = new QCheckBox(inspector_panel_->contentWidget());
-        indicatorCheck->setChecked(selectedNode->rawObject.value("indicatorEnabled").toBool(false));
-        connect(indicatorCheck, &QCheckBox::toggled, this, [this, nodeId = selectedNode->nodeId](bool checked) {
-            handleDocumentResult(
-                context_.commandModule().setNodeBoolField(nodeId, "indicatorEnabled", checked),
-                tr("Update Indicator Failed"));
-        });
-        addInspectorRow(tr("Indicator Enabled"), indicatorCheck);
+    } else if (appendInspectorPageViewRows(selectedNode, addInspectorRow)) {
     } else if (appendInspectorLoadingBarRows(
                    selectedNode,
                    addInspectorRow,
