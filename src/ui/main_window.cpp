@@ -93,6 +93,7 @@
 #include "modules/document/document_operation_result.h"
 #include "modules/project/project_config.h"
 #include "modules/project/project_operation_result.h"
+#include "ui/hierarchy_panel.h"
 
 namespace
 {
@@ -865,92 +866,24 @@ void MainWindow::setupHierarchyDock()
     hierarchy_dock_ = new QDockWidget(tr("Hierarchy"), this);
     hierarchy_dock_->setObjectName("HierarchyDock");
     hierarchy_dock_->setFeatures(QDockWidget::DockWidgetClosable | QDockWidget::DockWidgetMovable | QDockWidget::DockWidgetFloatable);
-    auto *container = new QWidget(hierarchy_dock_);
-    auto *layout = new QVBoxLayout(container);
-    layout->setContentsMargins(8, 8, 8, 8);
-    layout->setSpacing(6);
-
-    auto *buttonRow = new QHBoxLayout();
-    buttonRow->setContentsMargins(0, 0, 0, 0);
-    buttonRow->setSpacing(4);
-
-    rename_node_button_ = new QToolButton(container);
-    toggle_lock_button_ = new QToolButton(container);
-    toggle_visibility_button_ = new QToolButton(container);
-    delete_node_button_ = new QToolButton(container);
-
-    auto configureHierarchyButton = [this](QToolButton *button, const QIcon &icon, const QString &tooltip) {
-        if (button == nullptr) {
-            return;
-        }
-        button->setIcon(icon);
-        button->setFixedSize(26, 24);
-        button->setAutoRaise(false);
-        button->setToolButtonStyle(Qt::ToolButtonIconOnly);
-        button->setToolTip(tooltip);
-        button->setFocusPolicy(Qt::NoFocus);
-    };
-
-    configureHierarchyButton(rename_node_button_, style()->standardIcon(QStyle::SP_FileDialogDetailedView), rename_node_action_->toolTip());
-    configureHierarchyButton(toggle_lock_button_, style()->standardIcon(QStyle::SP_MessageBoxWarning), toggle_lock_action_->toolTip());
-    configureHierarchyButton(toggle_visibility_button_, style()->standardIcon(QStyle::SP_DesktopIcon), toggle_visibility_action_->toolTip());
-    configureHierarchyButton(delete_node_button_, style()->standardIcon(QStyle::SP_TrashIcon), delete_action_->toolTip());
-
-    rename_node_button_->setToolTip(rename_node_action_->toolTip());
-    toggle_lock_button_->setToolTip(toggle_lock_action_->toolTip());
-    toggle_visibility_button_->setToolTip(toggle_visibility_action_->toolTip());
-    delete_node_button_->setToolTip(delete_action_->toolTip());
-
-    connect(rename_node_button_, &QToolButton::clicked, rename_node_action_, &QAction::trigger);
-    connect(delete_node_button_, &QToolButton::clicked, delete_action_, &QAction::trigger);
-    connect(toggle_lock_button_, &QToolButton::clicked, toggle_lock_action_, &QAction::trigger);
-    connect(toggle_visibility_button_, &QToolButton::clicked, toggle_visibility_action_, &QAction::trigger);
-
-    buttonRow->addWidget(rename_node_button_);
-    buttonRow->addWidget(toggle_lock_button_);
-    buttonRow->addWidget(toggle_visibility_button_);
-    buttonRow->addWidget(delete_node_button_);
-    buttonRow->addStretch();
-
-    hierarchy_search_edit_ = new QLineEdit(container);
-    hierarchy_search_edit_->setPlaceholderText(tr("Search nodes"));
-    connect(hierarchy_search_edit_, &QLineEdit::textChanged, this, &MainWindow::applyHierarchyFilter);
-
-    selected_branch_only_check_ = new QCheckBox(tr("Selected branch only"), container);
-    connect(selected_branch_only_check_, &QCheckBox::toggled, this, &MainWindow::applyHierarchyFilter);
-
-    auto *filterRow = new QHBoxLayout();
-    filterRow->setContentsMargins(0, 0, 0, 0);
-    filterRow->setSpacing(6);
-    filterRow->addWidget(hierarchy_search_edit_, 1);
-    filterRow->addWidget(selected_branch_only_check_, 0);
-
-    auto *hierarchyTree = new HierarchyTreeWidget(container);
-    hierarchy_tree_ = hierarchyTree;
-    hierarchy_tree_->setHeaderLabels({tr("Node"), tr("Type")});
-    hierarchy_tree_->setRootIsDecorated(true);
-    hierarchy_tree_->setAlternatingRowColors(true);
-    hierarchy_tree_->setUniformRowHeights(true);
-    hierarchy_tree_->setIndentation(14);
-    hierarchy_tree_->setSelectionMode(QAbstractItemView::ExtendedSelection);
-    hierarchy_tree_->setDragEnabled(true);
-    hierarchy_tree_->setAcceptDrops(true);
-    hierarchy_tree_->setDropIndicatorShown(true);
-    hierarchy_tree_->setDragDropMode(QAbstractItemView::DragDrop);
-    hierarchy_tree_->setDefaultDropAction(Qt::MoveAction);
-    hierarchy_tree_->setContextMenuPolicy(Qt::CustomContextMenu);
-    hierarchy_tree_->header()->setStretchLastSection(false);
-    hierarchy_tree_->header()->setSectionResizeMode(0, QHeaderView::Stretch);
-    hierarchy_tree_->header()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
-    hierarchyTree->setMoveNodeHandler([this](const QString &sourceNodeId, const QString &targetParentNodeId, int targetIndex) {
+    hierarchy_panel_ = new HierarchyPanel(
+        rename_node_action_,
+        toggle_lock_action_,
+        toggle_visibility_action_,
+        delete_action_,
+        hierarchy_dock_);
+    hierarchy_panel_->setMoveNodeHandler([this](const QString &sourceNodeId, const QString &targetParentNodeId, int targetIndex) {
         moveHierarchyNode(sourceNodeId, targetParentNodeId, targetIndex);
     });
-    connect(hierarchy_tree_, &QTreeWidget::itemSelectionChanged, this, &MainWindow::onHierarchySelectionChanged);
-    connect(hierarchy_tree_, &QTreeWidget::customContextMenuRequested, this, [this](const QPoint &position) {
-        QTreeWidgetItem *item = hierarchy_tree_->itemAt(position);
+    connect(hierarchy_panel_->searchEdit(), &QLineEdit::textChanged, this, &MainWindow::applyHierarchyFilter);
+    connect(hierarchy_panel_->selectedBranchOnlyCheck(), &QCheckBox::toggled, this, &MainWindow::applyHierarchyFilter);
+    connect(hierarchy_panel_->tree(), &QTreeWidget::itemSelectionChanged, this, &MainWindow::onHierarchySelectionChanged);
+    connect(hierarchy_panel_->tree(), &QTreeWidget::customContextMenuRequested, this, [this](const QPoint &position) {
+        QTreeWidget *tree = hierarchy_panel_->tree();
+        QTreeWidgetItem *item = tree->itemAt(position);
         QString contextParentNodeId;
         if (item != nullptr && !item->isSelected()) {
-            hierarchy_tree_->setCurrentItem(item);
+            tree->setCurrentItem(item);
             item->setSelected(true);
         }
         if (item != nullptr) {
@@ -977,13 +910,10 @@ void MainWindow::setupHierarchyDock()
         menu.addAction(group_action_);
         menu.addAction(ungroup_action_);
         menu.addAction(reset_defaults_action_);
-        menu.exec(hierarchy_tree_->viewport()->mapToGlobal(position));
+        menu.exec(tree->viewport()->mapToGlobal(position));
     });
 
-    layout->addLayout(buttonRow);
-    layout->addLayout(filterRow);
-    layout->addWidget(hierarchy_tree_);
-    hierarchy_dock_->setWidget(container);
+    hierarchy_dock_->setWidget(hierarchy_panel_);
     addDockWidget(Qt::LeftDockWidgetArea, hierarchy_dock_);
     window_menu_->addAction(hierarchy_dock_->toggleViewAction());
 }
@@ -2016,7 +1946,7 @@ void MainWindow::refreshUiState()
     locate_resource_button_->setEnabled(locate_resource_action_->isEnabled());
     lock_resource_button_->setEnabled(toggle_resource_lock_action_->isEnabled());
     recent_resource_combo_->setEnabled(hasResourceRoot);
-    selected_branch_only_check_->setEnabled(hasDocument);
+    hierarchy_panel_->selectedBranchOnlyCheck()->setEnabled(hasDocument);
     add_keyframe_button_->setEnabled(hasDocument && context_.documentModule().selectedNode() != nullptr);
     add_event_button_->setEnabled(hasDocument);
     preview_animation_button_->setEnabled(hasDocument);
@@ -2025,28 +1955,28 @@ void MainWindow::refreshUiState()
     save_fragment_button_->setEnabled(hasProject && hasDocument && context_.documentModule().selectedNode() != nullptr);
     insert_prefab_button_->setEnabled(hasProject && hasDocument);
     sync_prefab_button_->setEnabled(hasProject && hasDocument);
-    rename_node_button_->setEnabled(rename_node_action_->isEnabled());
-    rename_node_button_->setIcon(style()->standardIcon(QStyle::SP_FileDialogDetailedView));
-    rename_node_button_->setToolTip(rename_node_action_->text());
-    toggle_lock_button_->setEnabled(toggle_lock_action_->isEnabled());
+    hierarchy_panel_->renameButton()->setEnabled(rename_node_action_->isEnabled());
+    hierarchy_panel_->renameButton()->setIcon(style()->standardIcon(QStyle::SP_FileDialogDetailedView));
+    hierarchy_panel_->renameButton()->setToolTip(rename_node_action_->text());
+    hierarchy_panel_->toggleLockButton()->setEnabled(toggle_lock_action_->isEnabled());
     if (context_.documentModule().selectedNode() != nullptr) {
         const QString lockText = context_.documentModule().selectedNode()->locked ? tr("Unlock") : tr("Lock");
         const bool locked = context_.documentModule().selectedNode()->locked;
-        toggle_lock_button_->setIcon(style()->standardIcon(locked ? QStyle::SP_DialogApplyButton : QStyle::SP_MessageBoxWarning));
-        toggle_lock_button_->setToolTip(lockText);
+        hierarchy_panel_->toggleLockButton()->setIcon(style()->standardIcon(locked ? QStyle::SP_DialogApplyButton : QStyle::SP_MessageBoxWarning));
+        hierarchy_panel_->toggleLockButton()->setToolTip(lockText);
         toggle_lock_action_->setText(lockText);
     }
-    toggle_visibility_button_->setEnabled(toggle_visibility_action_->isEnabled());
+    hierarchy_panel_->toggleVisibilityButton()->setEnabled(toggle_visibility_action_->isEnabled());
     if (context_.documentModule().selectedNode() != nullptr) {
         const QString visibilityText = context_.documentModule().selectedNode()->visible ? tr("Hide") : tr("Show");
         const bool visible = context_.documentModule().selectedNode()->visible;
-        toggle_visibility_button_->setIcon(style()->standardIcon(visible ? QStyle::SP_DesktopIcon : QStyle::SP_DialogCancelButton));
-        toggle_visibility_button_->setToolTip(visibilityText);
+        hierarchy_panel_->toggleVisibilityButton()->setIcon(style()->standardIcon(visible ? QStyle::SP_DesktopIcon : QStyle::SP_DialogCancelButton));
+        hierarchy_panel_->toggleVisibilityButton()->setToolTip(visibilityText);
         toggle_visibility_action_->setText(visibilityText);
     }
-    delete_node_button_->setEnabled(delete_action_->isEnabled());
-    delete_node_button_->setIcon(style()->standardIcon(QStyle::SP_TrashIcon));
-    delete_node_button_->setToolTip(delete_action_->text());
+    hierarchy_panel_->deleteButton()->setEnabled(delete_action_->isEnabled());
+    hierarchy_panel_->deleteButton()->setIcon(style()->standardIcon(QStyle::SP_TrashIcon));
+    hierarchy_panel_->deleteButton()->setToolTip(delete_action_->text());
     populateHierarchyTree();
     syncHierarchySelection();
     updateInspectorPanel();
@@ -2235,18 +2165,19 @@ DocumentOperationResult MainWindow::createSpriteNodeFromResource(
 
 void MainWindow::populateHierarchyTree()
 {
-    hierarchy_tree_->blockSignals(true);
-    hierarchy_tree_->clear();
+    QTreeWidget *tree = hierarchy_panel_->tree();
+    tree->blockSignals(true);
+    tree->clear();
 
     const NodeModel *rootNode = context_.documentModule().rootNodeModel();
     if (rootNode != nullptr) {
         auto *rootItem = new QTreeWidgetItem();
         populateHierarchyTreeItem(rootItem, *rootNode);
-        hierarchy_tree_->addTopLevelItem(rootItem);
+        tree->addTopLevelItem(rootItem);
         rootItem->setExpanded(true);
     }
 
-    hierarchy_tree_->blockSignals(false);
+    tree->blockSignals(false);
     applyHierarchyFilter();
 }
 
@@ -2285,13 +2216,14 @@ void MainWindow::populateHierarchyTreeItem(QTreeWidgetItem *parentItem, const No
 
 void MainWindow::applyHierarchyFilter()
 {
-    if (hierarchy_tree_ == nullptr || hierarchy_search_edit_ == nullptr) {
+    if (hierarchy_panel_ == nullptr || hierarchy_panel_->tree() == nullptr || hierarchy_panel_->searchEdit() == nullptr) {
         return;
     }
 
-    const QString filterText = hierarchy_search_edit_->text().trimmed();
-    for (int i = 0; i < hierarchy_tree_->topLevelItemCount(); ++i) {
-        applyHierarchyFilterToItem(hierarchy_tree_->topLevelItem(i), filterText);
+    QTreeWidget *tree = hierarchy_panel_->tree();
+    const QString filterText = hierarchy_panel_->searchEdit()->text().trimmed();
+    for (int i = 0; i < tree->topLevelItemCount(); ++i) {
+        applyHierarchyFilterToItem(tree->topLevelItem(i), filterText);
     }
 }
 
@@ -2311,8 +2243,8 @@ bool MainWindow::applyHierarchyFilterToItem(QTreeWidgetItem *item, const QString
     const QString nodeId = item->data(0, Qt::UserRole).toString();
     const QString primaryNodeId = context_.documentModule().selection().primaryNodeId;
     const bool branchOnly =
-        selected_branch_only_check_ != nullptr &&
-        selected_branch_only_check_->isChecked() &&
+        hierarchy_panel_ != nullptr &&
+        hierarchy_panel_->selectedBranchOnlyCheck()->isChecked() &&
         !primaryNodeId.isEmpty();
     const bool branchMatched =
         !branchOnly ||
@@ -2330,14 +2262,15 @@ bool MainWindow::applyHierarchyFilterToItem(QTreeWidgetItem *item, const QString
 
 void MainWindow::syncHierarchySelection()
 {
-    hierarchy_tree_->blockSignals(true);
-    hierarchy_tree_->clearSelection();
+    QTreeWidget *tree = hierarchy_panel_->tree();
+    tree->blockSignals(true);
+    tree->clearSelection();
 
     const QString primaryNodeId = context_.documentModule().selection().primaryNodeId;
     const QStringList selectedNodeIds = context_.documentModule().selection().selectedNodeIds;
     if (!selectedNodeIds.isEmpty()) {
         QList<QTreeWidgetItem *> items =
-            hierarchy_tree_->findItems(QString(), Qt::MatchContains | Qt::MatchRecursive, 0);
+            tree->findItems(QString(), Qt::MatchContains | Qt::MatchRecursive, 0);
         for (QTreeWidgetItem *item : items) {
             const QString nodeId = item->data(0, Qt::UserRole).toString();
             if (selectedNodeIds.contains(nodeId)) {
@@ -2345,12 +2278,12 @@ void MainWindow::syncHierarchySelection()
             }
 
             if (nodeId == primaryNodeId) {
-                hierarchy_tree_->setCurrentItem(item);
+                tree->setCurrentItem(item);
             }
         }
     }
 
-    hierarchy_tree_->blockSignals(false);
+    tree->blockSignals(false);
 }
 
 void MainWindow::updateInspectorPanel()
@@ -5397,7 +5330,8 @@ void MainWindow::updateWindowTitle()
 
 void MainWindow::onHierarchySelectionChanged()
 {
-    const QList<QTreeWidgetItem *> selectedItems = hierarchy_tree_->selectedItems();
+    QTreeWidget *tree = hierarchy_panel_->tree();
+    const QList<QTreeWidgetItem *> selectedItems = tree->selectedItems();
     if (selectedItems.isEmpty()) {
         context_.documentModule().clearSelection();
         refreshUiState();
@@ -5409,26 +5343,26 @@ void MainWindow::onHierarchySelectionChanged()
         selectedNodeIds.push_back(item->data(0, Qt::UserRole).toString());
     }
 
-    QTreeWidgetItem *currentItem = hierarchy_tree_->currentItem();
+    QTreeWidgetItem *currentItem = tree->currentItem();
     const QString primaryNodeId =
         currentItem != nullptr ? currentItem->data(0, Qt::UserRole).toString() : selectedNodeIds.back();
     if (context_.documentModule().selectNodes(selectedNodeIds, primaryNodeId)) {
         const NodeModel *selectedNode = context_.documentModule().selectedNode();
         rename_node_action_->setEnabled(true);
-        rename_node_button_->setEnabled(true);
+        hierarchy_panel_->renameButton()->setEnabled(true);
         toggle_lock_action_->setEnabled(primaryNodeId != "root");
-        toggle_lock_button_->setEnabled(primaryNodeId != "root");
+        hierarchy_panel_->toggleLockButton()->setEnabled(primaryNodeId != "root");
         toggle_visibility_action_->setEnabled(primaryNodeId != "root");
-        toggle_visibility_button_->setEnabled(primaryNodeId != "root");
+        hierarchy_panel_->toggleVisibilityButton()->setEnabled(primaryNodeId != "root");
         if (selectedNode != nullptr) {
             const QString lockText = selectedNode->locked ? tr("Unlock") : tr("Lock");
             const QString visibilityText = selectedNode->visible ? tr("Hide") : tr("Show");
-            toggle_lock_button_->setText(lockText);
+            hierarchy_panel_->toggleLockButton()->setText(lockText);
             toggle_lock_action_->setText(lockText);
-            toggle_visibility_button_->setText(visibilityText);
+            hierarchy_panel_->toggleVisibilityButton()->setText(visibilityText);
             toggle_visibility_action_->setText(visibilityText);
         }
-        delete_node_button_->setEnabled(primaryNodeId != "root");
+        hierarchy_panel_->deleteButton()->setEnabled(primaryNodeId != "root");
         delete_action_->setEnabled(primaryNodeId != "root");
         updateInspectorPanel();
         updateModuleSummary();

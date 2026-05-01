@@ -35,6 +35,7 @@ struct ProjectOperationResult;
 
 class ApplicationContext;
 class CanvasView;
+class HierarchyPanel;
 
 class MainWindow : public QMainWindow
 {
@@ -216,7 +217,7 @@ private:
     QDockWidget *history_dock_ = nullptr;
     QDockWidget *animation_dock_ = nullptr;
     QDockWidget *component_dock_ = nullptr;
-    QTreeWidget *hierarchy_tree_ = nullptr;
+    HierarchyPanel *hierarchy_panel_ = nullptr;
     QListWidget *history_list_ = nullptr;
     QListWidget *animation_list_ = nullptr;
     QListWidget *component_list_ = nullptr;
@@ -243,7 +244,6 @@ private:
     QPushButton *save_fragment_button_ = nullptr;
     QPushButton *insert_prefab_button_ = nullptr;
     QPushButton *sync_prefab_button_ = nullptr;
-    QLineEdit *hierarchy_search_edit_ = nullptr;
     QTreeView *resource_directory_tree_ = nullptr;
     QListView *resource_list_ = nullptr;
     QLabel *resource_preview_label_ = nullptr;
@@ -255,7 +255,6 @@ private:
     QLineEdit *resource_search_edit_ = nullptr;
     QToolButton *resource_view_icon_button_ = nullptr;
     QToolButton *resource_view_list_button_ = nullptr;
-    QCheckBox *selected_branch_only_check_ = nullptr;
     QTimer *auto_save_timer_ = nullptr;
     QPushButton *apply_resource_button_ = nullptr;
     QPushButton *unused_resources_button_ = nullptr;
@@ -265,10 +264,6 @@ private:
     QWidget *inspector_content_ = nullptr;
     QWidget *inspector_sections_container_ = nullptr;
     QVBoxLayout *inspector_sections_layout_ = nullptr;
-    QToolButton *rename_node_button_ = nullptr;
-    QToolButton *toggle_lock_button_ = nullptr;
-    QToolButton *toggle_visibility_button_ = nullptr;
-    QToolButton *delete_node_button_ = nullptr;
     QMenu *file_menu_ = nullptr;
     QMenu *edit_menu_ = nullptr;
     QMenu *node_menu_ = nullptr;
