@@ -802,39 +802,12 @@ void MainWindow::updateInspectorPanel()
         if (QWidget *preview = makeInspectorResourcePreview({"thumbResource", "progressResource", "barResource"})) {
             addInspectorRow(tr("Resource Preview"), preview);
         }
-    } else if (selectedNode->type == "CheckBox") {
-        const QVector<QPair<QString, QString>> resourceRows = {
-            {"backgroundResource", tr("Background Resource")},
-            {"backgroundSelectedResource", tr("Selected Background")},
-            {"crossResource", tr("Cross Resource")},
-            {"backgroundDisabledResource", tr("Disabled Background")},
-            {"crossDisabledResource", tr("Disabled Cross")}};
-        for (const auto &row : resourceRows) {
-            auto *resourceEdit = new QLineEdit(selectedNode->rawObject.value(row.first).toString(), inspector_panel_->contentWidget());
-            connect(
-                resourceEdit,
-                &QLineEdit::editingFinished,
-                this,
-                [this, resourceEdit, nodeId = selectedNode->nodeId, fieldName = row.first, handleResourceEditResult]() {
-                    handleResourceEditResult(
-                        context_.commandModule().setNodeStringField(nodeId, fieldName, resourceEdit->text()),
-                        tr("Update CheckBox Resource Failed"));
-                });
-            addInspectorRow(row.second, resourceEdit);
-        }
-
-        auto *selectedCheck = new QCheckBox(inspector_panel_->contentWidget());
-        selectedCheck->setChecked(selectedNode->rawObject.value("selected").toBool(false));
-        connect(selectedCheck, &QCheckBox::toggled, this, [this, nodeId = selectedNode->nodeId](bool checked) {
-            handleDocumentResult(
-                context_.commandModule().setNodeBoolField(nodeId, "selected", checked),
-                tr("Update Selected Failed"));
-        });
-        addInspectorRow(tr("Selected"), selectedCheck);
-        if (QWidget *preview = makeInspectorResourcePreview(
-                {"crossResource", "backgroundSelectedResource", "backgroundResource"})) {
-            addInspectorRow(tr("Resource Preview"), preview);
-        }
+    } else if (appendInspectorCheckBoxRows(
+                   selectedNode,
+                   addInspectorRow,
+                   [&](const QStringList &fieldNames) {
+                       return makeInspectorResourcePreview(fieldNames);
+                   })) {
     } else if (appendInspectorTextFieldRows(
                    selectedNode,
                    addInspectorRow,
