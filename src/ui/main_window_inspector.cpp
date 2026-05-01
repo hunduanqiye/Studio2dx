@@ -37,28 +37,9 @@
 #include "app/application_context.h"
 #include "modules/document/document_operation_result.h"
 #include "modules/document/node_model.h"
+#include "ui/inspector_property_builders.h"
 #include "ui/inspector_panel.h"
 #include "ui/resource_panel_helpers.h"
-
-namespace
-{
-void clearLayoutItems(QLayout *layout)
-{
-    if (layout == nullptr) {
-        return;
-    }
-
-    while (QLayoutItem *item = layout->takeAt(0)) {
-        if (QLayout *childLayout = item->layout()) {
-            clearLayoutItems(childLayout);
-            delete childLayout;
-        } else if (QWidget *widget = item->widget()) {
-            delete widget;
-        }
-        delete item;
-    }
-}
-}
 
 void MainWindow::setupInspectorDock()
 {
@@ -79,52 +60,12 @@ void MainWindow::updateInspectorPanel()
 
     clearLayoutItems(inspector_panel_->sectionsLayout());
 
-    auto makeSection = [this](const QString &title, const QString &key, bool defaultExpanded) {
-        auto *section = new QWidget(inspector_panel_->sectionsContainer());
-        auto *sectionLayout = new QVBoxLayout(section);
-        sectionLayout->setContentsMargins(0, 0, 0, 0);
-        sectionLayout->setSpacing(0);
-
-        auto *header = new QToolButton(section);
-        header->setObjectName("InspectorSectionHeader");
-        header->setText(title);
-        header->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-        header->setCheckable(true);
-        header->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-
-        auto *body = new QWidget(section);
-        body->setObjectName("InspectorSectionBody");
-        auto *bodyLayout = new QFormLayout(body);
-        bodyLayout->setContentsMargins(10, 8, 10, 8);
-        bodyLayout->setHorizontalSpacing(10);
-        bodyLayout->setVerticalSpacing(6);
-        bodyLayout->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
-
-        const QString settingsKey = QString("inspector/section/%1").arg(key);
-        const bool expanded = QSettings().value(settingsKey, defaultExpanded).toBool();
-        header->setChecked(expanded);
-        header->setArrowType(expanded ? Qt::DownArrow : Qt::RightArrow);
-        body->setVisible(expanded);
-
-        connect(header, &QToolButton::toggled, body, [header, body, settingsKey](bool checked) {
-            body->setVisible(checked);
-            header->setArrowType(checked ? Qt::DownArrow : Qt::RightArrow);
-            QSettings().setValue(settingsKey, checked);
-        });
-
-        sectionLayout->addWidget(header);
-        sectionLayout->addWidget(body);
-        section->setVisible(false);
-        inspector_panel_->sectionsLayout()->addWidget(section);
-        return std::pair<QWidget *, QFormLayout *>(section, bodyLayout);
-    };
-
-    const auto favoritesSection = makeSection(tr("Favorites"), "favorites", true);
-    const auto basicSection = makeSection(tr("Basic"), "basic", true);
-    const auto transformSection = makeSection(tr("Transform"), "transform", true);
-    const auto displaySection = makeSection(tr("Display"), "display", true);
-    const auto typeSection = makeSection(tr("Type Properties"), "typeProperties", true);
-    const auto extendedSection = makeSection(tr("Extended Data"), "extended", false);
+    const auto favoritesSection = createInspectorSection(inspector_panel_, tr("Favorites"), "favorites", true);
+    const auto basicSection = createInspectorSection(inspector_panel_, tr("Basic"), "basic", true);
+    const auto transformSection = createInspectorSection(inspector_panel_, tr("Transform"), "transform", true);
+    const auto displaySection = createInspectorSection(inspector_panel_, tr("Display"), "display", true);
+    const auto typeSection = createInspectorSection(inspector_panel_, tr("Type Properties"), "typeProperties", true);
+    const auto extendedSection = createInspectorSection(inspector_panel_, tr("Extended Data"), "extended", false);
 
     auto normalizedLabel = [](const QString &label) {
         return label.trimmed().toLower();
