@@ -6,6 +6,7 @@
 #include <QJsonObject>
 #include <QSize>
 #include <QString>
+#include <functional>
 
 class QAction;
 class QActionGroup;
@@ -135,6 +136,9 @@ private:
     void setupComponentDock();
     void setupHierarchyDock();
     void setupInspectorDock();
+    bool populateInspectorForMultiSelection(
+        const struct NodeModel *selectedNode,
+        const std::function<void(const QString &, QWidget *)> &addInspectorRow);
     void setupResourceDock();
     void setupAutoSave();
     void initializeFutureWorkspaceHooks();
