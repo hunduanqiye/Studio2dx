@@ -62,13 +62,27 @@ qt_add_executable(CocosEditor
     src/ui/resource_panel_helpers.h
     src/ui/main_window.cpp
     src/ui/main_window_resource_recent.cpp
+    src/ui/main_window_resource_dock.cpp
     src/ui/main_window_resource_apply.cpp
     src/ui/main_window_resource_core.cpp
     src/ui/main_window_resource_tools.cpp
     src/ui/main_window_resource_view.cpp
+    src/ui/main_window_animation.cpp
+    src/ui/main_window_animation_playback.cpp
+    src/ui/main_window_component.cpp
     src/ui/main_window_workspace.cpp
     src/ui/main_window_project.cpp
     src/ui/main_window_document.cpp
+    src/ui/main_window_diagnostics.cpp
+    src/ui/main_window_selection.cpp
+    src/ui/main_window_hierarchy_dock.cpp
+    src/ui/main_window_hierarchy_tree.cpp
+    src/ui/main_window_ui_state.cpp
+    src/ui/main_window_chrome.cpp
+    src/ui/main_window_canvas_setup.cpp
+    src/ui/main_window_feedback.cpp
+    src/ui/main_window_output_history.cpp
+    src/ui/main_window_inspector.cpp
 )
 
 option(
