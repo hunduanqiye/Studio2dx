@@ -194,6 +194,10 @@ private:
         const std::function<void(const QString &, QWidget *)> &addInspectorRow,
         const std::function<QWidget *(const QString &fieldName, const QString &failureTitle)> &makeInsetsEditorForField,
         const std::function<QWidget *(const QStringList &fieldNames)> &makeInspectorResourcePreview);
+    bool appendInspectorLabelRows(
+        const struct NodeModel *selectedNode,
+        const std::function<void(const QString &, QWidget *)> &addInspectorRow,
+        const std::function<QWidget *(const QString &fieldName)> &makeColorEditorForField);
     void setupResourceDock();
     void setupAutoSave();
     void initializeFutureWorkspaceHooks();

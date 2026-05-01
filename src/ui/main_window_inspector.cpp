@@ -361,47 +361,12 @@ void MainWindow::updateInspectorPanel()
         return container;
     };
 
-    if (selectedNode->type == "Label") {
-        auto *textEdit = new QLineEdit(selectedNode->rawObject.value("text").toString(), inspector_panel_->contentWidget());
-        connect(textEdit, &QLineEdit::editingFinished, this, [this, textEdit, nodeId = selectedNode->nodeId]() {
-            handleDocumentResult(
-                context_.commandModule().setNodeText(nodeId, textEdit->text()),
-                tr("Update Text Failed"));
-        });
-        addInspectorRow(tr("Text"), textEdit);
-
-        auto *fontNameEdit = new QLineEdit(selectedNode->rawObject.value("fontName").toString(), inspector_panel_->contentWidget());
-        connect(fontNameEdit, &QLineEdit::editingFinished, this, [this, fontNameEdit, nodeId = selectedNode->nodeId]() {
-            handleDocumentResult(
-                context_.commandModule().setNodeStringField(nodeId, "fontName", fontNameEdit->text()),
-                tr("Update Font Name Failed"));
-        });
-        auto *fontSizeSpin = new QSpinBox(inspector_panel_->contentWidget());
-        fontSizeSpin->setRange(1, 9999);
-        fontSizeSpin->setKeyboardTracking(false);
-        fontSizeSpin->setValue(selectedNode->rawObject.value("fontSize").toInt(24));
-        connect(fontSizeSpin, &QSpinBox::valueChanged, this, [this, nodeId = selectedNode->nodeId](int value) {
-            handleDocumentResult(
-                context_.commandModule().setNodeIntField(nodeId, "fontSize", value),
-                tr("Update Font Size Failed"));
-        });
-        addInspectorRow(tr("Font Name"), fontNameEdit);
-        addInspectorRow(tr("Font Size"), fontSizeSpin);
-        addInspectorRow(
-            tr("Horizontal Align"),
-            makeStringCombo(
-                "horizontalAlign",
-                {"left", "center", "right"},
-                selectedNode->rawObject.value("horizontalAlign").toString("center"),
-                tr("Update Horizontal Align Failed")));
-        addInspectorRow(
-            tr("Vertical Align"),
-            makeStringCombo(
-                "verticalAlign",
-                {"top", "center", "bottom"},
-                selectedNode->rawObject.value("verticalAlign").toString("center"),
-                tr("Update Vertical Align Failed")));
-        addInspectorRow(tr("Color"), makeColorEditor(selectedNode->rawObject, "color"));
+    if (appendInspectorLabelRows(
+            selectedNode,
+            addInspectorRow,
+            [&](const QString &fieldName) {
+                return makeColorEditor(selectedNode->rawObject, fieldName);
+            })) {
     } else if (selectedNode->type == "Sprite" || selectedNode->type == "ImageView") {
         QLineEdit *resourceEdit = nullptr;
         if (selectedNode->type == "Sprite") {
