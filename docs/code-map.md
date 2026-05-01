@@ -6,7 +6,16 @@ Use this file first to locate implementation context. Read the relevant headers 
 
 - `src/main.cpp`: application entry point.
 - `src/app/application_context.*`: shared application wiring and module ownership.
-- `src/ui/main_window.*`: main Qt window, menus, panels, hierarchy/inspector/animation/component-template wiring, and editor-level UI coordination.
+- `src/ui/main_window.*`: main Qt window, menus, dock coordination, and editor-level UI coordination.
+- `src/ui/hierarchy_panel.*`: hierarchy tree widget and selection signal surface.
+- `src/ui/inspector_panel.*`: inspector scroll/container widget surface.
+- `src/ui/resource_panel.*`: resource browser widget surface, preview area, and user-facing resource controls.
+- `src/ui/editor_widget_helpers.h`: small reusable Qt widget helpers for editor UI construction.
+- `src/ui/resource_panel_helpers.h`: resource panel path, icon, preview, and metadata helpers.
+
+Relevant docs:
+
+- `docs/ui-split-plan.md` for the staged `MainWindow`/UI refactoring plan.
 
 ## Project Module
 

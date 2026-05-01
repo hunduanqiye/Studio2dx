@@ -92,4 +92,5 @@ Out of scope unless explicitly requested:
 - Canvas, hierarchy, inspector behavior: `interaction-spec.md`, then `architecture.md` if module boundaries are affected.
 - Undo/redo behavior: `interaction-spec.md`, then `architecture.md`.
 - Runtime loader changes: `runtime-contract.md`, then `json-schema.md`.
+- UI/main-window refactoring plan: `ui-split-plan.md`, then `code-map.md`.
 - Scope questions: `requirements.md` only unless implementation details are required.
