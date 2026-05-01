@@ -1,0 +1,532 @@
+#pragma once
+
+#include <QAbstractItemView>
+#include <QApplication>
+#include <QByteArray>
+#include <QDataStream>
+#include <QDir>
+#include <QDrag>
+#include <QDragEnterEvent>
+#include <QDragMoveEvent>
+#include <QDropEvent>
+#include <QFileInfo>
+#include <QFileSystemModel>
+#include <QHash>
+#include <QIcon>
+#include <QLineEdit>
+#include <QListView>
+#include <QMap>
+#include <QMimeData>
+#include <QModelIndex>
+#include <QMouseEvent>
+#include <QObject>
+#include <QPixmap>
+#include <QSize>
+#include <QSortFilterProxyModel>
+#include <QString>
+#include <QStringList>
+#include <QUrl>
+#include <QVariant>
+#include <QWidget>
+
+#include <functional>
+#include <utility>
+
+namespace
+{
+bool isSupportedImageResourcePath(const QString &path)
+{
+    const QString suffix = QFileInfo(path).suffix().toLower();
+    return suffix == "png" || suffix == "jpg" || suffix == "jpeg" || suffix == "bmp" || suffix == "webp";
+}
+
+bool isSupportedParticlePlistResourcePath(const QString &path)
+{
+    return QFileInfo(path).suffix().toLower() == "plist";
+}
+
+bool isSupportedNodeResourcePath(const QString &path)
+{
+    return isSupportedImageResourcePath(path) || isSupportedParticlePlistResourcePath(path);
+}
+
+bool isCompatibleParticleResourceField(const QString &fieldName, const QString &resourcePath)
+{
+    if (resourcePath.trimmed().isEmpty()) {
+        return true;
+    }
+    if (fieldName == "plistResource") {
+        return isSupportedParticlePlistResourcePath(resourcePath);
+    }
+    if (fieldName == "textureResource") {
+        return isSupportedImageResourcePath(resourcePath);
+    }
+    return true;
+}
+
+bool hasHiddenProjectSegment(const QString &path)
+{
+    const QString normalized = QDir::cleanPath(QFileInfo(path).absoluteFilePath()).toLower();
+    return normalized.contains("/.cocoseditor/") || normalized.endsWith("/.cocoseditor");
+}
+
+class ResourceFileSystemModel : public QFileSystemModel
+{
+public:
+    using QFileSystemModel::QFileSystemModel;
+
+    void setDropMimeDataGuard(
+        std::function<bool(const QMimeData *data, Qt::DropAction action, int row, const QModelIndex &parent)> guard)
+    {
+        drop_mime_data_guard_ = std::move(guard);
+    }
+
+    QVariant data(const QModelIndex &index, int role = Qt::DisplayRole) const override
+    {
+        if (role == Qt::DecorationRole && index.column() == 0) {
+            const QFileInfo info = fileInfo(index);
+            const QString absolutePath = info.absoluteFilePath();
+            if (info.isFile() && isSupportedImageResourcePath(absolutePath)) {
+                const QString cacheKey =
+                    QString("%1:%2:%3").arg(absolutePath).arg(info.lastModified().toMSecsSinceEpoch()).arg(info.size());
+                const auto cached = thumbnail_cache_.constFind(cacheKey);
+                if (cached != thumbnail_cache_.constEnd()) {
+                    return *cached;
+                }
+
+                const QPixmap pixmap(absolutePath);
+                if (!pixmap.isNull()) {
+                    const QIcon icon(pixmap.scaled(QSize(48, 48), Qt::KeepAspectRatio, Qt::SmoothTransformation));
+                    thumbnail_cache_.insert(cacheKey, icon);
+                    return icon;
+                }
+            }
+        }
+
+        return QFileSystemModel::data(index, role);
+    }
+
+    bool dropMimeData(
+        const QMimeData *data,
+        Qt::DropAction action,
+        int row,
+        int column,
+        const QModelIndex &parent) override
+    {
+        if (drop_mime_data_guard_ && !drop_mime_data_guard_(data, action, row, parent)) {
+            return false;
+        }
+        return QFileSystemModel::dropMimeData(data, action, row, column, parent);
+    }
+
+private:
+    mutable QHash<QString, QIcon> thumbnail_cache_;
+    std::function<bool(const QMimeData *data, Qt::DropAction action, int row, const QModelIndex &parent)>
+        drop_mime_data_guard_;
+};
+
+class DirectoryOnlyProxyModel : public QSortFilterProxyModel
+{
+public:
+    using QSortFilterProxyModel::QSortFilterProxyModel;
+
+protected:
+    bool filterAcceptsRow(int sourceRow, const QModelIndex &sourceParent) const override
+    {
+        const auto *fileSystemModel = qobject_cast<const QFileSystemModel *>(sourceModel());
+        if (fileSystemModel == nullptr) {
+            return false;
+        }
+
+        const QModelIndex sourceIndex = fileSystemModel->index(sourceRow, 0, sourceParent);
+        if (!sourceIndex.isValid() || !fileSystemModel->isDir(sourceIndex)) {
+            return false;
+        }
+
+        return !hasHiddenProjectSegment(fileSystemModel->filePath(sourceIndex));
+    }
+};
+
+class ResourceListFilterProxyModel : public QSortFilterProxyModel
+{
+public:
+    using QSortFilterProxyModel::QSortFilterProxyModel;
+
+protected:
+    bool filterAcceptsRow(int sourceRow, const QModelIndex &sourceParent) const override
+    {
+        const auto *fileSystemModel = qobject_cast<const QFileSystemModel *>(sourceModel());
+        if (fileSystemModel == nullptr) {
+            return false;
+        }
+
+        const QModelIndex sourceIndex = fileSystemModel->index(sourceRow, 0, sourceParent);
+        if (!sourceIndex.isValid()) {
+            return false;
+        }
+
+        if (hasHiddenProjectSegment(fileSystemModel->filePath(sourceIndex))) {
+            return false;
+        }
+
+        if (fileSystemModel->isDir(sourceIndex)) {
+            return true;
+        }
+
+        const QString pattern = filterRegularExpression().pattern();
+        if (pattern.isEmpty()) {
+            return true;
+        }
+
+        return fileSystemModel->fileName(sourceIndex).contains(pattern, filterCaseSensitivity());
+    }
+};
+
+class ResourceListView : public QListView
+{
+public:
+    explicit ResourceListView(QWidget *parent = nullptr)
+        : QListView(parent)
+    {
+    }
+
+    void setResourceRootPath(const QString &resourceRootPath)
+    {
+        resource_root_path_ = resourceRootPath;
+    }
+
+protected:
+    void mousePressEvent(QMouseEvent *event) override
+    {
+        if (event != nullptr) {
+            drag_start_index_ = indexAt(event->pos());
+            drag_start_pos_ = event->pos();
+        } else {
+            drag_start_index_ = QModelIndex();
+            drag_start_pos_ = QPoint();
+        }
+        QListView::mousePressEvent(event);
+    }
+
+    void mouseMoveEvent(QMouseEvent *event) override
+    {
+        if (event != nullptr &&
+            event->buttons().testFlag(Qt::LeftButton) &&
+            drag_start_index_.isValid() &&
+            (event->pos() - drag_start_pos_).manhattanLength() >= QApplication::startDragDistance()) {
+            startDragFromIndex(drag_start_index_);
+            drag_start_index_ = QModelIndex();
+            drag_start_pos_ = QPoint();
+            event->accept();
+            return;
+        }
+
+        QListView::mouseMoveEvent(event);
+    }
+
+    void startDrag(Qt::DropActions supportedActions) override
+    {
+        const QModelIndexList indexes = preferredIndexes();
+        if (indexes.isEmpty()) {
+            QListView::startDrag(supportedActions);
+            return;
+        }
+
+        startDragFromIndexes(indexes, supportedActions);
+    }
+
+private:
+    QModelIndexList preferredIndexes() const
+    {
+        QModelIndexList indexes = selectedIndexes();
+        if (indexes.isEmpty() && currentIndex().isValid()) {
+            indexes.push_back(currentIndex());
+        }
+        if (indexes.isEmpty() && drag_start_index_.isValid()) {
+            indexes.push_back(drag_start_index_);
+        }
+        return indexes;
+    }
+
+    void startDragFromIndex(const QModelIndex &index)
+    {
+        if (!index.isValid()) {
+            return;
+        }
+        QModelIndexList indexes;
+        indexes.push_back(index);
+        startDragFromIndexes(indexes, Qt::CopyAction);
+    }
+
+    void startDragFromIndexes(const QModelIndexList &indexes, Qt::DropActions supportedActions)
+    {
+        QList<QUrl> urls;
+        QStringList textLines;
+        for (const QModelIndex &index : indexes) {
+            if (!index.isValid()) {
+                continue;
+            }
+
+            QString filePath = index.data(QFileSystemModel::FilePathRole).toString().trimmed();
+            if (filePath.isEmpty()) {
+                const auto *proxyModel = qobject_cast<const QSortFilterProxyModel *>(index.model());
+                if (proxyModel != nullptr) {
+                    QModelIndex sourceIndex = proxyModel->mapToSource(index);
+                    const QAbstractItemModel *sourceModel = proxyModel->sourceModel();
+                    while (sourceModel != nullptr) {
+                        if (const auto *fileSystemModel = qobject_cast<const QFileSystemModel *>(sourceModel)) {
+                            filePath = fileSystemModel->filePath(sourceIndex).trimmed();
+                            break;
+                        }
+                        const auto *nextProxyModel = qobject_cast<const QSortFilterProxyModel *>(sourceModel);
+                        if (nextProxyModel == nullptr) {
+                            break;
+                        }
+                        sourceIndex = nextProxyModel->mapToSource(sourceIndex);
+                        sourceModel = nextProxyModel->sourceModel();
+                    }
+                }
+            }
+            if (filePath.isEmpty()) {
+                continue;
+            }
+
+            const QFileInfo info(filePath);
+            if (!info.exists()) {
+                continue;
+            }
+
+            const QString absolutePath = info.absoluteFilePath();
+            if (!resource_root_path_.trimmed().isEmpty()) {
+                const QString relativePath = QDir(resource_root_path_).relativeFilePath(absolutePath);
+                if (relativePath.startsWith("../") || relativePath == "..") {
+                    continue;
+                }
+            }
+            urls.push_back(QUrl::fromLocalFile(absolutePath));
+            if (!resource_root_path_.trimmed().isEmpty()) {
+                QString relativePath = QDir(resource_root_path_).relativeFilePath(absolutePath);
+                relativePath = QDir::cleanPath(relativePath);
+                relativePath.replace('\\', '/');
+                textLines.push_back(relativePath);
+            } else {
+                textLines.push_back(absolutePath);
+            }
+        }
+
+        if (urls.isEmpty()) {
+            QListView::startDrag(supportedActions);
+            return;
+        }
+
+        auto *mimeData = new QMimeData();
+        mimeData->setUrls(urls);
+        mimeData->setText(textLines.join('\n'));
+
+        auto *drag = new QDrag(this);
+        drag->setMimeData(mimeData);
+        if (!indexes.isEmpty()) {
+            const QVariant iconData = indexes.first().data(Qt::DecorationRole);
+            if (iconData.canConvert<QIcon>()) {
+                const QIcon icon = qvariant_cast<QIcon>(iconData);
+                const QPixmap pixmap = icon.pixmap(QSize(48, 48));
+                if (!pixmap.isNull()) {
+                    drag->setPixmap(pixmap);
+                    drag->setHotSpot(QPoint(pixmap.width() / 2, pixmap.height() / 2));
+                }
+            }
+        }
+
+        drag->exec(Qt::CopyAction);
+    }
+
+    QModelIndex drag_start_index_;
+    QPoint drag_start_pos_;
+    QString resource_root_path_;
+};
+
+class ResourceDropLineEdit : public QLineEdit
+{
+public:
+    explicit ResourceDropLineEdit(QWidget *parent = nullptr)
+        : QLineEdit(parent)
+    {
+        setAcceptDrops(true);
+    }
+
+    void setResourceRootPath(const QString &resourceRootPath)
+    {
+        resource_root_path_ = resourceRootPath;
+    }
+
+    void setDropHandler(std::function<void(const QString &resourcePath)> handler)
+    {
+        drop_handler_ = std::move(handler);
+    }
+
+    void setDropErrorHandler(std::function<void(const QString &message)> handler)
+    {
+        drop_error_handler_ = std::move(handler);
+    }
+
+protected:
+    void dragEnterEvent(QDragEnterEvent *event) override
+    {
+        if (canAcceptMimeData(event->mimeData())) {
+            event->acceptProposedAction();
+            return;
+        }
+
+        event->ignore();
+    }
+
+    void dragMoveEvent(QDragMoveEvent *event) override
+    {
+        if (canAcceptMimeData(event->mimeData())) {
+            event->acceptProposedAction();
+            return;
+        }
+
+        event->ignore();
+    }
+
+    void dropEvent(QDropEvent *event) override
+    {
+        QString errorMessage;
+        const QString resourcePath = resourcePathFromMimeData(event->mimeData(), &errorMessage);
+        if (resourcePath.isEmpty()) {
+            if (!errorMessage.isEmpty() && drop_error_handler_) {
+                drop_error_handler_(errorMessage);
+            }
+            event->ignore();
+            return;
+        }
+
+        if (!drop_handler_) {
+            event->ignore();
+            return;
+        }
+
+        drop_handler_(resourcePath);
+        event->acceptProposedAction();
+    }
+
+private:
+    bool canAcceptMimeData(const QMimeData *mimeData) const
+    {
+        if (mimeData == nullptr) {
+            return false;
+        }
+        return mimeData->hasUrls() || mimeData->hasText() || mimeData->hasFormat("application/x-qabstractitemmodeldatalist");
+    }
+
+    QString resourcePathFromMimeData(const QMimeData *mimeData, QString *errorMessage) const
+    {
+        if (errorMessage != nullptr) {
+            errorMessage->clear();
+        }
+
+        if (resource_root_path_.trimmed().isEmpty()) {
+            if (errorMessage != nullptr) {
+                *errorMessage = QObject::tr("resourceRoot unavailable.");
+            }
+            return QString();
+        }
+        if (mimeData == nullptr || !mimeData->hasUrls()) {
+            // Continue to parse text/model payloads from in-app drags.
+        }
+
+        QStringList candidatePaths;
+        const QDir resourceRoot(resource_root_path_);
+        bool hasCandidatePath = false;
+        bool hasImageFile = false;
+        bool hasInResourceRootImage = false;
+
+        if (mimeData->hasUrls()) {
+            for (const QUrl &url : mimeData->urls()) {
+                if (!url.isLocalFile()) {
+                    continue;
+                }
+                candidatePaths.push_back(url.toLocalFile());
+            }
+        }
+
+        if (mimeData->hasText()) {
+            const QStringList lines = mimeData->text().split('\n', Qt::SkipEmptyParts);
+            for (QString line : lines) {
+                line = line.trimmed();
+                if (line.isEmpty()) {
+                    continue;
+                }
+                const QUrl url(line);
+                if (url.isValid() && url.isLocalFile()) {
+                    candidatePaths.push_back(url.toLocalFile());
+                    continue;
+                }
+                candidatePaths.push_back(line);
+            }
+        }
+
+        if (mimeData->hasFormat("application/x-qabstractitemmodeldatalist")) {
+            const QByteArray encodedData = mimeData->data("application/x-qabstractitemmodeldatalist");
+            QDataStream stream(encodedData);
+            while (!stream.atEnd()) {
+                int row = 0;
+                int column = 0;
+                QMap<int, QVariant> roleDataMap;
+                stream >> row >> column >> roleDataMap;
+                Q_UNUSED(row);
+                Q_UNUSED(column);
+                const QVariant filePathData = roleDataMap.value(static_cast<int>(QFileSystemModel::FilePathRole));
+                if (filePathData.canConvert<QString>()) {
+                    const QString filePath = filePathData.toString().trimmed();
+                    if (!filePath.isEmpty()) {
+                        candidatePaths.push_back(filePath);
+                    }
+                }
+            }
+        }
+
+        for (const QString &candidatePath : candidatePaths) {
+            const QFileInfo fileInfo(candidatePath);
+            if (!fileInfo.exists() || !fileInfo.isFile()) {
+                continue;
+            }
+
+            hasCandidatePath = true;
+            const QString absolutePath = fileInfo.absoluteFilePath();
+            if (!isSupportedImageResourcePath(absolutePath)) {
+                continue;
+            }
+            hasImageFile = true;
+
+            const QString relativePath = resourceRoot.relativeFilePath(absolutePath);
+            if (relativePath.startsWith("../") || relativePath == "..") {
+                continue;
+            }
+
+            hasInResourceRootImage = true;
+            QString normalizedPath = QDir::cleanPath(relativePath);
+            normalizedPath.replace('\\', '/');
+            return normalizedPath;
+        }
+
+        if (errorMessage != nullptr) {
+            if (!hasCandidatePath) {
+                *errorMessage = QObject::tr("Drop a local image file.");
+            } else if (!hasImageFile) {
+                *errorMessage = QObject::tr("Only image resources are supported.");
+            } else if (!hasInResourceRootImage) {
+                *errorMessage = QObject::tr("Dropped image must be inside resourceRoot.");
+            } else {
+                *errorMessage = QObject::tr("Invalid dropped resource.");
+            }
+        }
+        return QString();
+    }
+
+    QString resource_root_path_;
+    std::function<void(const QString &resourcePath)> drop_handler_;
+    std::function<void(const QString &message)> drop_error_handler_;
+};
+}
