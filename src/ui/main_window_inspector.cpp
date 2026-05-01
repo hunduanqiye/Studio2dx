@@ -92,11 +92,7 @@ void MainWindow::updateInspectorPanel()
         return;
     }
 
-    if (selectedNode->abnormal) {
-        auto *abnormalLabel = new QLabel(selectedNode->abnormalReason, inspector_panel_->contentWidget());
-        abnormalLabel->setWordWrap(true);
-        addInspectorRow(tr("Abnormal"), abnormalLabel);
-    }
+    appendInspectorAbnormalRow(selectedNode, addInspectorRow);
 
     appendInspectorFavoriteRows(selectedNode, addInspectorRow);
 
