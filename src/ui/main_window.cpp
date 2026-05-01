@@ -94,8 +94,10 @@
 #include "modules/project/project_config.h"
 #include "modules/project/project_operation_result.h"
 #include "ui/animation_panel.h"
+#include "ui/component_panel.h"
 #include "ui/hierarchy_panel.h"
 #include "ui/inspector_panel.h"
+#include "ui/output_panel.h"
 #include "ui/resource_panel.h"
 
 namespace
@@ -563,25 +565,8 @@ void MainWindow::setupOutputDock()
     output_dock_ = new QDockWidget(tr("Output"), this);
     output_dock_->setObjectName("OutputDock");
     output_dock_->setFeatures(QDockWidget::DockWidgetClosable | QDockWidget::DockWidgetMovable | QDockWidget::DockWidgetFloatable);
-
-    auto *container = new QWidget(output_dock_);
-    auto *layout = new QVBoxLayout(container);
-    layout->setContentsMargins(8, 8, 8, 8);
-    layout->setSpacing(6);
-
-    auto *actionRow = new QHBoxLayout();
-    actionRow->setContentsMargins(0, 0, 0, 0);
-    actionRow->setSpacing(6);
-    auto *copyButton = new QPushButton(tr("Copy"), container);
-    auto *clearButton = new QPushButton(tr("Clear"), container);
-    actionRow->addWidget(copyButton, 0);
-    actionRow->addWidget(clearButton, 0);
-    actionRow->addStretch(1);
-
-    output_text_edit_ = new QTextEdit(container);
-    output_text_edit_->setReadOnly(true);
-    output_text_edit_->setAcceptRichText(false);
-    output_text_edit_->setContextMenuPolicy(Qt::CustomContextMenu);
+    output_panel_ = new OutputPanel(output_dock_);
+    output_text_edit_ = output_panel_->textEdit();
 
     auto copyOutput = [this]() {
         if (output_text_edit_ == nullptr) {
@@ -604,8 +589,8 @@ void MainWindow::setupOutputDock()
         statusBar()->showMessage(tr("Output cleared."), 2000);
     };
 
-    connect(copyButton, &QPushButton::clicked, this, copyOutput);
-    connect(clearButton, &QPushButton::clicked, this, clearOutput);
+    connect(output_panel_->copyButton(), &QPushButton::clicked, this, copyOutput);
+    connect(output_panel_->clearButton(), &QPushButton::clicked, this, clearOutput);
     connect(output_text_edit_, &QTextEdit::customContextMenuRequested, this, [this, copyOutput, clearOutput](const QPoint &position) {
         if (output_text_edit_ == nullptr) {
             return;
@@ -623,9 +608,7 @@ void MainWindow::setupOutputDock()
         }
     });
 
-    layout->addLayout(actionRow);
-    layout->addWidget(output_text_edit_, 1);
-    output_dock_->setWidget(container);
+    output_dock_->setWidget(output_panel_);
     addDockWidget(Qt::BottomDockWidgetArea, output_dock_);
     window_menu_->addAction(output_dock_->toggleViewAction());
 }
@@ -787,35 +770,20 @@ void MainWindow::setupComponentDock()
     component_dock_ = new QDockWidget(tr("Components"), this);
     component_dock_->setObjectName("ComponentDock");
     component_dock_->setFeatures(QDockWidget::DockWidgetClosable | QDockWidget::DockWidgetMovable | QDockWidget::DockWidgetFloatable);
-
-    auto *container = new QWidget(component_dock_);
-    auto *layout = new QVBoxLayout(container);
-    layout->setContentsMargins(8, 8, 8, 8);
-    layout->setSpacing(8);
-
-    auto *buttonRow = new QHBoxLayout();
-    save_prefab_button_ = new QPushButton(tr("Save Prefab"), container);
-    save_component_template_button_ = new QPushButton(tr("New Template"), container);
-    save_fragment_button_ = new QPushButton(tr("Save Fragment"), container);
-    insert_prefab_button_ = new QPushButton(tr("Insert"), container);
-    sync_prefab_button_ = new QPushButton(tr("Sync"), container);
+    component_panel_ = new ComponentPanel(component_dock_);
+    save_prefab_button_ = component_panel_->savePrefabButton();
+    save_component_template_button_ = component_panel_->saveTemplateButton();
+    save_fragment_button_ = component_panel_->saveFragmentButton();
+    insert_prefab_button_ = component_panel_->insertButton();
+    sync_prefab_button_ = component_panel_->syncButton();
     connect(save_prefab_button_, &QPushButton::clicked, this, &MainWindow::saveSelectedAsPrefab);
     connect(save_component_template_button_, &QPushButton::clicked, this, &MainWindow::saveComponentTemplate);
     connect(save_fragment_button_, &QPushButton::clicked, this, &MainWindow::saveNodeFragment);
     connect(insert_prefab_button_, &QPushButton::clicked, this, &MainWindow::insertPrefabTemplate);
     connect(sync_prefab_button_, &QPushButton::clicked, this, &MainWindow::syncPrefabInstances);
-    buttonRow->addWidget(save_prefab_button_);
-    buttonRow->addWidget(save_component_template_button_);
-    buttonRow->addWidget(save_fragment_button_);
-    buttonRow->addWidget(insert_prefab_button_);
-    buttonRow->addWidget(sync_prefab_button_);
-
-    component_list_ = new QListWidget(container);
-    component_list_->setAlternatingRowColors(true);
+    component_list_ = component_panel_->templateList();
     connect(component_list_, &QListWidget::itemDoubleClicked, this, &MainWindow::insertPrefabTemplate);
-    layout->addLayout(buttonRow);
-    layout->addWidget(component_list_);
-    component_dock_->setWidget(container);
+    component_dock_->setWidget(component_panel_);
     addDockWidget(Qt::RightDockWidgetArea, component_dock_);
     window_menu_->addAction(component_dock_->toggleViewAction());
 }

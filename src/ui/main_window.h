@@ -36,8 +36,10 @@ struct ProjectOperationResult;
 class ApplicationContext;
 class AnimationPanel;
 class CanvasView;
+class ComponentPanel;
 class HierarchyPanel;
 class InspectorPanel;
+class OutputPanel;
 class ResourcePanel;
 
 class MainWindow : public QMainWindow
@@ -221,6 +223,8 @@ private:
     QDockWidget *animation_dock_ = nullptr;
     QDockWidget *component_dock_ = nullptr;
     AnimationPanel *animation_panel_ = nullptr;
+    OutputPanel *output_panel_ = nullptr;
+    ComponentPanel *component_panel_ = nullptr;
     HierarchyPanel *hierarchy_panel_ = nullptr;
     QListWidget *history_list_ = nullptr;
     QListWidget *animation_list_ = nullptr;
