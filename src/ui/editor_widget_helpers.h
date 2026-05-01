@@ -1,0 +1,147 @@
+#pragma once
+
+#include <QAbstractItemView>
+#include <QAbstractSpinBox>
+#include <QApplication>
+#include <QChildEvent>
+#include <QDropEvent>
+#include <QEvent>
+#include <QObject>
+#include <QSet>
+#include <QString>
+#include <QTreeWidget>
+#include <QTreeWidgetItem>
+#include <QWidget>
+
+#include <functional>
+#include <utility>
+
+namespace
+{
+class HierarchyTreeWidget : public QTreeWidget
+{
+public:
+    explicit HierarchyTreeWidget(QWidget *parent = nullptr)
+        : QTreeWidget(parent)
+    {
+    }
+
+    void setMoveNodeHandler(std::function<void(const QString &sourceNodeId, const QString &targetParentNodeId, int targetIndex)> handler)
+    {
+        move_node_handler_ = std::move(handler);
+    }
+
+protected:
+    void dropEvent(QDropEvent *event) override
+    {
+        if (!move_node_handler_) {
+            event->ignore();
+            return;
+        }
+
+        const QList<QTreeWidgetItem *> selected = selectedItems();
+        if (selected.size() != 1) {
+            event->ignore();
+            return;
+        }
+
+        QTreeWidgetItem *sourceItem = selected.first();
+        QTreeWidgetItem *targetItem = itemAt(event->position().toPoint());
+        if (sourceItem == nullptr || targetItem == nullptr) {
+            move_node_handler_(sourceItem->data(0, Qt::UserRole).toString(), "root", 999999999);
+            event->acceptProposedAction();
+            return;
+        }
+
+        QString targetParentNodeId;
+        int targetIndex = 999999999;
+        const auto position = dropIndicatorPosition();
+        if (position == QAbstractItemView::OnItem) {
+            targetParentNodeId = targetItem->data(0, Qt::UserRole).toString();
+            targetIndex = targetItem->childCount();
+        } else {
+            QTreeWidgetItem *parentItem = targetItem->parent();
+            targetParentNodeId =
+                parentItem != nullptr ? parentItem->data(0, Qt::UserRole).toString() : QStringLiteral("root");
+            targetIndex = parentItem != nullptr ? parentItem->indexOfChild(targetItem) : indexOfTopLevelItem(targetItem);
+            if (position == QAbstractItemView::BelowItem) {
+                ++targetIndex;
+            }
+        }
+
+        move_node_handler_(sourceItem->data(0, Qt::UserRole).toString(), targetParentNodeId, targetIndex);
+        event->acceptProposedAction();
+    }
+
+private:
+    std::function<void(const QString &sourceNodeId, const QString &targetParentNodeId, int targetIndex)> move_node_handler_;
+};
+
+class InspectorSpinWheelGuard : public QObject
+{
+public:
+    using QObject::QObject;
+
+    void attach(QObject *root)
+    {
+        if (root == nullptr || tracked_objects_.contains(root)) {
+            return;
+        }
+
+        tracked_objects_.insert(root);
+        root->installEventFilter(this);
+        if (auto *spin = qobject_cast<QAbstractSpinBox *>(root)) {
+            spin->setFocusPolicy(Qt::StrongFocus);
+        }
+
+        for (QObject *child : root->children()) {
+            attach(child);
+        }
+    }
+
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override
+    {
+        if (event != nullptr && event->type() == QEvent::ChildAdded) {
+            auto *childEvent = static_cast<QChildEvent *>(event);
+            attach(childEvent->child());
+        }
+
+        if (event != nullptr && event->type() == QEvent::Wheel) {
+            QAbstractSpinBox *spin = spinBoxForObject(watched);
+            if (spin != nullptr && !isSpinBoxFocusActive(spin)) {
+                event->ignore();
+                return true;
+            }
+        }
+
+        return QObject::eventFilter(watched, event);
+    }
+
+private:
+    static QAbstractSpinBox *spinBoxForObject(QObject *object)
+    {
+        QObject *cursor = object;
+        while (cursor != nullptr) {
+            if (auto *spin = qobject_cast<QAbstractSpinBox *>(cursor)) {
+                return spin;
+            }
+            cursor = cursor->parent();
+        }
+        return nullptr;
+    }
+
+    static bool isSpinBoxFocusActive(const QAbstractSpinBox *spin)
+    {
+        if (spin == nullptr) {
+            return false;
+        }
+
+        QWidget *focusWidget = QApplication::focusWidget();
+        return focusWidget != nullptr &&
+               (focusWidget == spin || spin->isAncestorOf(focusWidget));
+    }
+
+    QSet<QObject *> tracked_objects_;
+};
+}
