@@ -7,7 +7,6 @@
 #include <QDockWidget>
 #include <QGuiApplication>
 #include <QMenu>
-#include <QListWidget>
 #include <QPushButton>
 #include <QStatusBar>
 #include <QTextEdit>
@@ -16,11 +15,9 @@
 #include <algorithm>
 
 #include "app/application_context.h"
-#include "modules/command/command_module.h"
 #include "modules/document/document_module.h"
 #include "modules/document/node_model.h"
 #include "modules/project/project_module.h"
-#include "ui/history_panel.h"
 #include "ui/output_panel.h"
 
 void MainWindow::setupOutputDock()
@@ -72,20 +69,6 @@ void MainWindow::setupOutputDock()
     output_dock_->setWidget(output_panel_);
     addDockWidget(Qt::BottomDockWidgetArea, output_dock_);
     window_menu_->addAction(output_dock_->toggleViewAction());
-}
-
-
-void MainWindow::setupHistoryDock()
-{
-    history_dock_ = new QDockWidget(tr("History"), this);
-    history_dock_->setObjectName("HistoryDock");
-    history_dock_->setFeatures(QDockWidget::DockWidgetClosable | QDockWidget::DockWidgetMovable | QDockWidget::DockWidgetFloatable);
-    history_panel_ = new HistoryPanel(history_dock_);
-    history_dock_->setWidget(history_panel_);
-    addDockWidget(Qt::BottomDockWidgetArea, history_dock_);
-    tabifyDockWidget(output_dock_, history_dock_);
-    output_dock_->raise();
-    window_menu_->addAction(history_dock_->toggleViewAction());
 }
 
 
@@ -146,21 +129,4 @@ void MainWindow::updateModuleSummary()
 }
 
 
-void MainWindow::updateHistoryPanel()
-{
-    if (history_panel_ == nullptr || history_panel_->historyList() == nullptr) {
-        return;
-    }
-
-    history_panel_->historyList()->clear();
-    const QStringList labels = context_.commandModule().historyLabels();
-    if (labels.isEmpty()) {
-        history_panel_->historyList()->addItem(tr("No edit history."));
-        return;
-    }
-
-    for (const QString &label : labels) {
-        history_panel_->historyList()->addItem(label);
-    }
-}
 
