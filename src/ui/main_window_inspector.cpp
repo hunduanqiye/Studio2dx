@@ -716,48 +716,18 @@ void MainWindow::updateInspectorPanel()
                 tr("Update Indicator Failed"));
         });
         addInspectorRow(tr("Indicator Enabled"), indicatorCheck);
-    } else if (selectedNode->type == "LoadingBar") {
-        auto *resourceEdit = new QLineEdit(selectedNode->rawObject.value("resource").toString(), inspector_panel_->contentWidget());
-        connect(resourceEdit, &QLineEdit::editingFinished, this, [this, resourceEdit, nodeId = selectedNode->nodeId, handleResourceEditResult]() {
-            handleResourceEditResult(
-                context_.commandModule().setNodeResource(nodeId, resourceEdit->text()),
-                tr("Update Resource Failed"));
-        });
-        addInspectorRow(tr("Resource"), resourceEdit);
-
-        auto *percentSpin = new QSpinBox(inspector_panel_->contentWidget());
-        percentSpin->setRange(0, 100);
-        percentSpin->setKeyboardTracking(false);
-        percentSpin->setValue(selectedNode->rawObject.value("percent").toInt(100));
-        connect(percentSpin, &QSpinBox::valueChanged, this, [this, nodeId = selectedNode->nodeId](int value) {
-            handleDocumentResult(
-                context_.commandModule().setNodeIntField(nodeId, "percent", value),
-                tr("Update Percent Failed"));
-        });
-        addInspectorRow(tr("Percent"), percentSpin);
-        addInspectorRow(
-            tr("Direction"),
-            makeStringCombo(
-                "direction",
-                {"leftToRight", "rightToLeft"},
-                selectedNode->rawObject.value("direction").toString("leftToRight"),
-                tr("Update Loading Direction Failed")));
-
-        auto *scale9Check = new QCheckBox(inspector_panel_->contentWidget());
-        scale9Check->setChecked(selectedNode->rawObject.value("scale9Enabled").toBool(false));
-        connect(scale9Check, &QCheckBox::toggled, this, [this, nodeId = selectedNode->nodeId](bool checked) {
-            handleDocumentResult(
-                context_.commandModule().setNodeBoolField(nodeId, "scale9Enabled", checked),
-                tr("Update Scale9 Failed"));
-        });
-        addInspectorRow(tr("Scale9 Enabled"), scale9Check);
-        addInspectorRow(
-            tr("Cap Insets"),
-            makeInsetsEditor(selectedNode->rawObject, "capInsets", tr("Update Cap Insets Failed")));
-        addInspectorRow(tr("Color"), makeColorEditor(selectedNode->rawObject, "color"));
-        if (QWidget *preview = makeInspectorResourcePreview({"resource"})) {
-            addInspectorRow(tr("Resource Preview"), preview);
-        }
+    } else if (appendInspectorLoadingBarRows(
+                   selectedNode,
+                   addInspectorRow,
+                   [&](const QString &fieldName, const QString &failureTitle) {
+                       return makeInsetsEditor(selectedNode->rawObject, fieldName, failureTitle);
+                   },
+                   [&](const QString &fieldName) {
+                       return makeColorEditor(selectedNode->rawObject, fieldName);
+                   },
+                   [&](const QStringList &fieldNames) {
+                       return makeInspectorResourcePreview(fieldNames);
+                   })) {
     } else if (appendInspectorSliderRows(
                    selectedNode,
                    addInspectorRow,

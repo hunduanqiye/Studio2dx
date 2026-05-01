@@ -172,6 +172,12 @@ private:
         const std::function<void(const QString &, QWidget *)> &addInspectorRow,
         const std::function<QWidget *(const QString &fieldName, const QString &failureTitle)> &makeInsetsEditorForField,
         const std::function<QWidget *(const QStringList &fieldNames)> &makeInspectorResourcePreview);
+    bool appendInspectorLoadingBarRows(
+        const struct NodeModel *selectedNode,
+        const std::function<void(const QString &, QWidget *)> &addInspectorRow,
+        const std::function<QWidget *(const QString &fieldName, const QString &failureTitle)> &makeInsetsEditorForField,
+        const std::function<QWidget *(const QString &fieldName)> &makeColorEditorForField,
+        const std::function<QWidget *(const QStringList &fieldNames)> &makeInspectorResourcePreview);
     void setupResourceDock();
     void setupAutoSave();
     void initializeFutureWorkspaceHooks();
