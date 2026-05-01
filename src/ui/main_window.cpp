@@ -95,6 +95,7 @@
 #include "modules/project/project_operation_result.h"
 #include "ui/animation_panel.h"
 #include "ui/component_panel.h"
+#include "ui/history_panel.h"
 #include "ui/hierarchy_panel.h"
 #include "ui/inspector_panel.h"
 #include "ui/output_panel.h"
@@ -618,9 +619,9 @@ void MainWindow::setupHistoryDock()
     history_dock_ = new QDockWidget(tr("History"), this);
     history_dock_->setObjectName("HistoryDock");
     history_dock_->setFeatures(QDockWidget::DockWidgetClosable | QDockWidget::DockWidgetMovable | QDockWidget::DockWidgetFloatable);
-    history_list_ = new QListWidget(history_dock_);
-    history_list_->setAlternatingRowColors(true);
-    history_dock_->setWidget(history_list_);
+    history_panel_ = new HistoryPanel(history_dock_);
+    history_list_ = history_panel_->historyList();
+    history_dock_->setWidget(history_panel_);
     addDockWidget(Qt::BottomDockWidgetArea, history_dock_);
     tabifyDockWidget(output_dock_, history_dock_);
     output_dock_->raise();

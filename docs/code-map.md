@@ -9,6 +9,7 @@ Use this file first to locate implementation context. Read the relevant headers 
 - `src/ui/main_window.*`: main Qt window, menus, dock coordination, and editor-level UI coordination.
 - `src/ui/animation_panel.*`: animation dock widget surface (clip metadata, timeline controls, playback widgets).
 - `src/ui/component_panel.*`: component/prefab dock widget surface.
+- `src/ui/history_panel.*`: undo/redo history dock widget surface.
 - `src/ui/hierarchy_panel.*`: hierarchy tree widget and selection signal surface.
 - `src/ui/inspector_panel.*`: inspector scroll/container widget surface.
 - `src/ui/output_panel.*`: output dock widget surface and output text controls.
