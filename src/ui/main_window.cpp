@@ -3581,6 +3581,10 @@ bool MainWindow::signalRuntimePreviewReload(QString *errorMessage)
     controlObject.insert("designHeight", context_.documentModule().designHeight());
     controlObject.insert("frameWidth", frameSize.width());
     controlObject.insert("frameHeight", frameSize.height());
+    controlObject.insert(
+        "animationClipIndex",
+        animation_clip_combo_ != nullptr ? std::max(0, animation_clip_combo_->currentIndex()) : 0);
+    controlObject.insert("animationLoop", true);
 
     QFile controlFile(runtime_preview_control_file_path_);
     if (!controlFile.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text)) {
