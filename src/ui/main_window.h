@@ -181,6 +181,9 @@ private:
     bool appendInspectorPageViewRows(
         const struct NodeModel *selectedNode,
         const std::function<void(const QString &, QWidget *)> &addInspectorRow);
+    bool appendInspectorListViewRows(
+        const struct NodeModel *selectedNode,
+        const std::function<void(const QString &, QWidget *)> &addInspectorRow);
     void setupResourceDock();
     void setupAutoSave();
     void initializeFutureWorkspaceHooks();
