@@ -63,6 +63,7 @@ qt_add_executable(CocosEditor
     src/ui/main_window.cpp
     src/ui/main_window_resource_recent.cpp
     src/ui/main_window_resource_apply.cpp
+    src/ui/main_window_resource_core.cpp
     src/ui/main_window_resource_tools.cpp
     src/ui/main_window_resource_view.cpp
     src/ui/main_window_project.cpp
