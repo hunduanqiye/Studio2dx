@@ -37,6 +37,7 @@ class ApplicationContext;
 class CanvasView;
 class HierarchyPanel;
 class InspectorPanel;
+class ResourcePanel;
 
 class MainWindow : public QMainWindow
 {
@@ -245,6 +246,7 @@ private:
     QPushButton *save_fragment_button_ = nullptr;
     QPushButton *insert_prefab_button_ = nullptr;
     QPushButton *sync_prefab_button_ = nullptr;
+    ResourcePanel *resource_panel_ = nullptr;
     QTreeView *resource_directory_tree_ = nullptr;
     QListView *resource_list_ = nullptr;
     QLabel *resource_preview_label_ = nullptr;

@@ -95,6 +95,7 @@
 #include "modules/project/project_operation_result.h"
 #include "ui/hierarchy_panel.h"
 #include "ui/inspector_panel.h"
+#include "ui/resource_panel.h"
 
 namespace
 {
@@ -935,94 +936,33 @@ void MainWindow::setupResourceDock()
     resource_dock_ = new QDockWidget(tr("Project"), this);
     resource_dock_->setObjectName("ResourcesDock");
     resource_dock_->setFeatures(QDockWidget::DockWidgetClosable | QDockWidget::DockWidgetMovable | QDockWidget::DockWidgetFloatable);
-    auto *container = new QWidget(resource_dock_);
-    auto *layout = new QVBoxLayout(container);
-    layout->setContentsMargins(8, 8, 8, 8);
-    layout->setSpacing(8);
+    resource_panel_ = new ResourcePanel(
+        apply_resource_action_,
+        check_unused_resources_action_,
+        locate_resource_action_,
+        toggle_resource_lock_action_,
+        repair_resources_action_,
+        resource_dock_);
 
-    auto *splitter = new QSplitter(Qt::Horizontal, container);
-    splitter->setChildrenCollapsible(false);
+    recent_resource_combo_ = resource_panel_->recentResourceCombo();
+    apply_resource_button_ = resource_panel_->applyResourceButton();
+    unused_resources_button_ = resource_panel_->unusedResourcesButton();
+    locate_resource_button_ = resource_panel_->locateResourceButton();
+    lock_resource_button_ = resource_panel_->lockResourceButton();
+    repair_resources_button_ = resource_panel_->repairResourcesButton();
+    resource_search_edit_ = resource_panel_->searchEdit();
+    resource_view_icon_button_ = resource_panel_->iconViewButton();
+    resource_view_list_button_ = resource_panel_->listViewButton();
+    resource_model_ = resource_panel_->model();
+    resource_directory_filter_model_ = resource_panel_->directoryFilterModel();
+    resource_filter_model_ = resource_panel_->filterModel();
+    resource_directory_tree_ = resource_panel_->directoryTree();
+    resource_list_ = resource_panel_->resourceList();
+    resource_preview_label_ = resource_panel_->previewLabel();
+    resource_preview_info_label_ = resource_panel_->previewInfoLabel();
 
-    auto *leftPanel = new QWidget(splitter);
-    auto *leftLayout = new QVBoxLayout(leftPanel);
-    leftLayout->setContentsMargins(0, 0, 0, 0);
-    leftLayout->setSpacing(6);
-
-    auto *rightPanel = new QWidget(splitter);
-    auto *rightLayout = new QVBoxLayout(rightPanel);
-    rightLayout->setContentsMargins(0, 0, 0, 0);
-    rightLayout->setSpacing(6);
-
-    auto *refreshButton = new QPushButton(tr("Refresh"), rightPanel);
-    refreshButton->setMinimumHeight(26);
-    connect(refreshButton, &QPushButton::clicked, this, &MainWindow::updateResourcePanel);
-
-    recent_resource_combo_ = new QComboBox(rightPanel);
-    recent_resource_combo_->setEditable(false);
-    recent_resource_combo_->setMinimumHeight(26);
-    recent_resource_combo_->setToolTip(tr("Recently applied resource paths."));
+    connect(resource_panel_->refreshButton(), &QPushButton::clicked, this, &MainWindow::updateResourcePanel);
     connect(recent_resource_combo_, &QComboBox::textActivated, this, &MainWindow::applyRecentResourceToSelectedNode);
-
-    apply_resource_button_ = new QPushButton(tr("Apply to Selected"), rightPanel);
-    apply_resource_button_->setMinimumHeight(26);
-    apply_resource_button_->setToolTip(apply_resource_action_->toolTip());
-    connect(apply_resource_button_, &QPushButton::clicked, apply_resource_action_, &QAction::trigger);
-
-    unused_resources_button_ = new QPushButton(tr("Check Unused"), rightPanel);
-    unused_resources_button_->setMinimumHeight(26);
-    unused_resources_button_->setToolTip(check_unused_resources_action_->toolTip());
-    connect(unused_resources_button_, &QPushButton::clicked, check_unused_resources_action_, &QAction::trigger);
-
-    locate_resource_button_ = new QPushButton(tr("Locate References"), rightPanel);
-    locate_resource_button_->setMinimumHeight(26);
-    locate_resource_button_->setToolTip(locate_resource_action_->toolTip());
-    connect(locate_resource_button_, &QPushButton::clicked, locate_resource_action_, &QAction::trigger);
-
-    lock_resource_button_ = new QPushButton(tr("Toggle Lock"), rightPanel);
-    lock_resource_button_->setMinimumHeight(26);
-    lock_resource_button_->setToolTip(toggle_resource_lock_action_->toolTip());
-    connect(lock_resource_button_, &QPushButton::clicked, toggle_resource_lock_action_, &QAction::trigger);
-
-    repair_resources_button_ = new QPushButton(tr("Repair Missing"), rightPanel);
-    repair_resources_button_->setMinimumHeight(26);
-    repair_resources_button_->setToolTip(repair_resources_action_->toolTip());
-    connect(repair_resources_button_, &QPushButton::clicked, repair_resources_action_, &QAction::trigger);
-
-    resource_search_edit_ = new QLineEdit(rightPanel);
-    resource_search_edit_->setMinimumHeight(26);
-    resource_search_edit_->setPlaceholderText(tr("Search project"));
-
-    resource_view_icon_button_ = new QToolButton(rightPanel);
-    resource_view_icon_button_->setCheckable(true);
-    resource_view_icon_button_->setAutoExclusive(true);
-    resource_view_icon_button_->setToolButtonStyle(Qt::ToolButtonIconOnly);
-    resource_view_icon_button_->setIcon(style()->standardIcon(QStyle::SP_FileDialogInfoView));
-    resource_view_icon_button_->setToolTip(tr("Grid view"));
-
-    resource_view_list_button_ = new QToolButton(rightPanel);
-    resource_view_list_button_->setCheckable(true);
-    resource_view_list_button_->setAutoExclusive(true);
-    resource_view_list_button_->setToolButtonStyle(Qt::ToolButtonIconOnly);
-    resource_view_list_button_->setIcon(style()->standardIcon(QStyle::SP_FileDialogListView));
-    resource_view_list_button_->setToolTip(tr("List view"));
-
-    resource_model_ = new ResourceFileSystemModel(resource_dock_);
-    resource_model_->setReadOnly(false);
-    resource_model_->setFilter(QDir::AllDirs | QDir::Files | QDir::NoDotAndDotDot);
-
-    resource_directory_filter_model_ = new DirectoryOnlyProxyModel(resource_dock_);
-    resource_directory_filter_model_->setSourceModel(resource_model_);
-
-    resource_filter_model_ = new ResourceListFilterProxyModel(resource_dock_);
-    resource_filter_model_->setSourceModel(resource_model_);
-    resource_filter_model_->setFilterCaseSensitivity(Qt::CaseInsensitive);
-    resource_filter_model_->setFilterKeyColumn(0);
-    resource_filter_model_->setRecursiveFilteringEnabled(false);
-    connect(resource_search_edit_, &QLineEdit::textChanged, this, [this](const QString &text) {
-        resource_filter_model_->setFilterFixedString(text);
-        updateResourcePreview();
-    });
-
     auto projectPathFromListProxyIndex = [this](const QModelIndex &proxyIndex) -> QString {
         if (!proxyIndex.isValid() || resource_filter_model_ == nullptr || resource_model_ == nullptr) {
             return QString();
@@ -1157,20 +1097,6 @@ void MainWindow::setupResourceDock()
         return true;
     });
 
-    resource_directory_tree_ = new QTreeView(leftPanel);
-    resource_directory_tree_->setModel(resource_directory_filter_model_);
-    resource_directory_tree_->setHeaderHidden(true);
-    resource_directory_tree_->setAlternatingRowColors(true);
-    resource_directory_tree_->setSelectionMode(QAbstractItemView::SingleSelection);
-    resource_directory_tree_->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    resource_directory_tree_->setContextMenuPolicy(Qt::CustomContextMenu);
-    resource_directory_tree_->setDragEnabled(true);
-    resource_directory_tree_->viewport()->setAcceptDrops(true);
-    resource_directory_tree_->setDropIndicatorShown(true);
-    resource_directory_tree_->setDragDropMode(QAbstractItemView::DragDrop);
-    resource_directory_tree_->setDefaultDropAction(Qt::MoveAction);
-    resource_directory_tree_->setDragDropOverwriteMode(false);
-    resource_directory_tree_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     connect(resource_directory_tree_->selectionModel(), &QItemSelectionModel::selectionChanged, this, [this]() {
         if (resource_directory_tree_ == nullptr ||
             resource_directory_filter_model_ == nullptr ||
@@ -1191,26 +1117,8 @@ void MainWindow::setupResourceDock()
         updateResourcePreview();
     });
 
-    auto *resourceListView = new ResourceListView(rightPanel);
-    resourceListView->setModel(resource_filter_model_);
-    resourceListView->setSelectionMode(QAbstractItemView::SingleSelection);
-    resourceListView->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    resourceListView->setDragEnabled(true);
-    resourceListView->viewport()->setAcceptDrops(true);
-    resourceListView->setDropIndicatorShown(true);
-    resourceListView->setDragDropMode(QAbstractItemView::DragDrop);
-    resourceListView->setDefaultDropAction(Qt::MoveAction);
-    resourceListView->setDragDropOverwriteMode(false);
-    resourceListView->setContextMenuPolicy(Qt::CustomContextMenu);
-    resourceListView->setViewMode(QListView::IconMode);
-    resourceListView->setIconSize(QSize(64, 64));
-    resourceListView->setResizeMode(QListView::Adjust);
-    resourceListView->setMovement(QListView::Static);
-    resourceListView->setGridSize(QSize(104, 92));
-    resourceListView->setWordWrap(true);
-    resourceListView->setUniformItemSizes(true);
+    auto *resourceListView = static_cast<ResourceListView *>(resource_list_);
     resourceListView->setResourceRootPath(context_.projectModule().resourceRootPath());
-    resource_list_ = resourceListView;
     connect(resource_view_icon_button_, &QToolButton::clicked, this, [this]() {
         applyResourceRightViewMode(ResourceRightViewMode::IconGrid, true);
     });
@@ -1565,58 +1473,7 @@ void MainWindow::setupResourceDock()
         }
     });
 
-    resource_preview_label_ = new QLabel(tr("No resource selected."), rightPanel);
-    resource_preview_label_->setFrameShape(QFrame::StyledPanel);
-    resource_preview_label_->setMinimumHeight(110);
-    resource_preview_label_->setMaximumHeight(150);
-    resource_preview_label_->setAlignment(Qt::AlignCenter);
-    resource_preview_label_->setWordWrap(true);
-    resource_preview_label_->setToolTip(tr("Preview of the selected image resource, or details for non-image resources."));
-    resource_preview_label_->setVisible(false);
-
-    resource_preview_info_label_ = new QLabel(QString(), rightPanel);
-    resource_preview_info_label_->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
-    resource_preview_info_label_->setWordWrap(true);
-    resource_preview_info_label_->setMinimumHeight(20);
-
-    auto *topRowLayout = new QHBoxLayout();
-    topRowLayout->setContentsMargins(0, 0, 0, 0);
-    topRowLayout->setSpacing(6);
-    topRowLayout->addWidget(refreshButton, 0);
-    topRowLayout->addWidget(resource_search_edit_, 1);
-    topRowLayout->addWidget(resource_view_icon_button_, 0);
-    topRowLayout->addWidget(resource_view_list_button_, 0);
-
-    auto *secondRowLayout = new QHBoxLayout();
-    secondRowLayout->setContentsMargins(0, 0, 0, 0);
-    secondRowLayout->setSpacing(6);
-    secondRowLayout->addWidget(recent_resource_combo_, 1);
-    secondRowLayout->addWidget(apply_resource_button_, 0);
-
-    auto *actionRowLayout = new QHBoxLayout();
-    actionRowLayout->setContentsMargins(0, 0, 0, 0);
-    actionRowLayout->setSpacing(6);
-    actionRowLayout->addWidget(unused_resources_button_, 0);
-    actionRowLayout->addWidget(locate_resource_button_, 0);
-    actionRowLayout->addWidget(lock_resource_button_, 0);
-    actionRowLayout->addWidget(repair_resources_button_, 0);
-
-    leftLayout->addWidget(resource_directory_tree_);
-
-    rightLayout->addLayout(topRowLayout);
-    rightLayout->addLayout(secondRowLayout);
-    rightLayout->addLayout(actionRowLayout);
-    rightLayout->addWidget(resource_list_, 1);
-    rightLayout->addWidget(resource_preview_info_label_);
-
-    splitter->addWidget(leftPanel);
-    splitter->addWidget(rightPanel);
-    splitter->setStretchFactor(0, 0);
-    splitter->setStretchFactor(1, 1);
-    splitter->setSizes(QList<int>{220, 520});
-
-    layout->addWidget(splitter);
-    resource_dock_->setWidget(container);
+    resource_dock_->setWidget(resource_panel_);
     addDockWidget(Qt::LeftDockWidgetArea, resource_dock_);
     window_menu_->addAction(resource_dock_->toggleViewAction());
 }
@@ -5524,4 +5381,5 @@ void MainWindow::closeEvent(QCloseEvent *event)
     saveWorkspaceLayout();
     QMainWindow::closeEvent(event);
 }
+
 
