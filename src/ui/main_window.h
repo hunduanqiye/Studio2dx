@@ -36,6 +36,7 @@ struct ProjectOperationResult;
 class ApplicationContext;
 class CanvasView;
 class HierarchyPanel;
+class InspectorPanel;
 
 class MainWindow : public QMainWindow
 {
@@ -261,9 +262,7 @@ private:
     QPushButton *locate_resource_button_ = nullptr;
     QPushButton *lock_resource_button_ = nullptr;
     QPushButton *repair_resources_button_ = nullptr;
-    QWidget *inspector_content_ = nullptr;
-    QWidget *inspector_sections_container_ = nullptr;
-    QVBoxLayout *inspector_sections_layout_ = nullptr;
+    InspectorPanel *inspector_panel_ = nullptr;
     QMenu *file_menu_ = nullptr;
     QMenu *edit_menu_ = nullptr;
     QMenu *node_menu_ = nullptr;

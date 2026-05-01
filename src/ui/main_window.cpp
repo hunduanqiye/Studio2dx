@@ -94,6 +94,7 @@
 #include "modules/project/project_config.h"
 #include "modules/project/project_operation_result.h"
 #include "ui/hierarchy_panel.h"
+#include "ui/inspector_panel.h"
 
 namespace
 {
@@ -923,19 +924,8 @@ void MainWindow::setupInspectorDock()
     inspector_dock_ = new QDockWidget(tr("Inspector"), this);
     inspector_dock_->setObjectName("InspectorDock");
     inspector_dock_->setFeatures(QDockWidget::DockWidgetClosable | QDockWidget::DockWidgetMovable | QDockWidget::DockWidgetFloatable);
-    inspector_content_ = new QWidget(inspector_dock_);
-    auto *spinWheelGuard = new InspectorSpinWheelGuard(inspector_content_);
-    spinWheelGuard->attach(inspector_content_);
-    auto *layout = new QVBoxLayout(inspector_content_);
-    layout->setContentsMargins(10, 10, 10, 10);
-    layout->setSpacing(8);
-    inspector_sections_container_ = new QWidget(inspector_content_);
-    inspector_sections_layout_ = new QVBoxLayout(inspector_sections_container_);
-    inspector_sections_layout_->setContentsMargins(0, 0, 0, 0);
-    inspector_sections_layout_->setSpacing(8);
-    layout->addWidget(inspector_sections_container_);
-    layout->addStretch(1);
-    inspector_dock_->setWidget(wrapWithScrollArea(inspector_content_, inspector_dock_));
+    inspector_panel_ = new InspectorPanel(inspector_dock_);
+    inspector_dock_->setWidget(inspector_panel_);
     addDockWidget(Qt::RightDockWidgetArea, inspector_dock_);
     window_menu_->addAction(inspector_dock_->toggleViewAction());
 }
@@ -2288,14 +2278,14 @@ void MainWindow::syncHierarchySelection()
 
 void MainWindow::updateInspectorPanel()
 {
-    if (inspector_sections_layout_ == nullptr || inspector_sections_container_ == nullptr) {
+    if (inspector_panel_->sectionsLayout() == nullptr || inspector_panel_->sectionsContainer() == nullptr) {
         return;
     }
 
-    clearLayoutItems(inspector_sections_layout_);
+    clearLayoutItems(inspector_panel_->sectionsLayout());
 
     auto makeSection = [this](const QString &title, const QString &key, bool defaultExpanded) {
-        auto *section = new QWidget(inspector_sections_container_);
+        auto *section = new QWidget(inspector_panel_->sectionsContainer());
         auto *sectionLayout = new QVBoxLayout(section);
         sectionLayout->setContentsMargins(0, 0, 0, 0);
         sectionLayout->setSpacing(0);
@@ -2330,7 +2320,7 @@ void MainWindow::updateInspectorPanel()
         sectionLayout->addWidget(header);
         sectionLayout->addWidget(body);
         section->setVisible(false);
-        inspector_sections_layout_->addWidget(section);
+        inspector_panel_->sectionsLayout()->addWidget(section);
         return std::pair<QWidget *, QFormLayout *>(section, bodyLayout);
     };
 
@@ -2376,12 +2366,12 @@ void MainWindow::updateInspectorPanel()
 
     const NodeModel *selectedNode = context_.documentModule().selectedNode();
     if (selectedNode == nullptr) {
-        addInspectorRow(tr("State"), new QLabel(tr("No node selected."), inspector_content_));
+        addInspectorRow(tr("State"), new QLabel(tr("No node selected."), inspector_panel_->contentWidget()));
         return;
     }
 
     if (selectedNode->abnormal) {
-        auto *abnormalLabel = new QLabel(selectedNode->abnormalReason, inspector_content_);
+        auto *abnormalLabel = new QLabel(selectedNode->abnormalReason, inspector_panel_->contentWidget());
         abnormalLabel->setWordWrap(true);
         addInspectorRow(tr("Abnormal"), abnormalLabel);
     }
@@ -2443,13 +2433,13 @@ void MainWindow::updateInspectorPanel()
             return QString("-");
         };
 
-        auto *favoritesLabel = new QLabel(tr("Configured in File > Favorite Properties"), inspector_content_);
+        auto *favoritesLabel = new QLabel(tr("Configured in File > Favorite Properties"), inspector_panel_->contentWidget());
         favoritesLabel->setWordWrap(true);
         addInspectorRow(tr("Favorites"), favoritesLabel);
         for (const QString &propertyName : favoriteProperties) {
             addInspectorRow(
                 tr("Favorite %1").arg(propertyName),
-                new QLabel(favoriteValue(propertyName), inspector_content_));
+                new QLabel(favoriteValue(propertyName), inspector_panel_->contentWidget()));
         }
     }
 
@@ -2468,11 +2458,11 @@ void MainWindow::updateInspectorPanel()
         }
 
         if (selectedNodes.isEmpty()) {
-            addInspectorRow(tr("State"), new QLabel(tr("No editable nodes selected."), inspector_content_));
+            addInspectorRow(tr("State"), new QLabel(tr("No editable nodes selected."), inspector_panel_->contentWidget()));
             return;
         }
 
-        auto *stateLabel = new QLabel(tr("%1 nodes selected").arg(selectedNodes.size()), inspector_content_);
+        auto *stateLabel = new QLabel(tr("%1 nodes selected").arg(selectedNodes.size()), inspector_panel_->contentWidget());
 
         QString typeLabel = selectedNodes.first()->type;
         for (const NodeModel *node : selectedNodes) {
@@ -2482,7 +2472,7 @@ void MainWindow::updateInspectorPanel()
             }
         }
 
-        auto *visibleCheck = new QCheckBox(inspector_content_);
+        auto *visibleCheck = new QCheckBox(inspector_panel_->contentWidget());
         visibleCheck->setTristate(true);
         bool firstVisible = selectedNodes.first()->visible;
         bool mixedVisible = false;
@@ -2499,7 +2489,7 @@ void MainWindow::updateInspectorPanel()
                 tr("Update Visibility Failed"));
         });
 
-        auto *opacitySpin = new QSpinBox(inspector_content_);
+        auto *opacitySpin = new QSpinBox(inspector_panel_->contentWidget());
         opacitySpin->setRange(0, 255);
         opacitySpin->setKeyboardTracking(false);
         opacitySpin->setValue(selectedNode->opacity);
@@ -2509,7 +2499,7 @@ void MainWindow::updateInspectorPanel()
                 tr("Update Opacity Failed"));
         });
 
-        auto *tagSpin = new QSpinBox(inspector_content_);
+        auto *tagSpin = new QSpinBox(inspector_panel_->contentWidget());
         tagSpin->setRange(-999999999, 999999999);
         tagSpin->setKeyboardTracking(false);
         tagSpin->setValue(selectedNode->tag);
@@ -2519,7 +2509,7 @@ void MainWindow::updateInspectorPanel()
                 tr("Update Tag Failed"));
         });
 
-        auto *zOrderSpin = new QSpinBox(inspector_content_);
+        auto *zOrderSpin = new QSpinBox(inspector_panel_->contentWidget());
         zOrderSpin->setRange(-999999999, 999999999);
         zOrderSpin->setKeyboardTracking(false);
         zOrderSpin->setValue(selectedNode->zOrder);
@@ -2530,7 +2520,7 @@ void MainWindow::updateInspectorPanel()
         });
 
         auto makeDoubleSpin = [this](double value) {
-            auto *spin = new QDoubleSpinBox(inspector_content_);
+            auto *spin = new QDoubleSpinBox(inspector_panel_->contentWidget());
             spin->setRange(-999999.0, 999999.0);
             spin->setDecimals(3);
             spin->setKeyboardTracking(false);
@@ -2602,7 +2592,7 @@ void MainWindow::updateInspectorPanel()
         });
 
         addInspectorRow(tr("State"), stateLabel);
-        addInspectorRow(tr("Type"), new QLabel(typeLabel, inspector_content_));
+        addInspectorRow(tr("Type"), new QLabel(typeLabel, inspector_panel_->contentWidget()));
         addInspectorRow(tr("Tag"), tagSpin);
         addInspectorRow(tr("Z Order"), zOrderSpin);
         addInspectorRow(tr("X"), xSpin);
@@ -2619,14 +2609,14 @@ void MainWindow::updateInspectorPanel()
         return;
     }
 
-    auto *nameEdit = new QLineEdit(selectedNode->name, inspector_content_);
+    auto *nameEdit = new QLineEdit(selectedNode->name, inspector_panel_->contentWidget());
     connect(nameEdit, &QLineEdit::editingFinished, this, [this, nameEdit, nodeId = selectedNode->nodeId]() {
         handleDocumentResult(
             context_.commandModule().renameNode(nodeId, nameEdit->text()),
             tr("Rename Node Failed"));
     });
 
-    auto *visibleCheck = new QCheckBox(inspector_content_);
+    auto *visibleCheck = new QCheckBox(inspector_panel_->contentWidget());
     visibleCheck->setChecked(selectedNode->visible);
     connect(visibleCheck, &QCheckBox::toggled, this, [this, nodeId = selectedNode->nodeId](bool checked) {
         handleDocumentResult(
@@ -2634,7 +2624,7 @@ void MainWindow::updateInspectorPanel()
             tr("Update Visibility Failed"));
     });
 
-    auto *lockedCheck = new QCheckBox(inspector_content_);
+    auto *lockedCheck = new QCheckBox(inspector_panel_->contentWidget());
     lockedCheck->setChecked(selectedNode->locked);
     lockedCheck->setEnabled(selectedNode->nodeId != "root");
     connect(lockedCheck, &QCheckBox::toggled, this, [this, nodeId = selectedNode->nodeId](bool checked) {
@@ -2643,7 +2633,7 @@ void MainWindow::updateInspectorPanel()
             tr("Update Lock Failed"));
     });
 
-    auto *opacitySpin = new QSpinBox(inspector_content_);
+    auto *opacitySpin = new QSpinBox(inspector_panel_->contentWidget());
     opacitySpin->setRange(0, 255);
     opacitySpin->setKeyboardTracking(false);
     opacitySpin->setValue(selectedNode->opacity);
@@ -2653,7 +2643,7 @@ void MainWindow::updateInspectorPanel()
             tr("Update Opacity Failed"));
     });
 
-    auto *cascadeOpacityCheck = new QCheckBox(inspector_content_);
+    auto *cascadeOpacityCheck = new QCheckBox(inspector_panel_->contentWidget());
     cascadeOpacityCheck->setChecked(selectedNode->cascadeOpacityEnabled);
     connect(cascadeOpacityCheck, &QCheckBox::toggled, this, [this, nodeId = selectedNode->nodeId](bool checked) {
         handleDocumentResult(
@@ -2661,14 +2651,14 @@ void MainWindow::updateInspectorPanel()
             tr("Update Cascade Opacity Failed"));
     });
 
-    auto *idEdit = new QLineEdit(selectedNode->id, inspector_content_);
+    auto *idEdit = new QLineEdit(selectedNode->id, inspector_panel_->contentWidget());
     connect(idEdit, &QLineEdit::editingFinished, this, [this, idEdit, nodeId = selectedNode->nodeId]() {
         handleDocumentResult(
             context_.commandModule().setNodeBusinessId(nodeId, idEdit->text()),
             tr("Update Business ID Failed"));
     });
 
-    auto *tagSpin = new QSpinBox(inspector_content_);
+    auto *tagSpin = new QSpinBox(inspector_panel_->contentWidget());
     tagSpin->setRange(-999999999, 999999999);
     tagSpin->setKeyboardTracking(false);
     tagSpin->setValue(selectedNode->tag);
@@ -2678,7 +2668,7 @@ void MainWindow::updateInspectorPanel()
             tr("Update Tag Failed"));
     });
 
-    auto *zOrderSpin = new QSpinBox(inspector_content_);
+    auto *zOrderSpin = new QSpinBox(inspector_panel_->contentWidget());
     zOrderSpin->setRange(-999999999, 999999999);
     zOrderSpin->setKeyboardTracking(false);
     zOrderSpin->setValue(selectedNode->zOrder);
@@ -2688,7 +2678,7 @@ void MainWindow::updateInspectorPanel()
             tr("Update Z Order Failed"));
     });
 
-    auto *xSpin = new QDoubleSpinBox(inspector_content_);
+    auto *xSpin = new QDoubleSpinBox(inspector_panel_->contentWidget());
     xSpin->setRange(-999999.0, 999999.0);
     xSpin->setDecimals(2);
     xSpin->setKeyboardTracking(false);
@@ -2699,7 +2689,7 @@ void MainWindow::updateInspectorPanel()
             tr("Update Position X Failed"));
     });
 
-    auto *ySpin = new QDoubleSpinBox(inspector_content_);
+    auto *ySpin = new QDoubleSpinBox(inspector_panel_->contentWidget());
     ySpin->setRange(-999999.0, 999999.0);
     ySpin->setDecimals(2);
     ySpin->setKeyboardTracking(false);
@@ -2710,7 +2700,7 @@ void MainWindow::updateInspectorPanel()
             tr("Update Position Y Failed"));
     });
 
-    auto *scaleXSpin = new QDoubleSpinBox(inspector_content_);
+    auto *scaleXSpin = new QDoubleSpinBox(inspector_panel_->contentWidget());
     scaleXSpin->setRange(-9999.0, 9999.0);
     scaleXSpin->setDecimals(3);
     scaleXSpin->setKeyboardTracking(false);
@@ -2721,7 +2711,7 @@ void MainWindow::updateInspectorPanel()
             tr("Update Scale X Failed"));
     });
 
-    auto *scaleYSpin = new QDoubleSpinBox(inspector_content_);
+    auto *scaleYSpin = new QDoubleSpinBox(inspector_panel_->contentWidget());
     scaleYSpin->setRange(-9999.0, 9999.0);
     scaleYSpin->setDecimals(3);
     scaleYSpin->setKeyboardTracking(false);
@@ -2732,7 +2722,7 @@ void MainWindow::updateInspectorPanel()
             tr("Update Scale Y Failed"));
     });
 
-    auto *rotationSpin = new QDoubleSpinBox(inspector_content_);
+    auto *rotationSpin = new QDoubleSpinBox(inspector_panel_->contentWidget());
     rotationSpin->setRange(-360000.0, 360000.0);
     rotationSpin->setDecimals(2);
     rotationSpin->setKeyboardTracking(false);
@@ -2743,7 +2733,7 @@ void MainWindow::updateInspectorPanel()
             tr("Update Rotation Failed"));
     });
 
-    auto *widthSpin = new QDoubleSpinBox(inspector_content_);
+    auto *widthSpin = new QDoubleSpinBox(inspector_panel_->contentWidget());
     widthSpin->setRange(-999999.0, 999999.0);
     widthSpin->setDecimals(2);
     widthSpin->setKeyboardTracking(false);
@@ -2754,7 +2744,7 @@ void MainWindow::updateInspectorPanel()
             tr("Update Width Failed"));
     });
 
-    auto *heightSpin = new QDoubleSpinBox(inspector_content_);
+    auto *heightSpin = new QDoubleSpinBox(inspector_panel_->contentWidget());
     heightSpin->setRange(-999999.0, 999999.0);
     heightSpin->setDecimals(2);
     heightSpin->setKeyboardTracking(false);
@@ -2765,7 +2755,7 @@ void MainWindow::updateInspectorPanel()
             tr("Update Height Failed"));
     });
 
-    auto *anchorXSpin = new QDoubleSpinBox(inspector_content_);
+    auto *anchorXSpin = new QDoubleSpinBox(inspector_panel_->contentWidget());
     anchorXSpin->setRange(-999.0, 999.0);
     anchorXSpin->setDecimals(3);
     anchorXSpin->setKeyboardTracking(false);
@@ -2776,7 +2766,7 @@ void MainWindow::updateInspectorPanel()
             tr("Update Anchor X Failed"));
     });
 
-    auto *anchorYSpin = new QDoubleSpinBox(inspector_content_);
+    auto *anchorYSpin = new QDoubleSpinBox(inspector_panel_->contentWidget());
     anchorYSpin->setRange(-999.0, 999.0);
     anchorYSpin->setDecimals(3);
     anchorYSpin->setKeyboardTracking(false);
@@ -2788,8 +2778,8 @@ void MainWindow::updateInspectorPanel()
     });
 
     addInspectorRow(tr("Name"), nameEdit);
-    addInspectorRow(tr("Type"), new QLabel(selectedNode->type, inspector_content_));
-    addInspectorRow(tr("Node ID"), new QLabel(selectedNode->nodeId, inspector_content_));
+    addInspectorRow(tr("Type"), new QLabel(selectedNode->type, inspector_panel_->contentWidget()));
+    addInspectorRow(tr("Node ID"), new QLabel(selectedNode->nodeId, inspector_panel_->contentWidget()));
     addInspectorRow(tr("Business ID"), idEdit);
     addInspectorRow(tr("Tag"), tagSpin);
     addInspectorRow(tr("Z Order"), zOrderSpin);
@@ -2809,7 +2799,7 @@ void MainWindow::updateInspectorPanel()
 
     auto makeColorEditor = [this, nodeId = selectedNode->nodeId](const QJsonObject &source, const QString &fieldName) {
         QJsonObject color = source.value(fieldName).toObject();
-        auto *container = new QWidget(inspector_content_);
+        auto *container = new QWidget(inspector_panel_->contentWidget());
         auto *layout = new QHBoxLayout(container);
         layout->setContentsMargins(0, 0, 0, 0);
         layout->setSpacing(6);
@@ -2853,7 +2843,7 @@ void MainWindow::updateInspectorPanel()
                                 const QString &fieldName,
                                 const QString &failureTitle) {
         QJsonObject insets = source.value(fieldName).toObject();
-        auto *container = new QWidget(inspector_content_);
+        auto *container = new QWidget(inspector_panel_->contentWidget());
         auto *layout = new QHBoxLayout(container);
         layout->setContentsMargins(0, 0, 0, 0);
         layout->setSpacing(6);
@@ -2902,7 +2892,7 @@ void MainWindow::updateInspectorPanel()
                                     const QString &fieldName,
                                     const QString &failureTitle) {
         QJsonObject size = source.value(fieldName).toObject();
-        auto *container = new QWidget(inspector_content_);
+        auto *container = new QWidget(inspector_panel_->contentWidget());
         auto *layout = new QHBoxLayout(container);
         layout->setContentsMargins(0, 0, 0, 0);
         layout->setSpacing(6);
@@ -2941,7 +2931,7 @@ void MainWindow::updateInspectorPanel()
                                const QStringList &values,
                                const QString &currentValue,
                                const QString &failureTitle) {
-        auto *combo = new QComboBox(inspector_content_);
+        auto *combo = new QComboBox(inspector_panel_->contentWidget());
         combo->addItems(values);
         const int currentIndex = values.indexOf(currentValue);
         combo->setCurrentIndex(currentIndex >= 0 ? currentIndex : 0);
@@ -2965,7 +2955,7 @@ void MainWindow::updateInspectorPanel()
             const QString &initialValue,
             const QString &failureTitle,
             const std::function<DocumentOperationResult(const QString &)> &submitResource) -> QLineEdit * {
-        auto *resourceEdit = new ResourceDropLineEdit(inspector_content_);
+        auto *resourceEdit = new ResourceDropLineEdit(inspector_panel_->contentWidget());
         resourceEdit->setText(initialValue);
         resourceEdit->setResourceRootPath(context_.projectModule().resourceRootPath());
         resourceEdit->setDropErrorHandler([this](const QString &message) {
@@ -3002,7 +2992,7 @@ void MainWindow::updateInspectorPanel()
             return nullptr;
         }
 
-        auto *container = new QWidget(inspector_content_);
+        auto *container = new QWidget(inspector_panel_->contentWidget());
         auto *layout = new QHBoxLayout(container);
         layout->setContentsMargins(0, 0, 0, 0);
         layout->setSpacing(8);
@@ -3067,7 +3057,7 @@ void MainWindow::updateInspectorPanel()
     };
 
     if (selectedNode->type == "Label") {
-        auto *textEdit = new QLineEdit(selectedNode->rawObject.value("text").toString(), inspector_content_);
+        auto *textEdit = new QLineEdit(selectedNode->rawObject.value("text").toString(), inspector_panel_->contentWidget());
         connect(textEdit, &QLineEdit::editingFinished, this, [this, textEdit, nodeId = selectedNode->nodeId]() {
             handleDocumentResult(
                 context_.commandModule().setNodeText(nodeId, textEdit->text()),
@@ -3075,13 +3065,13 @@ void MainWindow::updateInspectorPanel()
         });
         addInspectorRow(tr("Text"), textEdit);
 
-        auto *fontNameEdit = new QLineEdit(selectedNode->rawObject.value("fontName").toString(), inspector_content_);
+        auto *fontNameEdit = new QLineEdit(selectedNode->rawObject.value("fontName").toString(), inspector_panel_->contentWidget());
         connect(fontNameEdit, &QLineEdit::editingFinished, this, [this, fontNameEdit, nodeId = selectedNode->nodeId]() {
             handleDocumentResult(
                 context_.commandModule().setNodeStringField(nodeId, "fontName", fontNameEdit->text()),
                 tr("Update Font Name Failed"));
         });
-        auto *fontSizeSpin = new QSpinBox(inspector_content_);
+        auto *fontSizeSpin = new QSpinBox(inspector_panel_->contentWidget());
         fontSizeSpin->setRange(1, 9999);
         fontSizeSpin->setKeyboardTracking(false);
         fontSizeSpin->setValue(selectedNode->rawObject.value("fontSize").toInt(24));
@@ -3117,7 +3107,7 @@ void MainWindow::updateInspectorPanel()
                     return applyResourceToNodeWithSpriteAutoSize(nodeId, resourcePath);
                 });
         } else {
-            resourceEdit = new QLineEdit(selectedNode->rawObject.value("resource").toString(), inspector_content_);
+            resourceEdit = new QLineEdit(selectedNode->rawObject.value("resource").toString(), inspector_panel_->contentWidget());
             connect(resourceEdit, &QLineEdit::editingFinished, this, [this, resourceEdit, nodeId = selectedNode->nodeId, handleResourceEditResult]() {
                 handleResourceEditResult(
                     context_.commandModule().setNodeResource(nodeId, resourceEdit->text()),
@@ -3126,7 +3116,7 @@ void MainWindow::updateInspectorPanel()
         }
         addInspectorRow(tr("Resource"), resourceEdit);
         if (selectedNode->type == "Sprite") {
-            auto *resetSizeButton = new QPushButton(tr("Reset To Image Size"), inspector_content_);
+            auto *resetSizeButton = new QPushButton(tr("Reset To Image Size"), inspector_panel_->contentWidget());
             const QSize imageSize = resolveImagePixelSizeForResource(selectedNode->rawObject.value("resource").toString());
             if (imageSize.isEmpty()) {
                 resetSizeButton->setEnabled(false);
@@ -3147,7 +3137,7 @@ void MainWindow::updateInspectorPanel()
         addInspectorRow(tr("Color"), makeColorEditor(selectedNode->rawObject, "color"));
 
         if (selectedNode->type == "ImageView") {
-            auto *scale9Check = new QCheckBox(inspector_content_);
+            auto *scale9Check = new QCheckBox(inspector_panel_->contentWidget());
             scale9Check->setChecked(selectedNode->rawObject.value("scale9Enabled").toBool(false));
             connect(scale9Check, &QCheckBox::toggled, this, [this, nodeId = selectedNode->nodeId](bool checked) {
                 handleDocumentResult(
@@ -3187,7 +3177,7 @@ void MainWindow::updateInspectorPanel()
             });
         addInspectorRow(tr("Disabled Resource"), disabledResourceEdit);
 
-        auto *titleTextEdit = new QLineEdit(selectedNode->rawObject.value("titleText").toString(), inspector_content_);
+        auto *titleTextEdit = new QLineEdit(selectedNode->rawObject.value("titleText").toString(), inspector_panel_->contentWidget());
         connect(titleTextEdit, &QLineEdit::editingFinished, this, [this, titleTextEdit, nodeId = selectedNode->nodeId]() {
             handleDocumentResult(
                 context_.commandModule().setButtonTitleText(nodeId, titleTextEdit->text()),
@@ -3195,14 +3185,14 @@ void MainWindow::updateInspectorPanel()
         });
         addInspectorRow(tr("Title Text"), titleTextEdit);
 
-        auto *scale9Check = new QCheckBox(inspector_content_);
+        auto *scale9Check = new QCheckBox(inspector_panel_->contentWidget());
         scale9Check->setChecked(selectedNode->rawObject.value("scale9Enabled").toBool(false));
         connect(scale9Check, &QCheckBox::toggled, this, [this, nodeId = selectedNode->nodeId](bool checked) {
             handleDocumentResult(
                 context_.commandModule().setNodeBoolField(nodeId, "scale9Enabled", checked),
                 tr("Update Scale9 Failed"));
         });
-        auto *titleFontNameEdit = new QLineEdit(selectedNode->rawObject.value("titleFontName").toString(), inspector_content_);
+        auto *titleFontNameEdit = new QLineEdit(selectedNode->rawObject.value("titleFontName").toString(), inspector_panel_->contentWidget());
         connect(
             titleFontNameEdit,
             &QLineEdit::editingFinished,
@@ -3212,7 +3202,7 @@ void MainWindow::updateInspectorPanel()
                     context_.commandModule().setNodeStringField(nodeId, "titleFontName", titleFontNameEdit->text()),
                     tr("Update Title Font Name Failed"));
             });
-        auto *titleFontSizeSpin = new QSpinBox(inspector_content_);
+        auto *titleFontSizeSpin = new QSpinBox(inspector_panel_->contentWidget());
         titleFontSizeSpin->setRange(1, 9999);
         titleFontSizeSpin->setKeyboardTracking(false);
         titleFontSizeSpin->setValue(selectedNode->rawObject.value("titleFontSize").toInt(24));
@@ -3233,7 +3223,7 @@ void MainWindow::updateInspectorPanel()
         }
     } else if (selectedNode->type == "Layout") {
         auto *backgroundResourceEdit =
-            new QLineEdit(selectedNode->rawObject.value("backgroundResource").toString(), inspector_content_);
+            new QLineEdit(selectedNode->rawObject.value("backgroundResource").toString(), inspector_panel_->contentWidget());
         connect(
             backgroundResourceEdit,
             &QLineEdit::editingFinished,
@@ -3245,14 +3235,14 @@ void MainWindow::updateInspectorPanel()
             });
         addInspectorRow(tr("Background Resource"), backgroundResourceEdit);
 
-        auto *clippingCheck = new QCheckBox(inspector_content_);
+        auto *clippingCheck = new QCheckBox(inspector_panel_->contentWidget());
         clippingCheck->setChecked(selectedNode->rawObject.value("clippingEnabled").toBool(false));
         connect(clippingCheck, &QCheckBox::toggled, this, [this, nodeId = selectedNode->nodeId](bool checked) {
             handleDocumentResult(
                 context_.commandModule().setNodeBoolField(nodeId, "clippingEnabled", checked),
                 tr("Update Clipping Failed"));
         });
-        auto *backgroundScale9Check = new QCheckBox(inspector_content_);
+        auto *backgroundScale9Check = new QCheckBox(inspector_panel_->contentWidget());
         backgroundScale9Check->setChecked(selectedNode->rawObject.value("backgroundScale9Enabled").toBool(false));
         connect(backgroundScale9Check, &QCheckBox::toggled, this, [this, nodeId = selectedNode->nodeId](bool checked) {
             handleDocumentResult(
@@ -3279,7 +3269,7 @@ void MainWindow::updateInspectorPanel()
         }
     } else if (selectedNode->type == "ScrollView") {
         auto *backgroundResourceEdit =
-            new QLineEdit(selectedNode->rawObject.value("backgroundResource").toString(), inspector_content_);
+            new QLineEdit(selectedNode->rawObject.value("backgroundResource").toString(), inspector_panel_->contentWidget());
         connect(
             backgroundResourceEdit,
             &QLineEdit::editingFinished,
@@ -3302,7 +3292,7 @@ void MainWindow::updateInspectorPanel()
                 selectedNode->rawObject.value("direction").toString("vertical"),
                 tr("Update Scroll Direction Failed")));
 
-        auto *bounceCheck = new QCheckBox(inspector_content_);
+        auto *bounceCheck = new QCheckBox(inspector_panel_->contentWidget());
         bounceCheck->setChecked(selectedNode->rawObject.value("bounceEnabled").toBool(false));
         connect(bounceCheck, &QCheckBox::toggled, this, [this, nodeId = selectedNode->nodeId](bool checked) {
             handleDocumentResult(
@@ -3311,7 +3301,7 @@ void MainWindow::updateInspectorPanel()
         });
         addInspectorRow(tr("Bounce Enabled"), bounceCheck);
 
-        auto *scrollBarCheck = new QCheckBox(inspector_content_);
+        auto *scrollBarCheck = new QCheckBox(inspector_panel_->contentWidget());
         scrollBarCheck->setChecked(selectedNode->rawObject.value("scrollBarEnabled").toBool(true));
         connect(scrollBarCheck, &QCheckBox::toggled, this, [this, nodeId = selectedNode->nodeId](bool checked) {
             handleDocumentResult(
@@ -3320,7 +3310,7 @@ void MainWindow::updateInspectorPanel()
         });
         addInspectorRow(tr("Scroll Bar Enabled"), scrollBarCheck);
 
-        auto *clippingCheck = new QCheckBox(inspector_content_);
+        auto *clippingCheck = new QCheckBox(inspector_panel_->contentWidget());
         clippingCheck->setChecked(selectedNode->rawObject.value("clippingEnabled").toBool(true));
         connect(clippingCheck, &QCheckBox::toggled, this, [this, nodeId = selectedNode->nodeId](bool checked) {
             handleDocumentResult(
@@ -3347,7 +3337,7 @@ void MainWindow::updateInspectorPanel()
                 selectedNode->rawObject.value("gravity").toString("center"),
                 tr("Update List Gravity Failed")));
 
-        auto *itemMarginSpin = new QSpinBox(inspector_content_);
+        auto *itemMarginSpin = new QSpinBox(inspector_panel_->contentWidget());
         itemMarginSpin->setRange(0, 999999);
         itemMarginSpin->setKeyboardTracking(false);
         itemMarginSpin->setValue(selectedNode->rawObject.value("itemMargin").toInt(0));
@@ -3358,7 +3348,7 @@ void MainWindow::updateInspectorPanel()
         });
         addInspectorRow(tr("Item Margin"), itemMarginSpin);
 
-        auto *bounceCheck = new QCheckBox(inspector_content_);
+        auto *bounceCheck = new QCheckBox(inspector_panel_->contentWidget());
         bounceCheck->setChecked(selectedNode->rawObject.value("bounceEnabled").toBool(false));
         connect(bounceCheck, &QCheckBox::toggled, this, [this, nodeId = selectedNode->nodeId](bool checked) {
             handleDocumentResult(
@@ -3367,7 +3357,7 @@ void MainWindow::updateInspectorPanel()
         });
         addInspectorRow(tr("Bounce Enabled"), bounceCheck);
 
-        auto *scrollBarCheck = new QCheckBox(inspector_content_);
+        auto *scrollBarCheck = new QCheckBox(inspector_panel_->contentWidget());
         scrollBarCheck->setChecked(selectedNode->rawObject.value("scrollBarEnabled").toBool(true));
         connect(scrollBarCheck, &QCheckBox::toggled, this, [this, nodeId = selectedNode->nodeId](bool checked) {
             handleDocumentResult(
@@ -3376,7 +3366,7 @@ void MainWindow::updateInspectorPanel()
         });
         addInspectorRow(tr("Scroll Bar Enabled"), scrollBarCheck);
 
-        auto *clippingCheck = new QCheckBox(inspector_content_);
+        auto *clippingCheck = new QCheckBox(inspector_panel_->contentWidget());
         clippingCheck->setChecked(selectedNode->rawObject.value("clippingEnabled").toBool(true));
         connect(clippingCheck, &QCheckBox::toggled, this, [this, nodeId = selectedNode->nodeId](bool checked) {
             handleDocumentResult(
@@ -3393,7 +3383,7 @@ void MainWindow::updateInspectorPanel()
                 selectedNode->rawObject.value("direction").toString("horizontal"),
                 tr("Update Page Direction Failed")));
 
-        auto *pageIndexSpin = new QSpinBox(inspector_content_);
+        auto *pageIndexSpin = new QSpinBox(inspector_panel_->contentWidget());
         pageIndexSpin->setRange(0, 999999);
         pageIndexSpin->setKeyboardTracking(false);
         pageIndexSpin->setValue(selectedNode->rawObject.value("pageIndex").toInt(0));
@@ -3404,7 +3394,7 @@ void MainWindow::updateInspectorPanel()
         });
         addInspectorRow(tr("Page Index"), pageIndexSpin);
 
-        auto *bounceCheck = new QCheckBox(inspector_content_);
+        auto *bounceCheck = new QCheckBox(inspector_panel_->contentWidget());
         bounceCheck->setChecked(selectedNode->rawObject.value("bounceEnabled").toBool(false));
         connect(bounceCheck, &QCheckBox::toggled, this, [this, nodeId = selectedNode->nodeId](bool checked) {
             handleDocumentResult(
@@ -3413,7 +3403,7 @@ void MainWindow::updateInspectorPanel()
         });
         addInspectorRow(tr("Bounce Enabled"), bounceCheck);
 
-        auto *indicatorCheck = new QCheckBox(inspector_content_);
+        auto *indicatorCheck = new QCheckBox(inspector_panel_->contentWidget());
         indicatorCheck->setChecked(selectedNode->rawObject.value("indicatorEnabled").toBool(false));
         connect(indicatorCheck, &QCheckBox::toggled, this, [this, nodeId = selectedNode->nodeId](bool checked) {
             handleDocumentResult(
@@ -3422,7 +3412,7 @@ void MainWindow::updateInspectorPanel()
         });
         addInspectorRow(tr("Indicator Enabled"), indicatorCheck);
     } else if (selectedNode->type == "LoadingBar") {
-        auto *resourceEdit = new QLineEdit(selectedNode->rawObject.value("resource").toString(), inspector_content_);
+        auto *resourceEdit = new QLineEdit(selectedNode->rawObject.value("resource").toString(), inspector_panel_->contentWidget());
         connect(resourceEdit, &QLineEdit::editingFinished, this, [this, resourceEdit, nodeId = selectedNode->nodeId, handleResourceEditResult]() {
             handleResourceEditResult(
                 context_.commandModule().setNodeResource(nodeId, resourceEdit->text()),
@@ -3430,7 +3420,7 @@ void MainWindow::updateInspectorPanel()
         });
         addInspectorRow(tr("Resource"), resourceEdit);
 
-        auto *percentSpin = new QSpinBox(inspector_content_);
+        auto *percentSpin = new QSpinBox(inspector_panel_->contentWidget());
         percentSpin->setRange(0, 100);
         percentSpin->setKeyboardTracking(false);
         percentSpin->setValue(selectedNode->rawObject.value("percent").toInt(100));
@@ -3448,7 +3438,7 @@ void MainWindow::updateInspectorPanel()
                 selectedNode->rawObject.value("direction").toString("leftToRight"),
                 tr("Update Loading Direction Failed")));
 
-        auto *scale9Check = new QCheckBox(inspector_content_);
+        auto *scale9Check = new QCheckBox(inspector_panel_->contentWidget());
         scale9Check->setChecked(selectedNode->rawObject.value("scale9Enabled").toBool(false));
         connect(scale9Check, &QCheckBox::toggled, this, [this, nodeId = selectedNode->nodeId](bool checked) {
             handleDocumentResult(
@@ -3469,7 +3459,7 @@ void MainWindow::updateInspectorPanel()
             {"progressResource", tr("Progress Resource")},
             {"thumbResource", tr("Thumb Resource")}};
         for (const auto &row : resourceRows) {
-            auto *resourceEdit = new QLineEdit(selectedNode->rawObject.value(row.first).toString(), inspector_content_);
+            auto *resourceEdit = new QLineEdit(selectedNode->rawObject.value(row.first).toString(), inspector_panel_->contentWidget());
             connect(
                 resourceEdit,
                 &QLineEdit::editingFinished,
@@ -3482,7 +3472,7 @@ void MainWindow::updateInspectorPanel()
             addInspectorRow(row.second, resourceEdit);
         }
 
-        auto *percentSpin = new QSpinBox(inspector_content_);
+        auto *percentSpin = new QSpinBox(inspector_panel_->contentWidget());
         percentSpin->setRange(0, 100);
         percentSpin->setKeyboardTracking(false);
         percentSpin->setValue(selectedNode->rawObject.value("percent").toInt(50));
@@ -3493,7 +3483,7 @@ void MainWindow::updateInspectorPanel()
         });
         addInspectorRow(tr("Percent"), percentSpin);
 
-        auto *scale9Check = new QCheckBox(inspector_content_);
+        auto *scale9Check = new QCheckBox(inspector_panel_->contentWidget());
         scale9Check->setChecked(selectedNode->rawObject.value("scale9Enabled").toBool(false));
         connect(scale9Check, &QCheckBox::toggled, this, [this, nodeId = selectedNode->nodeId](bool checked) {
             handleDocumentResult(
@@ -3515,7 +3505,7 @@ void MainWindow::updateInspectorPanel()
             {"backgroundDisabledResource", tr("Disabled Background")},
             {"crossDisabledResource", tr("Disabled Cross")}};
         for (const auto &row : resourceRows) {
-            auto *resourceEdit = new QLineEdit(selectedNode->rawObject.value(row.first).toString(), inspector_content_);
+            auto *resourceEdit = new QLineEdit(selectedNode->rawObject.value(row.first).toString(), inspector_panel_->contentWidget());
             connect(
                 resourceEdit,
                 &QLineEdit::editingFinished,
@@ -3528,7 +3518,7 @@ void MainWindow::updateInspectorPanel()
             addInspectorRow(row.second, resourceEdit);
         }
 
-        auto *selectedCheck = new QCheckBox(inspector_content_);
+        auto *selectedCheck = new QCheckBox(inspector_panel_->contentWidget());
         selectedCheck->setChecked(selectedNode->rawObject.value("selected").toBool(false));
         connect(selectedCheck, &QCheckBox::toggled, this, [this, nodeId = selectedNode->nodeId](bool checked) {
             handleDocumentResult(
@@ -3546,7 +3536,7 @@ void MainWindow::updateInspectorPanel()
             {"placeholder", tr("Placeholder")},
             {"fontName", tr("Font Name")}};
         for (const auto &row : stringRows) {
-            auto *textEdit = new QLineEdit(selectedNode->rawObject.value(row.first).toString(), inspector_content_);
+            auto *textEdit = new QLineEdit(selectedNode->rawObject.value(row.first).toString(), inspector_panel_->contentWidget());
             connect(
                 textEdit,
                 &QLineEdit::editingFinished,
@@ -3559,7 +3549,7 @@ void MainWindow::updateInspectorPanel()
             addInspectorRow(row.second, textEdit);
         }
 
-        auto *fontSizeSpin = new QSpinBox(inspector_content_);
+        auto *fontSizeSpin = new QSpinBox(inspector_panel_->contentWidget());
         fontSizeSpin->setRange(1, 9999);
         fontSizeSpin->setKeyboardTracking(false);
         fontSizeSpin->setValue(selectedNode->rawObject.value("fontSize").toInt(24));
@@ -3571,7 +3561,7 @@ void MainWindow::updateInspectorPanel()
         addInspectorRow(tr("Font Size"), fontSizeSpin);
         addInspectorRow(tr("Color"), makeColorEditor(selectedNode->rawObject, "color"));
 
-        auto *maxLengthEnabledCheck = new QCheckBox(inspector_content_);
+        auto *maxLengthEnabledCheck = new QCheckBox(inspector_panel_->contentWidget());
         maxLengthEnabledCheck->setChecked(selectedNode->rawObject.value("maxLengthEnabled").toBool(false));
         connect(maxLengthEnabledCheck, &QCheckBox::toggled, this, [this, nodeId = selectedNode->nodeId](bool checked) {
             handleDocumentResult(
@@ -3580,7 +3570,7 @@ void MainWindow::updateInspectorPanel()
         });
         addInspectorRow(tr("Max Length Enabled"), maxLengthEnabledCheck);
 
-        auto *maxLengthSpin = new QSpinBox(inspector_content_);
+        auto *maxLengthSpin = new QSpinBox(inspector_panel_->contentWidget());
         maxLengthSpin->setRange(0, 999999);
         maxLengthSpin->setKeyboardTracking(false);
         maxLengthSpin->setValue(selectedNode->rawObject.value("maxLength").toInt(0));
@@ -3591,7 +3581,7 @@ void MainWindow::updateInspectorPanel()
         });
         addInspectorRow(tr("Max Length"), maxLengthSpin);
 
-        auto *passwordEnabledCheck = new QCheckBox(inspector_content_);
+        auto *passwordEnabledCheck = new QCheckBox(inspector_panel_->contentWidget());
         passwordEnabledCheck->setChecked(selectedNode->rawObject.value("passwordEnabled").toBool(false));
         connect(passwordEnabledCheck, &QCheckBox::toggled, this, [this, nodeId = selectedNode->nodeId](bool checked) {
             handleDocumentResult(
@@ -3600,7 +3590,7 @@ void MainWindow::updateInspectorPanel()
         });
         addInspectorRow(tr("Password Enabled"), passwordEnabledCheck);
     } else if (selectedNode->type == "RichText") {
-        auto *textEdit = new QLineEdit(selectedNode->rawObject.value("text").toString(), inspector_content_);
+        auto *textEdit = new QLineEdit(selectedNode->rawObject.value("text").toString(), inspector_panel_->contentWidget());
         connect(textEdit, &QLineEdit::editingFinished, this, [this, textEdit, nodeId = selectedNode->nodeId]() {
             handleDocumentResult(
                 context_.commandModule().setNodeText(nodeId, textEdit->text()),
@@ -3608,7 +3598,7 @@ void MainWindow::updateInspectorPanel()
         });
         addInspectorRow(tr("Text"), textEdit);
 
-        auto *fontNameEdit = new QLineEdit(selectedNode->rawObject.value("fontName").toString(), inspector_content_);
+        auto *fontNameEdit = new QLineEdit(selectedNode->rawObject.value("fontName").toString(), inspector_panel_->contentWidget());
         connect(fontNameEdit, &QLineEdit::editingFinished, this, [this, fontNameEdit, nodeId = selectedNode->nodeId]() {
             handleDocumentResult(
                 context_.commandModule().setNodeStringField(nodeId, "fontName", fontNameEdit->text()),
@@ -3616,7 +3606,7 @@ void MainWindow::updateInspectorPanel()
         });
         addInspectorRow(tr("Font Name"), fontNameEdit);
 
-        auto *fontSizeSpin = new QSpinBox(inspector_content_);
+        auto *fontSizeSpin = new QSpinBox(inspector_panel_->contentWidget());
         fontSizeSpin->setRange(1, 9999);
         fontSizeSpin->setKeyboardTracking(false);
         fontSizeSpin->setValue(selectedNode->rawObject.value("fontSize").toInt(24));
@@ -3633,7 +3623,7 @@ void MainWindow::updateInspectorPanel()
             {"textureResource", tr("Texture Resource")}};
         for (const auto &row : resourceRows) {
             const QString initialValue = selectedNode->rawObject.value(row.first).toString();
-            auto *resourceEdit = new QLineEdit(initialValue, inspector_content_);
+            auto *resourceEdit = new QLineEdit(initialValue, inspector_panel_->contentWidget());
             connect(
                 resourceEdit,
                 &QLineEdit::editingFinished,
@@ -3658,7 +3648,7 @@ void MainWindow::updateInspectorPanel()
             addInspectorRow(row.second, resourceEdit);
         }
 
-        auto *autoRemoveCheck = new QCheckBox(inspector_content_);
+        auto *autoRemoveCheck = new QCheckBox(inspector_panel_->contentWidget());
         autoRemoveCheck->setChecked(selectedNode->rawObject.value("autoRemoveOnFinish").toBool(false));
         connect(autoRemoveCheck, &QCheckBox::toggled, this, [this, nodeId = selectedNode->nodeId](bool checked) {
             handleDocumentResult(
@@ -3671,13 +3661,13 @@ void MainWindow::updateInspectorPanel()
         }
     }
 
-    auto *customDataEditor = new QTextEdit(inspector_content_);
+    auto *customDataEditor = new QTextEdit(inspector_panel_->contentWidget());
     customDataEditor->setAcceptRichText(false);
     customDataEditor->setMinimumHeight(80);
     customDataEditor->setPlainText(QString::fromUtf8(QJsonDocument(
         selectedNode->rawObject.value("customData").toObject()).toJson(QJsonDocument::Indented)));
 
-    auto *applyCustomDataButton = new QPushButton(tr("Apply Custom Data"), inspector_content_);
+    auto *applyCustomDataButton = new QPushButton(tr("Apply Custom Data"), inspector_panel_->contentWidget());
     connect(
         applyCustomDataButton,
         &QPushButton::clicked,
@@ -3699,7 +3689,7 @@ void MainWindow::updateInspectorPanel()
                 tr("Update Custom Data Failed"));
         });
 
-    auto *customDataContainer = new QWidget(inspector_content_);
+    auto *customDataContainer = new QWidget(inspector_panel_->contentWidget());
     auto *customDataLayout = new QVBoxLayout(customDataContainer);
     customDataLayout->setContentsMargins(0, 0, 0, 0);
     customDataLayout->setSpacing(6);
@@ -3708,7 +3698,7 @@ void MainWindow::updateInspectorPanel()
     addInspectorRow(tr("Custom Data"), customDataContainer);
 
     addInspectorRow(
-        tr("Children"), new QLabel(QString::number(selectedNode->children.size()), inspector_content_));
+        tr("Children"), new QLabel(QString::number(selectedNode->children.size()), inspector_panel_->contentWidget()));
 }
 
 void MainWindow::updateResourcePanel()
@@ -5534,3 +5524,4 @@ void MainWindow::closeEvent(QCloseEvent *event)
     saveWorkspaceLayout();
     QMainWindow::closeEvent(event);
 }
+
