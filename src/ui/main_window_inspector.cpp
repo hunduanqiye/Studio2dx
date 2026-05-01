@@ -900,48 +900,12 @@ void MainWindow::updateInspectorPanel()
                    [&](const QString &fieldName) {
                        return makeColorEditor(selectedNode->rawObject, fieldName);
                    })) {
-    } else if (selectedNode->type == "ParticleSystem") {
-        const QVector<QPair<QString, QString>> resourceRows = {
-            {"plistResource", tr("Plist Resource")},
-            {"textureResource", tr("Texture Resource")}};
-        for (const auto &row : resourceRows) {
-            const QString initialValue = selectedNode->rawObject.value(row.first).toString();
-            auto *resourceEdit = new QLineEdit(initialValue, inspector_panel_->contentWidget());
-            connect(
-                resourceEdit,
-                &QLineEdit::editingFinished,
-                this,
-                [this, resourceEdit, nodeId = selectedNode->nodeId, fieldName = row.first, committedValue = initialValue, handleResourceEditResult]() mutable {
-                    const QString fieldValue = resourceEdit->text().trimmed();
-                    if (!isCompatibleParticleResourceField(fieldName, fieldValue)) {
-                        const QString errorMessage = fieldName == "plistResource"
-                                                         ? tr("Plist Resource only accepts .plist files.")
-                                                         : tr("Texture Resource only accepts image files.");
-                        QMessageBox::warning(this, tr("Update Particle Resource Failed"), errorMessage);
-                        resourceEdit->setText(committedValue);
-                        return;
-                    }
-                    const DocumentOperationResult result =
-                        context_.commandModule().setNodeStringField(nodeId, fieldName, fieldValue);
-                    if (result.success) {
-                        committedValue = fieldValue;
-                    }
-                    handleResourceEditResult(result, tr("Update Particle Resource Failed"));
-                });
-            addInspectorRow(row.second, resourceEdit);
-        }
-
-        auto *autoRemoveCheck = new QCheckBox(inspector_panel_->contentWidget());
-        autoRemoveCheck->setChecked(selectedNode->rawObject.value("autoRemoveOnFinish").toBool(false));
-        connect(autoRemoveCheck, &QCheckBox::toggled, this, [this, nodeId = selectedNode->nodeId](bool checked) {
-            handleDocumentResult(
-                context_.commandModule().setNodeBoolField(nodeId, "autoRemoveOnFinish", checked),
-                tr("Update Auto Remove Failed"));
-        });
-        addInspectorRow(tr("Auto Remove On Finish"), autoRemoveCheck);
-        if (QWidget *preview = makeInspectorResourcePreview({"textureResource", "plistResource"})) {
-            addInspectorRow(tr("Resource Preview"), preview);
-        }
+    } else if (appendInspectorParticleSystemRows(
+                   selectedNode,
+                   addInspectorRow,
+                   [&](const QStringList &fieldNames) {
+                       return makeInspectorResourcePreview(fieldNames);
+                   })) {
     }
 
     appendInspectorCustomDataRow(selectedNode, addInspectorRow);
