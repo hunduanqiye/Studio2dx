@@ -75,6 +75,7 @@ qt_add_executable(CocosEditor
     src/ui/main_window_component.cpp
     src/ui/main_window_workspace.cpp
     src/ui/main_window_project.cpp
+    src/ui/main_window_tools_ops.cpp
     src/ui/main_window_document.cpp
     src/ui/main_window_diagnostics.cpp
     src/ui/main_window_selection.cpp
