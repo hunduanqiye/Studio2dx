@@ -208,6 +208,16 @@ private:
         const std::function<QWidget *(const QString &fieldName, const QString &failureTitle)> &makeInsetsEditorForField,
         const std::function<QWidget *(const QString &fieldName)> &makeColorEditorForField,
         const std::function<QWidget *(const QStringList &fieldNames)> &makeInspectorResourcePreview);
+    bool appendInspectorSpriteOrImageViewRows(
+        const struct NodeModel *selectedNode,
+        const std::function<void(const QString &, QWidget *)> &addInspectorRow,
+        const std::function<QLineEdit *(
+            const QString &initialValue,
+            const QString &failureTitle,
+            const std::function<DocumentOperationResult(const QString &)> &submitResource)> &makeImageResourceEdit,
+        const std::function<QWidget *(const QString &fieldName)> &makeColorEditorForField,
+        const std::function<QWidget *(const QString &fieldName, const QString &failureTitle)> &makeInsetsEditorForField,
+        const std::function<QWidget *(const QStringList &fieldNames)> &makeInspectorResourcePreview);
     void setupResourceDock();
     void setupAutoSave();
     void initializeFutureWorkspaceHooks();
