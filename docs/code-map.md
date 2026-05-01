@@ -7,6 +7,7 @@ Use this file first to locate implementation context. Read the relevant headers 
 - `src/main.cpp`: application entry point.
 - `src/app/application_context.*`: shared application wiring and module ownership.
 - `src/ui/main_window.*`: main Qt window, menus, dock coordination, and editor-level UI coordination.
+- `src/ui/animation_panel.*`: animation dock widget surface (clip metadata, timeline controls, playback widgets).
 - `src/ui/hierarchy_panel.*`: hierarchy tree widget and selection signal surface.
 - `src/ui/inspector_panel.*`: inspector scroll/container widget surface.
 - `src/ui/resource_panel.*`: resource browser widget surface, preview area, and user-facing resource controls.

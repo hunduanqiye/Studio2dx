@@ -93,6 +93,7 @@
 #include "modules/document/document_operation_result.h"
 #include "modules/project/project_config.h"
 #include "modules/project/project_operation_result.h"
+#include "ui/animation_panel.h"
 #include "ui/hierarchy_panel.h"
 #include "ui/inspector_panel.h"
 #include "ui/resource_panel.h"
@@ -649,56 +650,27 @@ void MainWindow::setupAnimationDock()
     animation_dock_->setObjectName("AnimationDock");
     animation_dock_->setFeatures(QDockWidget::DockWidgetClosable | QDockWidget::DockWidgetMovable | QDockWidget::DockWidgetFloatable);
 
-    auto *container = new QWidget(animation_dock_);
-    auto *layout = new QVBoxLayout(container);
-    layout->setContentsMargins(8, 8, 8, 8);
-    layout->setSpacing(8);
-
-    auto *clipRow = new QHBoxLayout();
-    animation_clip_combo_ = new QComboBox(container);
-    auto *newClipButton = new QPushButton(tr("New Clip"), container);
-    clipRow->addWidget(new QLabel(tr("Clip"), container));
-    clipRow->addWidget(animation_clip_combo_, 1);
-    clipRow->addWidget(newClipButton);
-
-    auto *metadataRow = new QHBoxLayout();
-    animation_clip_name_edit_ = new QLineEdit(container);
-    animation_fps_spin_ = new QSpinBox(container);
-    animation_fps_spin_->setRange(1, 240);
-    animation_duration_spin_ = new QSpinBox(container);
-    animation_duration_spin_->setRange(1, 99999);
-    metadataRow->addWidget(new QLabel(tr("Name"), container));
-    metadataRow->addWidget(animation_clip_name_edit_, 1);
-    metadataRow->addWidget(new QLabel(tr("FPS"), container));
-    metadataRow->addWidget(animation_fps_spin_);
-    metadataRow->addWidget(new QLabel(tr("Duration"), container));
-    metadataRow->addWidget(animation_duration_spin_);
-
-    auto *timelineRow = new QHBoxLayout();
-    animation_frame_spin_ = new QSpinBox(container);
-    animation_frame_spin_->setRange(0, 99999);
-    animation_curve_combo_ = new QComboBox(container);
-    animation_curve_combo_->addItems({tr("Linear"), tr("Ease In"), tr("Ease Out"), tr("Ease In Out")});
-    timelineRow->addWidget(new QLabel(tr("Frame"), container));
-    timelineRow->addWidget(animation_frame_spin_);
-    timelineRow->addWidget(animation_curve_combo_);
-
-    auto *buttonRow = new QHBoxLayout();
-    add_keyframe_button_ = new QPushButton(tr("Keyframe"), container);
-    add_event_button_ = new QPushButton(tr("Event"), container);
-    preview_animation_button_ = new QPushButton(tr("Preview"), container);
-    play_animation_button_ = new QPushButton(tr("Play"), container);
-    pause_animation_button_ = new QPushButton(tr("Pause"), container);
-    stop_animation_button_ = new QPushButton(tr("Stop"), container);
-    loop_animation_check_ = new QCheckBox(tr("Loop"), container);
-    loop_animation_check_->setChecked(true);
+    animation_panel_ = new AnimationPanel(animation_dock_);
+    animation_clip_combo_ = animation_panel_->clipCombo();
+    animation_clip_name_edit_ = animation_panel_->clipNameEdit();
+    animation_fps_spin_ = animation_panel_->fpsSpin();
+    animation_duration_spin_ = animation_panel_->durationSpin();
+    animation_frame_spin_ = animation_panel_->frameSpin();
+    animation_curve_combo_ = animation_panel_->curveCombo();
+    add_keyframe_button_ = animation_panel_->addKeyframeButton();
+    add_event_button_ = animation_panel_->addEventButton();
+    preview_animation_button_ = animation_panel_->previewButton();
+    play_animation_button_ = animation_panel_->playButton();
+    pause_animation_button_ = animation_panel_->pauseButton();
+    stop_animation_button_ = animation_panel_->stopButton();
+    loop_animation_check_ = animation_panel_->loopCheck();
     connect(add_keyframe_button_, &QPushButton::clicked, this, &MainWindow::addAnimationKeyframe);
     connect(add_event_button_, &QPushButton::clicked, this, &MainWindow::addAnimationEvent);
     connect(preview_animation_button_, &QPushButton::clicked, this, &MainWindow::previewAnimation);
     connect(play_animation_button_, &QPushButton::clicked, this, &MainWindow::playAnimationPlayback);
     connect(pause_animation_button_, &QPushButton::clicked, this, &MainWindow::pauseAnimationPlayback);
     connect(stop_animation_button_, &QPushButton::clicked, this, &MainWindow::stopAnimationPlayback);
-    connect(newClipButton, &QPushButton::clicked, this, [this]() {
+    connect(animation_panel_->newClipButton(), &QPushButton::clicked, this, [this]() {
         if (!context_.documentModule().hasOpenDocument()) {
             return;
         }
@@ -741,20 +713,10 @@ void MainWindow::setupAnimationDock()
         }
         applyCurrentAnimationClip(clip);
     });
-    buttonRow->addWidget(add_keyframe_button_);
-    buttonRow->addWidget(add_event_button_);
-    buttonRow->addWidget(preview_animation_button_);
-    buttonRow->addWidget(play_animation_button_);
-    buttonRow->addWidget(pause_animation_button_);
-    buttonRow->addWidget(stop_animation_button_);
-    buttonRow->addWidget(loop_animation_check_);
-
     animation_playback_timer_ = new QTimer(this);
     animation_playback_timer_->setTimerType(Qt::PreciseTimer);
     connect(animation_playback_timer_, &QTimer::timeout, this, &MainWindow::advanceAnimationPlayback);
-
-    animation_list_ = new QListWidget(container);
-    animation_list_->setAlternatingRowColors(true);
+    animation_list_ = animation_panel_->timelineList();
     connect(animation_list_, &QListWidget::currentItemChanged, this, [this](QListWidgetItem *current) {
         if (current == nullptr || !current->data(kTimelineFrameRole).isValid()) {
             return;
@@ -813,12 +775,7 @@ void MainWindow::setupAnimationDock()
         animations.replace(clipIndex, normalizedAnimationClip(clip, clipIndex));
         handleDocumentResult(context_.commandModule().setAnimations(animations), tr("Update Keyframe Curve Failed"));
     });
-    layout->addLayout(clipRow);
-    layout->addLayout(metadataRow);
-    layout->addLayout(timelineRow);
-    layout->addLayout(buttonRow);
-    layout->addWidget(animation_list_);
-    animation_dock_->setWidget(container);
+    animation_dock_->setWidget(animation_panel_);
     addDockWidget(Qt::BottomDockWidgetArea, animation_dock_);
     tabifyDockWidget(output_dock_, animation_dock_);
     output_dock_->raise();

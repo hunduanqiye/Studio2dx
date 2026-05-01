@@ -46,6 +46,8 @@ qt_add_executable(CocosEditor
     src/ui/hierarchy_panel.cpp
     src/ui/inspector_panel.h
     src/ui/inspector_panel.cpp
+    src/ui/animation_panel.h
+    src/ui/animation_panel.cpp
     src/ui/resource_panel.h
     src/ui/resource_panel.cpp
     src/ui/main_window.h
