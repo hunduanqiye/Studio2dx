@@ -43,7 +43,10 @@ qt_add_executable(CocosEditor
     src/modules/canvas/canvas_view.h
     src/modules/canvas/canvas_view.cpp
     src/ui/main_window.h
+    src/ui/main_window_helpers.h
     src/ui/main_window.cpp
+    src/ui/main_window_project.cpp
+    src/ui/main_window_document.cpp
 )
 
 option(

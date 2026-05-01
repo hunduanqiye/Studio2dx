@@ -1,4 +1,5 @@
 #include "ui/main_window.h"
+#include "ui/main_window_helpers.h"
 
 #include <QAction>
 #include <QAbstractItemView>
@@ -95,16 +96,6 @@
 
 namespace
 {
-constexpr int kWorkspaceStateVersion = 1;
-constexpr int kWorkspaceLayoutSchemaVersion = 1;
-constexpr int kRuntimePreviewResolutionUpperBound = 32767;
-constexpr char kPreviewResolutionModeSettingsKey[] = "preview/runtimeResolutionMode";
-constexpr char kPreviewResolutionPresetIdSettingsKey[] = "preview/runtimeResolutionPresetId";
-constexpr char kPreviewResolutionPresetWidthSettingsKey[] = "preview/runtimeResolutionPresetWidth";
-constexpr char kPreviewResolutionPresetHeightSettingsKey[] = "preview/runtimeResolutionPresetHeight";
-constexpr char kPreviewResolutionCustomWidthSettingsKey[] = "preview/runtimeResolutionCustomWidth";
-constexpr char kPreviewResolutionCustomHeightSettingsKey[] = "preview/runtimeResolutionCustomHeight";
-constexpr char kResourceRightPaneViewModeSettingsKey[] = "resource/rightPaneViewMode";
 bool safeModeEnabled();
 QScrollArea *wrapWithScrollArea(
     QWidget *content,
@@ -158,10 +149,6 @@ MainWindow::MainWindow(ApplicationContext &context, QWidget *parent)
     refreshUiState();
     updateModuleSummary();
 }
-
-#include "ui/main_window_project.inc"
-
-#include "ui/main_window_document.inc"
 
 void MainWindow::setupWindow()
 {
