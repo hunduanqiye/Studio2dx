@@ -5,7 +5,6 @@
 #include <QBrush>
 #include <QCheckBox>
 #include <QColor>
-#include <QComboBox>
 #include <QDir>
 #include <QDoubleSpinBox>
 #include <QFileInfo>
@@ -229,23 +228,6 @@ void MainWindow::updateInspectorPanel()
         connect(widthSpin, &QSpinBox::valueChanged, this, updateSize);
         connect(heightSpin, &QSpinBox::valueChanged, this, updateSize);
         return container;
-    };
-
-    auto makeStringCombo = [this, nodeId = selectedNode->nodeId](
-                               const QString &fieldName,
-                               const QStringList &values,
-                               const QString &currentValue,
-                               const QString &failureTitle) {
-        auto *combo = new QComboBox(inspector_panel_->contentWidget());
-        combo->addItems(values);
-        const int currentIndex = values.indexOf(currentValue);
-        combo->setCurrentIndex(currentIndex >= 0 ? currentIndex : 0);
-        connect(combo, &QComboBox::currentTextChanged, this, [this, nodeId, fieldName, failureTitle](const QString &value) {
-            handleDocumentResult(
-                context_.commandModule().setNodeStringField(nodeId, fieldName, value),
-                failureTitle);
-        });
-        return combo;
     };
 
     auto handleResourceEditResult = [this](const DocumentOperationResult &result, const QString &failureTitle) {
