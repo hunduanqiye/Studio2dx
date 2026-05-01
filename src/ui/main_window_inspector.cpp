@@ -526,52 +526,15 @@ void MainWindow::updateInspectorPanel()
         if (QWidget *preview = makeInspectorResourcePreview({"normalResource", "pressedResource", "disabledResource"})) {
             addInspectorRow(tr("Resource Preview"), preview);
         }
-    } else if (selectedNode->type == "Layout") {
-        auto *backgroundResourceEdit =
-            new QLineEdit(selectedNode->rawObject.value("backgroundResource").toString(), inspector_panel_->contentWidget());
-        connect(
-            backgroundResourceEdit,
-            &QLineEdit::editingFinished,
-            this,
-            [this, backgroundResourceEdit, nodeId = selectedNode->nodeId, handleResourceEditResult]() {
-                handleResourceEditResult(
-                    context_.commandModule().setLayoutBackgroundResource(nodeId, backgroundResourceEdit->text()),
-                    tr("Update Background Resource Failed"));
-            });
-        addInspectorRow(tr("Background Resource"), backgroundResourceEdit);
-
-        auto *clippingCheck = new QCheckBox(inspector_panel_->contentWidget());
-        clippingCheck->setChecked(selectedNode->rawObject.value("clippingEnabled").toBool(false));
-        connect(clippingCheck, &QCheckBox::toggled, this, [this, nodeId = selectedNode->nodeId](bool checked) {
-            handleDocumentResult(
-                context_.commandModule().setNodeBoolField(nodeId, "clippingEnabled", checked),
-                tr("Update Clipping Failed"));
-        });
-        auto *backgroundScale9Check = new QCheckBox(inspector_panel_->contentWidget());
-        backgroundScale9Check->setChecked(selectedNode->rawObject.value("backgroundScale9Enabled").toBool(false));
-        connect(backgroundScale9Check, &QCheckBox::toggled, this, [this, nodeId = selectedNode->nodeId](bool checked) {
-            handleDocumentResult(
-                context_.commandModule().setNodeBoolField(nodeId, "backgroundScale9Enabled", checked),
-                tr("Update Background Scale9 Failed"));
-        });
-        addInspectorRow(tr("Clipping Enabled"), clippingCheck);
-        addInspectorRow(tr("Background Scale9"), backgroundScale9Check);
-        addInspectorRow(
-            tr("Background Cap Insets"),
-            makeInsetsEditor(selectedNode->rawObject, "backgroundCapInsets", tr("Update Background Cap Insets Failed")));
-        addInspectorRow(
-            tr("Layout Type"),
-            makeStringCombo(
-                "layoutType",
-                {"absolute", "horizontal", "vertical"},
-                selectedNode->rawObject.value("layoutType").toString("absolute"),
-                tr("Update Layout Type Failed")));
-        addInspectorRow(
-            tr("Padding"),
-            makeInsetsEditor(selectedNode->rawObject, "padding", tr("Update Padding Failed")));
-        if (QWidget *preview = makeInspectorResourcePreview({"backgroundResource"})) {
-            addInspectorRow(tr("Resource Preview"), preview);
-        }
+    } else if (appendInspectorLayoutRows(
+                   selectedNode,
+                   addInspectorRow,
+                   [&](const QString &fieldName, const QString &failureTitle) {
+                       return makeInsetsEditor(selectedNode->rawObject, fieldName, failureTitle);
+                   },
+                   [&](const QStringList &fieldNames) {
+                       return makeInspectorResourcePreview(fieldNames);
+                   })) {
     } else if (appendInspectorScrollViewRows(
                    selectedNode,
                    addInspectorRow,
