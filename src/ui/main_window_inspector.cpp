@@ -970,41 +970,7 @@ void MainWindow::updateInspectorPanel()
         }
     }
 
-    auto *customDataEditor = new QTextEdit(inspector_panel_->contentWidget());
-    customDataEditor->setAcceptRichText(false);
-    customDataEditor->setMinimumHeight(80);
-    customDataEditor->setPlainText(QString::fromUtf8(QJsonDocument(
-        selectedNode->rawObject.value("customData").toObject()).toJson(QJsonDocument::Indented)));
-
-    auto *applyCustomDataButton = new QPushButton(tr("Apply Custom Data"), inspector_panel_->contentWidget());
-    connect(
-        applyCustomDataButton,
-        &QPushButton::clicked,
-        this,
-        [this, customDataEditor, nodeId = selectedNode->nodeId]() {
-            QJsonParseError parseError;
-            const QJsonDocument document =
-                QJsonDocument::fromJson(customDataEditor->toPlainText().toUtf8(), &parseError);
-            if (parseError.error != QJsonParseError::NoError || !document.isObject()) {
-                QMessageBox::warning(
-                    this,
-                    tr("Update Custom Data Failed"),
-                    tr("customData must be a valid JSON object."));
-                return;
-            }
-
-            handleDocumentResult(
-                context_.commandModule().setNodeCustomData(nodeId, document.object()),
-                tr("Update Custom Data Failed"));
-        });
-
-    auto *customDataContainer = new QWidget(inspector_panel_->contentWidget());
-    auto *customDataLayout = new QVBoxLayout(customDataContainer);
-    customDataLayout->setContentsMargins(0, 0, 0, 0);
-    customDataLayout->setSpacing(6);
-    customDataLayout->addWidget(customDataEditor);
-    customDataLayout->addWidget(applyCustomDataButton);
-    addInspectorRow(tr("Custom Data"), customDataContainer);
+    appendInspectorCustomDataRow(selectedNode, addInspectorRow);
 
     addInspectorRow(
         tr("Children"), new QLabel(QString::number(selectedNode->children.size()), inspector_panel_->contentWidget()));

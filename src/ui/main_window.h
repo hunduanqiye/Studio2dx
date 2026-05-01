@@ -145,6 +145,9 @@ private:
     void appendInspectorCoreRows(
         const struct NodeModel *selectedNode,
         const std::function<void(const QString &, QWidget *)> &addInspectorRow);
+    void appendInspectorCustomDataRow(
+        const struct NodeModel *selectedNode,
+        const std::function<void(const QString &, QWidget *)> &addInspectorRow);
     void setupResourceDock();
     void setupAutoSave();
     void initializeFutureWorkspaceHooks();
