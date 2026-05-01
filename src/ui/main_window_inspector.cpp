@@ -572,60 +572,15 @@ void MainWindow::updateInspectorPanel()
         if (QWidget *preview = makeInspectorResourcePreview({"backgroundResource"})) {
             addInspectorRow(tr("Resource Preview"), preview);
         }
-    } else if (selectedNode->type == "ScrollView") {
-        auto *backgroundResourceEdit =
-            new QLineEdit(selectedNode->rawObject.value("backgroundResource").toString(), inspector_panel_->contentWidget());
-        connect(
-            backgroundResourceEdit,
-            &QLineEdit::editingFinished,
-            this,
-            [this, backgroundResourceEdit, nodeId = selectedNode->nodeId, handleResourceEditResult]() {
-                handleResourceEditResult(
-                    context_.commandModule().setLayoutBackgroundResource(nodeId, backgroundResourceEdit->text()),
-                    tr("Update Background Resource Failed"));
-            });
-        addInspectorRow(tr("Background Resource"), backgroundResourceEdit);
-
-        addInspectorRow(
-            tr("Inner Size"),
-            makeSizeObjectEditor(selectedNode->rawObject, "innerSize", tr("Update Inner Size Failed")));
-        addInspectorRow(
-            tr("Direction"),
-            makeStringCombo(
-                "direction",
-                {"vertical", "horizontal", "both"},
-                selectedNode->rawObject.value("direction").toString("vertical"),
-                tr("Update Scroll Direction Failed")));
-
-        auto *bounceCheck = new QCheckBox(inspector_panel_->contentWidget());
-        bounceCheck->setChecked(selectedNode->rawObject.value("bounceEnabled").toBool(false));
-        connect(bounceCheck, &QCheckBox::toggled, this, [this, nodeId = selectedNode->nodeId](bool checked) {
-            handleDocumentResult(
-                context_.commandModule().setNodeBoolField(nodeId, "bounceEnabled", checked),
-                tr("Update Bounce Failed"));
-        });
-        addInspectorRow(tr("Bounce Enabled"), bounceCheck);
-
-        auto *scrollBarCheck = new QCheckBox(inspector_panel_->contentWidget());
-        scrollBarCheck->setChecked(selectedNode->rawObject.value("scrollBarEnabled").toBool(true));
-        connect(scrollBarCheck, &QCheckBox::toggled, this, [this, nodeId = selectedNode->nodeId](bool checked) {
-            handleDocumentResult(
-                context_.commandModule().setNodeBoolField(nodeId, "scrollBarEnabled", checked),
-                tr("Update Scroll Bar Failed"));
-        });
-        addInspectorRow(tr("Scroll Bar Enabled"), scrollBarCheck);
-
-        auto *clippingCheck = new QCheckBox(inspector_panel_->contentWidget());
-        clippingCheck->setChecked(selectedNode->rawObject.value("clippingEnabled").toBool(true));
-        connect(clippingCheck, &QCheckBox::toggled, this, [this, nodeId = selectedNode->nodeId](bool checked) {
-            handleDocumentResult(
-                context_.commandModule().setNodeBoolField(nodeId, "clippingEnabled", checked),
-                tr("Update Clipping Failed"));
-        });
-        addInspectorRow(tr("Clipping Enabled"), clippingCheck);
-        if (QWidget *preview = makeInspectorResourcePreview({"backgroundResource"})) {
-            addInspectorRow(tr("Resource Preview"), preview);
-        }
+    } else if (appendInspectorScrollViewRows(
+                   selectedNode,
+                   addInspectorRow,
+                   [&](const QString &fieldName, const QString &failureTitle) {
+                       return makeSizeObjectEditor(selectedNode->rawObject, fieldName, failureTitle);
+                   },
+                   [&](const QStringList &fieldNames) {
+                       return makeInspectorResourcePreview(fieldNames);
+                   })) {
     } else if (appendInspectorListViewRows(selectedNode, addInspectorRow)) {
     } else if (appendInspectorPageViewRows(selectedNode, addInspectorRow)) {
     } else if (appendInspectorLoadingBarRows(

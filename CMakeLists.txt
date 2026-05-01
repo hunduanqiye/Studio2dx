@@ -110,6 +110,7 @@ qt_add_executable(CocosEditor
     src/ui/main_window_inspector_page_view.cpp
     src/ui/main_window_inspector_particle_system.cpp
     src/ui/main_window_inspector_rich_text.cpp
+    src/ui/main_window_inspector_scroll_view.cpp
     src/ui/main_window_inspector_slider.cpp
     src/ui/main_window_inspector_text_field.cpp
     src/ui/main_window_inspector.cpp
