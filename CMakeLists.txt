@@ -74,8 +74,8 @@ qt_add_executable(CocosEditor
     src/ui/main_window_animation_playback.cpp
     src/ui/main_window_component.cpp
     src/ui/main_window_workspace.cpp
-    src/ui/main_window_project.cpp
     src/ui/main_window_project_open.cpp
+    src/ui/main_window_project_settings.cpp
     src/ui/main_window_project_extensions.cpp
     src/ui/main_window_project_recent.cpp
     src/ui/main_window_preferences.cpp

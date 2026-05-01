@@ -1,70 +1,19 @@
-﻿#include "ui/main_window.h"
-#include "ui/main_window_helpers.h"
+#include "ui/main_window.h"
 
-#include <QAction>
-#include <QApplication>
-#include <QCheckBox>
-#include <QClipboard>
-#include <QComboBox>
-#include <QDesktopServices>
 #include <QDialog>
 #include <QDir>
-#include <QDockWidget>
-#include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
-#include <QFileSystemModel>
 #include <QFormLayout>
-#include <QFrame>
 #include <QHBoxLayout>
-#include <QInputDialog>
-#include <QJsonArray>
-#include <QJsonDocument>
-#include <QJsonObject>
-#include <QJsonParseError>
-#include <QKeySequenceEdit>
-#include <QLabel>
 #include <QLineEdit>
-#include <QListView>
-#include <QListWidget>
-#include <QListWidgetItem>
 #include <QMessageBox>
-#include <QMenu>
-#include <QPixmap>
-#include <QProcess>
 #include <QPushButton>
-#include <QScrollArea>
-#include <QSettings>
-#include <QSet>
-#include <QSpinBox>
-#include <QStatusBar>
-#include <QStringList>
-#include <QTextEdit>
-#include <QTimer>
-#include <QToolButton>
-#include <QTreeWidget>
-#include <QTreeWidgetItem>
-#include <QUrl>
-#include <QVBoxLayout>
 #include <QWidget>
 
-#include <algorithm>
-#include <cmath>
-#include <limits>
-#include <utility>
-
 #include "app/application_context.h"
-#include "modules/canvas/canvas_view.h"
-#include "modules/command/command_module.h"
-#include "modules/document/document_module.h"
-#include "modules/document/document_node_factory.h"
-#include "modules/document/document_operation_result.h"
-#include "modules/document/document_state.h"
-#include "modules/document/document_storage.h"
-#include "modules/document/node_model.h"
 #include "modules/project/project_config.h"
 #include "modules/project/project_module.h"
-#include "modules/project/project_operation_result.h"
 
 void MainWindow::editProjectSettings()
 {
@@ -171,5 +120,3 @@ void MainWindow::editProjectSettings()
 
     handleProjectResult(projectModule.updateProjectConfig(nextConfig), tr("Save Project Settings Failed"));
 }
-
-
