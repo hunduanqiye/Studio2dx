@@ -13,6 +13,8 @@
 - 资源面板容器已拆到 `src/ui/resource_panel.*`。
 - 编辑器常用 widget helper 已拆到 `src/ui/editor_widget_helpers.h`。
 - 资源面板 helper 已拆到 `src/ui/resource_panel_helpers.h`。
+- inspector 控件族属性已按类型拆分到独立文件（`Label`、`Button`、`Sprite/ImageView`、`Layout/Scroll/List/Page`、`Slider/LoadingBar/CheckBox/TextField/RichText/ParticleSystem`）。
+- 动画编辑中的 clip 写回与刷新逻辑已拆分（`src/ui/main_window_animation_edits.cpp`、`src/ui/main_window_animation_panel_state.cpp`）。
 
 仍然集中在 `MainWindow` 的主要职责：
 
@@ -55,7 +57,7 @@
 
 优先拆只负责承载 widget 的面板，减少 `MainWindow` 成员数量。
 
-1. `AnimationPanel`
+1. `AnimationPanel`（已完成）
    - 迁移时间线、关键帧表、曲线面板、事件轨道相关 widget 成员。
    - 先只暴露必要 accessor 和信号，业务 slot 可暂时留在 `MainWindow`。
    - 验证：新建/选择动画、关键帧表刷新、曲线面板显示正常。
@@ -102,7 +104,7 @@ inspector 是 `MainWindow` 中最容易继续膨胀的区域，应按属性职�
 
 1. 先抽通用 row helper：label、line edit、spin box、checkbox、combo box、resource picker。
 2. 再抽通用 node 属性：name、type、position、size、anchor、visible、opacity、zOrder。
-3. 最后按控件族拆：Label、Button/ImageView/Sprite、Layout/Scroll/List/Page、Slider/LoadingBar/CheckBox/TextField/RichText/ParticleSystem。
+3. 最后按控件族拆：Label、Button/ImageView/Sprite、Layout/Scroll/List/Page、Slider/LoadingBar/CheckBox/TextField/RichText/ParticleSystem。（已完成）
 
 完成标准：
 
@@ -204,4 +206,4 @@ runtime preview 可以作为独立 controller，避免预览进程逻辑散落�
 
 ## 推荐下一步
 
-下一次继续拆分时，建议从 `AnimationPanel` 开始。它能明显减少 `MainWindow` 的 widget 成员数量，同时可以先只做容器迁移，风险低于直接拆动画 controller。
+下一次继续拆分时，建议从 `ComponentPanel` 开始，随后再继续 `AnimationEditorController` 的状态与操作收敛。
