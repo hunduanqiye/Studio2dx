@@ -79,6 +79,7 @@ qt_add_executable(CocosEditor
     src/ui/main_window_hierarchy_tree.cpp
     src/ui/main_window_ui_state.cpp
     src/ui/main_window_chrome.cpp
+    src/ui/main_window_menu.cpp
     src/ui/main_window_canvas_setup.cpp
     src/ui/main_window_feedback.cpp
     src/ui/main_window_output_history.cpp
