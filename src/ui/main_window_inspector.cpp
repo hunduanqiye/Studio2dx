@@ -422,75 +422,19 @@ void MainWindow::updateInspectorPanel()
         if (QWidget *preview = makeInspectorResourcePreview({"resource"})) {
             addInspectorRow(tr("Resource Preview"), preview);
         }
-    } else if (selectedNode->type == "Button") {
-        auto *normalResourceEdit = makeImageResourceEdit(
-            selectedNode->rawObject.value("normalResource").toString(),
-            tr("Update Normal Resource Failed"),
-            [this, nodeId = selectedNode->nodeId](const QString &resourcePath) {
-                return context_.commandModule().setButtonNormalResource(nodeId, resourcePath);
-            });
-        addInspectorRow(tr("Normal Resource"), normalResourceEdit);
-
-        auto *pressedResourceEdit = makeImageResourceEdit(
-            selectedNode->rawObject.value("pressedResource").toString(),
-            tr("Update Pressed Resource Failed"),
-            [this, nodeId = selectedNode->nodeId](const QString &resourcePath) {
-                return context_.commandModule().setButtonPressedResource(nodeId, resourcePath);
-            });
-        addInspectorRow(tr("Pressed Resource"), pressedResourceEdit);
-
-        auto *disabledResourceEdit = makeImageResourceEdit(
-            selectedNode->rawObject.value("disabledResource").toString(),
-            tr("Update Disabled Resource Failed"),
-            [this, nodeId = selectedNode->nodeId](const QString &resourcePath) {
-                return context_.commandModule().setButtonDisabledResource(nodeId, resourcePath);
-            });
-        addInspectorRow(tr("Disabled Resource"), disabledResourceEdit);
-
-        auto *titleTextEdit = new QLineEdit(selectedNode->rawObject.value("titleText").toString(), inspector_panel_->contentWidget());
-        connect(titleTextEdit, &QLineEdit::editingFinished, this, [this, titleTextEdit, nodeId = selectedNode->nodeId]() {
-            handleDocumentResult(
-                context_.commandModule().setButtonTitleText(nodeId, titleTextEdit->text()),
-                tr("Update Title Text Failed"));
-        });
-        addInspectorRow(tr("Title Text"), titleTextEdit);
-
-        auto *scale9Check = new QCheckBox(inspector_panel_->contentWidget());
-        scale9Check->setChecked(selectedNode->rawObject.value("scale9Enabled").toBool(false));
-        connect(scale9Check, &QCheckBox::toggled, this, [this, nodeId = selectedNode->nodeId](bool checked) {
-            handleDocumentResult(
-                context_.commandModule().setNodeBoolField(nodeId, "scale9Enabled", checked),
-                tr("Update Scale9 Failed"));
-        });
-        auto *titleFontNameEdit = new QLineEdit(selectedNode->rawObject.value("titleFontName").toString(), inspector_panel_->contentWidget());
-        connect(
-            titleFontNameEdit,
-            &QLineEdit::editingFinished,
-            this,
-            [this, titleFontNameEdit, nodeId = selectedNode->nodeId]() {
-                handleDocumentResult(
-                    context_.commandModule().setNodeStringField(nodeId, "titleFontName", titleFontNameEdit->text()),
-                    tr("Update Title Font Name Failed"));
-            });
-        auto *titleFontSizeSpin = new QSpinBox(inspector_panel_->contentWidget());
-        titleFontSizeSpin->setRange(1, 9999);
-        titleFontSizeSpin->setKeyboardTracking(false);
-        titleFontSizeSpin->setValue(selectedNode->rawObject.value("titleFontSize").toInt(24));
-        connect(titleFontSizeSpin, &QSpinBox::valueChanged, this, [this, nodeId = selectedNode->nodeId](int value) {
-            handleDocumentResult(
-                context_.commandModule().setNodeIntField(nodeId, "titleFontSize", value),
-                tr("Update Title Font Size Failed"));
-        });
-        addInspectorRow(tr("Scale9 Enabled"), scale9Check);
-        addInspectorRow(
-            tr("Cap Insets"),
-            makeInsetsEditor(selectedNode->rawObject, "capInsets", tr("Update Cap Insets Failed")));
-        addInspectorRow(tr("Title Font Name"), titleFontNameEdit);
-        addInspectorRow(tr("Title Font Size"), titleFontSizeSpin);
-        addInspectorRow(tr("Title Color"), makeColorEditor(selectedNode->rawObject, "titleColor"));
-        if (QWidget *preview = makeInspectorResourcePreview({"normalResource", "pressedResource", "disabledResource"})) {
-            addInspectorRow(tr("Resource Preview"), preview);
-        }
+    } else if (appendInspectorButtonRows(
+                   selectedNode,
+                   addInspectorRow,
+                   makeImageResourceEdit,
+                   [&](const QString &fieldName, const QString &failureTitle) {
+                       return makeInsetsEditor(selectedNode->rawObject, fieldName, failureTitle);
+                   },
+                   [&](const QString &fieldName) {
+                       return makeColorEditor(selectedNode->rawObject, fieldName);
+                   },
+                   [&](const QStringList &fieldNames) {
+                       return makeInspectorResourcePreview(fieldNames);
+                   })) {
     } else if (appendInspectorLayoutRows(
                    selectedNode,
                    addInspectorRow,
