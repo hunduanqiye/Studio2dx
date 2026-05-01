@@ -3919,20 +3919,23 @@ void MainWindow::setupMenus()
     repair_resources_action_ = resources_menu_->addAction(tr("Repair Missing Resources"), this, &MainWindow::repairMissingResources);
     toggle_resource_lock_action_ = resources_menu_->addAction(tr("Toggle Resource Lock"), this, &MainWindow::toggleSelectedResourceLock);
 
-    import_csb_action_ = tools_menu_->addAction(tr("Import CSB"), this, &MainWindow::importCsbFile);
-    migrate_cocostudio_action_ = tools_menu_->addAction(tr("Migrate Cocostudio Project"), this, &MainWindow::migrateCocostudioProject);
-    convert_legacy_data_action_ = tools_menu_->addAction(tr("Convert Legacy Data"), this, &MainWindow::convertLegacyData);
-    tools_menu_->addSeparator();
     release_check_action_ = tools_menu_->addAction(tr("Release Check"), this, &MainWindow::runReleaseCheck);
     resource_spec_check_action_ = tools_menu_->addAction(tr("Resource Spec Check"), this, &MainWindow::runResourceSpecCheck);
     build_script_action_ = tools_menu_->addAction(tr("Build Script Entry"), this, &MainWindow::openBuildScriptEntry);
     package_action_ = tools_menu_->addAction(tr("Package Entry"), this, &MainWindow::createPackageEntry);
     tools_menu_->addSeparator();
-    register_custom_control_action_ = tools_menu_->addAction(tr("Register Custom Control"), this, &MainWindow::registerCustomControlType);
     team_shared_template_action_ = tools_menu_->addAction(tr("Export Team Shared Template"), this, &MainWindow::exportTeamSharedTemplate);
-    manage_plugins_action_ = tools_menu_->addAction(tr("Manage Plugins"), this, &MainWindow::managePlugins);
-    create_custom_exporter_action_ = tools_menu_->addAction(tr("Create Custom Exporter"), this, &MainWindow::createCustomExporter);
-    add_custom_panel_action_ = tools_menu_->addAction(tr("Add Custom Panel"), this, &MainWindow::addCustomPanelExtension);
+    tools_menu_->addSeparator();
+
+    QMenu *placeholderMenu = tools_menu_->addMenu(tr("Experimental / Placeholder"));
+    import_csb_action_ = placeholderMenu->addAction(tr("Import CSB"), this, &MainWindow::importCsbFile);
+    migrate_cocostudio_action_ = placeholderMenu->addAction(tr("Migrate Cocostudio Project"), this, &MainWindow::migrateCocostudioProject);
+    convert_legacy_data_action_ = placeholderMenu->addAction(tr("Convert Legacy Data"), this, &MainWindow::convertLegacyData);
+    placeholderMenu->addSeparator();
+    register_custom_control_action_ = placeholderMenu->addAction(tr("Register Custom Control"), this, &MainWindow::registerCustomControlType);
+    manage_plugins_action_ = placeholderMenu->addAction(tr("Manage Plugins"), this, &MainWindow::managePlugins);
+    create_custom_exporter_action_ = placeholderMenu->addAction(tr("Create Custom Exporter"), this, &MainWindow::createCustomExporter);
+    add_custom_panel_action_ = placeholderMenu->addAction(tr("Add Custom Panel"), this, &MainWindow::addCustomPanelExtension);
 
     reset_workspace_action_ = window_menu_->addAction(tr("Reset Workspace"), this, &MainWindow::resetWorkspaceLayout);
     window_menu_->addSeparator();
@@ -3965,6 +3968,14 @@ void MainWindow::setupMenus()
     describeAction(check_unused_resources_action_, tr("Scan the resource root for assets not referenced by the current document."));
     describeAction(repair_resources_action_, tr("Try to repair missing resource references by matching filenames under the resource root."));
     describeAction(toggle_resource_lock_action_, tr("Create or remove a .lock marker beside the selected resource."));
+    describeAction(team_shared_template_action_, tr("Export the selected node as a team shared template."));
+    describeAction(import_csb_action_, tr("Experimental placeholder for CSB import."));
+    describeAction(migrate_cocostudio_action_, tr("Experimental placeholder for Cocostudio migration."));
+    describeAction(convert_legacy_data_action_, tr("Experimental placeholder for legacy data conversion."));
+    describeAction(register_custom_control_action_, tr("Experimental placeholder for custom control registration."));
+    describeAction(manage_plugins_action_, tr("Experimental placeholder for plugin manifest management."));
+    describeAction(create_custom_exporter_action_, tr("Experimental placeholder for custom exporter configuration."));
+    describeAction(add_custom_panel_action_, tr("Experimental placeholder for custom panel extension."));
     describeAction(reset_workspace_action_, tr("Restore the default editor panel layout."));
 }
 
@@ -5430,6 +5441,9 @@ void MainWindow::refreshUiState()
         hasEditableSelectedNode);
     change_diff_action_->setEnabled(hasDocument);
     register_custom_control_action_->setEnabled(hasProject);
+    import_csb_action_->setEnabled(hasProject);
+    migrate_cocostudio_action_->setEnabled(hasProject);
+    convert_legacy_data_action_->setEnabled(hasProject);
     toggle_favorite_project_action_->setText(
         hasProject && isProjectFavorite(context_.projectModule().projectRootPath())
             ? tr("Remove Project from Favorites")

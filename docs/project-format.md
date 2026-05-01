@@ -54,13 +54,13 @@ MyGameUIProject/
 - `.cocoseditor/project.json`
   - 当前项目的项目配置文件
 - `.cocoseditor/custom_controls.json`
-  - 当前项目已注册的自定义控件类型列表
+  - 当前项目已注册的自定义控件类型列表（当前仅占位入口会写入）
 - `.cocoseditor/shared_templates/`
   - 团队共享模板导出目录
 - `.cocoseditor/plugins/`
-  - 插件目录和插件清单
+  - 插件目录和插件清单（当前仅占位入口会创建）
 - `.cocoseditor/exporters/`
-  - 自定义导出器配置目录
+  - 自定义导出器配置目录（当前仅占位入口会创建）
 - `.cocoseditor/templates/`
   - 预制体和组件模板目录
 - `export/`
@@ -128,7 +128,7 @@ MyGameUIProject/
 
 ## 自定义控件注册
 
-项目打开时注册自定义控件，会写入：
+当前编辑器只提供自定义控件注册的占位入口。项目打开时若执行注册动作，会写入：
 
 ```text
 .cocoseditor/custom_controls.json
@@ -169,7 +169,7 @@ MyGameUIProject/
 }
 ```
 
-该文件用于提交到团队共享目录或版本库，`rootNode` 保存选中节点的完整节点结构。
+该文件用于提交到团队共享目录或版本库，`rootNode` 保存选中节点的完整节点结构。这个导出能力已经有最小实现，但仍属于工具型能力，不等同于协作平台闭环。
 
 ## 资源锁定
 
@@ -183,7 +183,7 @@ res/ui/button/start.png.lock
 
 ## 工具扩展配置
 
-插件系统入口会创建并打开：
+插件系统入口当前只创建并打开占位配置：
 
 ```text
 .cocoseditor/plugins/plugins.json
@@ -198,13 +198,13 @@ res/ui/button/start.png.lock
 }
 ```
 
-自定义导出器入口会创建：
+自定义导出器入口当前只创建占位配置：
 
 ```text
 .cocoseditor/exporters/custom_exporter.json
 ```
 
-自定义面板扩展入口会在当前工作区创建一个可停靠面板，并加入视图菜单，供后续扩展内容挂载。
+自定义面板扩展入口当前只创建一个可停靠占位面板，并加入视图菜单，供后续扩展内容挂载。
 
 ## 项目配置文件
 
