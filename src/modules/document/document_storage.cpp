@@ -145,6 +145,7 @@ QJsonObject DocumentStorage::createDefaultRootNode(int width, int height)
     rootNode.insert("visible", true);
     rootNode.insert("locked", false);
     rootNode.insert("opacity", 255);
+    rootNode.insert("cascadeOpacityEnabled", false);
     rootNode.insert("zOrder", 0);
     rootNode.insert("clippingEnabled", false);
     rootNode.insert("layoutType", "absolute");

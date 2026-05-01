@@ -127,6 +127,7 @@
   "visible": true,
   "locked": false,
   "opacity": 255,
+  "cascadeOpacityEnabled": false,
   "zOrder": 0,
   "children": [],
   "customData": {}
@@ -147,6 +148,7 @@
 | `visible` | `boolean` | 是 | `true` | 可见性 |
 | `locked` | `boolean` | 否 | `false` | 编辑器锁定状态，运行时忽略 |
 | `opacity` | `number` | 是 | `255` | 透明度，范围 `0-255` |
+| `cascadeOpacityEnabled` | `boolean` | 否 | `false` | 是否把本节点透明度级联影响子节点 |
 | `zOrder` | `number` | 是 | `0` | 层级顺序 |
 | `children` | `array` | 是 | `[]` | 子节点列表 |
 | `customData` | `object` | 否 | `{}` | 透传扩展数据 |
@@ -496,6 +498,7 @@
 
 - 缺失 `visible` 时补为 `true`
 - 缺失 `opacity` 时补为 `255`
+- 缺失 `cascadeOpacityEnabled` 时补为 `false`
 - 缺失 `zOrder` 时补为 `0`
 - 缺失 `children` 时补为 `[]`
 - 缺失 `customData` 时补为 `{}`

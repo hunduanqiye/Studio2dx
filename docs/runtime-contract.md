@@ -99,10 +99,11 @@ cocos2d::Node* loadFromJson(const std::string& path);
 2. `tag`
 3. `visible`
 4. `opacity`
-5. `zOrder`
-6. `anchor`
-7. `size`
-8. `transform`
+5. `cascadeOpacityEnabled`
+6. `zOrder`
+7. `anchor`
+8. `size`
+9. `transform`
 
 ### 通用字段映射
 
@@ -114,6 +115,7 @@ cocos2d::Node* loadFromJson(const std::string& path);
 | `visible` | 映射到 `setVisible` |
 | `locked` | 编辑器锁定状态，运行时忽略 |
 | `opacity` | 映射到 `setOpacity` |
+| `cascadeOpacityEnabled` | 映射到 `setCascadeOpacityEnabled`，控制对子节点的透明度级联 |
 | `zOrder` | 作为添加子节点时的本地层级值 |
 | `anchor` | 映射到锚点设置 |
 | `size` | 对支持尺寸的节点调用对应接口 |

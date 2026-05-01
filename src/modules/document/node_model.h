@@ -25,6 +25,7 @@ struct NodeModel
     bool abnormal = false;
     QString abnormalReason;
     int opacity = 255;
+    bool cascadeOpacityEnabled = false;
     int zOrder = 0;
     QJsonObject rawObject;
     QVector<NodeModel> children;

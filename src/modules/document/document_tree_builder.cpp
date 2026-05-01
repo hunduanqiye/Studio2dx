@@ -34,6 +34,9 @@ NodeModel buildNode(const QJsonObject &object, const QString &nodeId)
     if (object.contains("customData") && !object.value("customData").isObject()) {
         abnormalReasons << "Field customData must be an object.";
     }
+    if (object.contains("cascadeOpacityEnabled") && !object.value("cascadeOpacityEnabled").isBool()) {
+        abnormalReasons << "Field cascadeOpacityEnabled must be a boolean.";
+    }
     if (!DocumentNodeFactory::isSupportedNodeType(model.type)) {
         abnormalReasons << QString("Unknown control type: %1").arg(model.type);
     }
@@ -58,6 +61,7 @@ NodeModel buildNode(const QJsonObject &object, const QString &nodeId)
     model.visible = object.value("visible").toBool(true);
     model.locked = object.value("locked").toBool(false);
     model.opacity = object.value("opacity").toInt(255);
+    model.cascadeOpacityEnabled = object.value("cascadeOpacityEnabled").toBool(false);
     model.zOrder = object.value("zOrder").toInt(0);
     model.rawObject = object;
 

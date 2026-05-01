@@ -61,6 +61,7 @@
 - `visible`
 - `locked`
 - `opacity`
+- `cascadeOpacityEnabled`
 - `zOrder`
 - `children`
 - `customData`
@@ -116,6 +117,7 @@
 - `visible`
 - `locked`
 - `opacity`
+- `cascadeOpacityEnabled`
 - `zOrder`
 - `customData`
 

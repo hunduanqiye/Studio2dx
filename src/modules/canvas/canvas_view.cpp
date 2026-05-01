@@ -1197,9 +1197,9 @@ void CanvasView::drawNode(
     if (!effectiveNode.visible) {
         return;
     }
-    NodeModel renderedNode = effectiveNode;
     const int parentOpacity = std::clamp(inheritedOpacity, 0, 255);
     const int selfOpacity = std::clamp(effectiveNode.opacity, 0, 255);
+    NodeModel renderedNode = effectiveNode;
     renderedNode.opacity = std::clamp(
         static_cast<int>(std::lround((static_cast<double>(parentOpacity) * static_cast<double>(selfOpacity)) / 255.0)),
         0,
@@ -1242,8 +1242,9 @@ void CanvasView::drawNode(
     }
 
     const ContainerPreviewState state = buildContainerPreviewState(renderedNode, contentToWorld);
+    const int inheritedOpacityForChildren = renderedNode.cascadeOpacityEnabled ? renderedNode.opacity : 255;
     for (const NodeModel &child : state.orderedChildren) {
-        drawNode(painter, child, state.childParentContentToWorld, depth + 1, renderedNode.opacity);
+        drawNode(painter, child, state.childParentContentToWorld, depth + 1, inheritedOpacityForChildren);
     }
 
     if (clipApplied) {

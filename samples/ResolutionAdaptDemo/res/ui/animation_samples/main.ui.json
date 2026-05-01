@@ -204,6 +204,7 @@
         "visible": true,
         "locked": false,
         "opacity": 255,
+        "cascadeOpacityEnabled": true,
         "zOrder": 2,
         "children": [
           {

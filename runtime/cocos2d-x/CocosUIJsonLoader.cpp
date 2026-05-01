@@ -559,6 +559,7 @@ void applyCommonProperties(cocos2d::Node *node, const JsonValue &nodeObject)
     node->setTag(intValue(nodeObject, "tag", 0));
     node->setVisible(boolValue(nodeObject, "visible", true));
     node->setOpacity(static_cast<unsigned char>(clampValue(intValue(nodeObject, "opacity", 255), 0, 255)));
+    node->setCascadeOpacityEnabled(boolValue(nodeObject, "cascadeOpacityEnabled", false));
 
     const JsonValue *anchor = objectValue(nodeObject, "anchor");
     if (anchor != nullptr) {

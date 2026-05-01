@@ -63,6 +63,7 @@ QJsonObject createBaseNode(const QString &type, const QString &name)
     object.insert("visible", true);
     object.insert("locked", false);
     object.insert("opacity", 255);
+    object.insert("cascadeOpacityEnabled", false);
     object.insert("zOrder", 0);
     object.insert("children", QJsonArray{});
     object.insert("customData", QJsonObject{});

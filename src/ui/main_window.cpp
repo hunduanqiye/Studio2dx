@@ -3008,6 +3008,11 @@ void MainWindow::resetSelectedNodeToDefaults()
         !apply(context_.commandModule().setNodeAnchorY(nodeId, objectField("anchor").value("y").toDouble(0.5)), tr("Reset Defaults Failed")) ||
         !apply(context_.commandModule().setNodeVisible(nodeId, defaults.value("visible").toBool(true)), tr("Reset Defaults Failed")) ||
         !apply(context_.commandModule().setNodeBoolField(nodeId, "locked", defaults.value("locked").toBool(false)), tr("Reset Defaults Failed")) ||
+        !apply(context_.commandModule().setNodeBoolField(
+                   nodeId,
+                   "cascadeOpacityEnabled",
+                   defaults.value("cascadeOpacityEnabled").toBool(false)),
+               tr("Reset Defaults Failed")) ||
         !apply(context_.commandModule().setNodeOpacity(nodeId, defaults.value("opacity").toInt(255)), tr("Reset Defaults Failed")) ||
         !apply(context_.commandModule().setNodeCustomData(nodeId, defaults.value("customData").toObject()), tr("Reset Defaults Failed"))) {
         return;
@@ -5938,7 +5943,7 @@ void MainWindow::updateInspectorPanel()
                    key == "anchor x" || key == "anchor y") {
             targetSection = transformSection.first;
             targetForm = transformSection.second;
-        } else if (key == "visible" || key == "locked" || key == "opacity") {
+        } else if (key == "visible" || key == "locked" || key == "opacity" || key == "cascade opacity") {
             targetSection = displaySection.first;
             targetForm = displaySection.second;
         } else if (key == "custom data") {
@@ -5996,6 +6001,10 @@ void MainWindow::updateInspectorPanel()
             }
             if (normalized == "opacity") {
                 return QString::number(selectedNode->opacity);
+            }
+            if (normalized == "cascade opacity" || normalized == "cascadeopacity" ||
+                normalized == "cascade opacity enabled" || normalized == "cascadeopacityenabled") {
+                return selectedNode->cascadeOpacityEnabled ? QStringLiteral("true") : QStringLiteral("false");
             }
             if (selectedNode->rawObject.contains(propertyName)) {
                 const QJsonValue value = selectedNode->rawObject.value(propertyName);
@@ -6225,6 +6234,14 @@ void MainWindow::updateInspectorPanel()
             tr("Update Opacity Failed"));
     });
 
+    auto *cascadeOpacityCheck = new QCheckBox(inspector_content_);
+    cascadeOpacityCheck->setChecked(selectedNode->cascadeOpacityEnabled);
+    connect(cascadeOpacityCheck, &QCheckBox::toggled, this, [this, nodeId = selectedNode->nodeId](bool checked) {
+        handleDocumentResult(
+            context_.commandModule().setNodeBoolField(nodeId, "cascadeOpacityEnabled", checked),
+            tr("Update Cascade Opacity Failed"));
+    });
+
     auto *idEdit = new QLineEdit(selectedNode->id, inspector_content_);
     connect(idEdit, &QLineEdit::editingFinished, this, [this, idEdit, nodeId = selectedNode->nodeId]() {
         handleDocumentResult(
@@ -6369,6 +6386,7 @@ void MainWindow::updateInspectorPanel()
     addInspectorRow(tr("Visible"), visibleCheck);
     addInspectorRow(tr("Locked"), lockedCheck);
     addInspectorRow(tr("Opacity"), opacitySpin);
+    addInspectorRow(tr("Cascade Opacity"), cascadeOpacityCheck);
 
     auto makeColorEditor = [this, nodeId = selectedNode->nodeId](const QJsonObject &source, const QString &fieldName) {
         QJsonObject color = source.value(fieldName).toObject();
