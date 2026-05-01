@@ -151,6 +151,10 @@ private:
     void appendInspectorAbnormalRow(
         const struct NodeModel *selectedNode,
         const std::function<void(const QString &, QWidget *)> &addInspectorRow);
+    bool appendInspectorRichTextRows(
+        const struct NodeModel *selectedNode,
+        const std::function<void(const QString &, QWidget *)> &addInspectorRow,
+        const std::function<QWidget *(const QString &fieldName)> &makeColorEditorForField);
     void setupResourceDock();
     void setupAutoSave();
     void initializeFutureWorkspaceHooks();

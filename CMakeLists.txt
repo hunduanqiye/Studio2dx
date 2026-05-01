@@ -104,6 +104,7 @@ qt_add_executable(CocosEditor
     src/ui/main_window_inspector_abnormal.cpp
     src/ui/main_window_inspector_favorites.cpp
     src/ui/main_window_inspector_multi_select.cpp
+    src/ui/main_window_inspector_rich_text.cpp
     src/ui/main_window_inspector.cpp
 )
 
