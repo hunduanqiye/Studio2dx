@@ -133,7 +133,6 @@ void MainWindow::refreshUiState()
         animation_panel_->previewButton()->setEnabled(hasDocument);
     }
     if (component_panel_ != nullptr) {
-        component_panel_->savePrefabButton()->setEnabled(isSceneDocument && context_.documentModule().selectedNode() != nullptr);
         component_panel_->insertButton()->setEnabled(hasProject && isSceneDocument);
         component_panel_->syncButton()->setEnabled(hasProject && isSceneDocument);
     }

@@ -79,7 +79,7 @@ MyGameUIProject/
 
 `.cocoseditor/templates/` 当前保存两类可复用文件：
 
-- `*.prefab.json`：从当前文档中选中的节点保存，保留节点的完整层级和属性。
+- `*.prefab.json`：从当前文档中选中的节点保存，保留节点的完整层级和属性。主流程为从 `Hierarchy` 拖拽节点到 `Project` 面板目标目录生成文件。
 - `*.component.json`：旧版组件模板兼容文件，首版仅用于读取和迁移。
 - `*.fragment.json`：旧版节点片段兼容文件，首版仅用于读取和迁移。
 
@@ -122,7 +122,7 @@ Prefab 实例同步会根据 `sourcePath` 重新读取 prefab 文件，并用对
 - 画布、层级、检查器和动画面板都绑定到该 prefab 的 `rootNode` 与 `animations`
 - 动画编辑直接读写 prefab 文件自身的 `animations`
 - 保存 prefab 时不做 scene 到 prefab 的节点 ID 重映射
-- 在 Scene 中执行 `Save Prefab / Insert Prefab / Sync Prefab` 语义保持不变
+- 在 Scene 中执行 `Hierarchy -> Project` 拖拽保存、`Insert Prefab`、`Sync Prefab` 的语义保持不变
 - `Sync Prefab` 仅同步实例节点树和 prefab 绑定信息，不会把 prefab 动画复制进宿主 Scene/UI 文档
 
 兼容性：

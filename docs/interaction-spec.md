@@ -356,6 +356,13 @@
 - When default names conflict, the editor auto-increments (`NewScene_1.scene.json`, `NewScene_2.scene.json`, ...).
 - Right-click `Delete` and `Rename` work for both files and folders, except editor-private paths such as `.cocoseditor`.
 - File-system operations in the `Project` panel do not enter document undo/redo history.
+- Dragging from `Hierarchy` to `Project` creates a `*.prefab.json` file in the target directory (Unity-style prefab save flow).
+- Prefab drag-save drop resolution:
+  - Drop on a directory item: save to that directory.
+  - Drop on a file item: save to the file's parent directory.
+  - Drop on blank area: save to the current browsed directory, fallback to project root when unavailable.
+- Prefab drag-save naming uses sanitized node name as base; conflicts auto-increment (`Name_1.prefab.json`, `Name_2.prefab.json`, ...).
+- Multi-selection prefab drag-save only exports the primary selected node.
 
 ## Hierarchy Right-Click Create
 

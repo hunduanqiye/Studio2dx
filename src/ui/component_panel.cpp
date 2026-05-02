@@ -13,10 +13,8 @@ ComponentPanel::ComponentPanel(QWidget *parent)
     layout->setSpacing(8);
 
     auto *buttonRow = new QHBoxLayout();
-    save_prefab_button_ = new QPushButton(tr("Save Prefab"), this);
     insert_button_ = new QPushButton(tr("Insert Prefab"), this);
     sync_button_ = new QPushButton(tr("Sync Prefab"), this);
-    buttonRow->addWidget(save_prefab_button_);
     buttonRow->addWidget(insert_button_);
     buttonRow->addWidget(sync_button_);
 
@@ -25,11 +23,6 @@ ComponentPanel::ComponentPanel(QWidget *parent)
 
     layout->addLayout(buttonRow);
     layout->addWidget(template_list_);
-}
-
-QPushButton *ComponentPanel::savePrefabButton() const
-{
-    return save_prefab_button_;
 }
 
 QPushButton *ComponentPanel::insertButton() const

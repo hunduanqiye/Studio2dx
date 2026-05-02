@@ -187,6 +187,22 @@ QString safeTemplateBaseName(QString name)
     return name;
 }
 
+QString safePrefabBaseName(QString name)
+{
+    name = name.trimmed();
+    if (name.isEmpty()) {
+        name = QStringLiteral("Prefab");
+    }
+
+    for (QChar &character : name) {
+        if (!character.isLetterOrNumber() && character != '_' && character != '-') {
+            character = '_';
+        }
+    }
+
+    return name;
+}
+
 QString normalizedProjectRelativePath(const QString &projectRootPath, const QString &filePath)
 {
     QString path = QDir(projectRootPath).relativeFilePath(filePath);

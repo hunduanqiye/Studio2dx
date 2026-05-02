@@ -111,6 +111,65 @@ void MainWindow::setupResourceDock()
                !blockedProjectPath(absolutePath);
     };
 
+    auto prefabNodeIdFromMimeData = [](const QMimeData *data) -> QString {
+        if (data == nullptr || !data->hasFormat(kPrefabExportMimeType)) {
+            return QString();
+        }
+        return QString::fromUtf8(data->data(kPrefabExportMimeType)).trimmed();
+    };
+
+    auto resolveDropDirectoryFromSourceIndex = [this](const QModelIndex &sourceIndex) -> QString {
+        const auto &project = context_.projectModule();
+        if (!project.hasOpenProject()) {
+            return QString();
+        }
+
+        if (!sourceIndex.isValid() || resource_model_ == nullptr) {
+            return QFileInfo(project.projectRootPath()).absoluteFilePath();
+        }
+
+        const QString targetPath = QFileInfo(resource_model_->filePath(sourceIndex)).absoluteFilePath();
+        if (targetPath.isEmpty()) {
+            return QFileInfo(project.projectRootPath()).absoluteFilePath();
+        }
+
+        const QFileInfo targetInfo(targetPath);
+        if (targetInfo.isDir()) {
+            return targetInfo.absoluteFilePath();
+        }
+        return targetInfo.absolutePath();
+    };
+
+    auto handlePrefabDropToDirectory = [this, ensureProjectMutationAllowed, prefabNodeIdFromMimeData](
+                                           const QMimeData *data,
+                                           const QString &targetDirectoryPath) -> bool {
+        const QString nodeId = prefabNodeIdFromMimeData(data);
+        if (nodeId.isEmpty()) {
+            return false;
+        }
+
+        if (!ensureProjectMutationAllowed(targetDirectoryPath)) {
+            QMessageBox::warning(this, tr("Save Prefab Failed"), tr("Cannot save prefab to the selected location."));
+            return true;
+        }
+
+        QString errorMessage;
+        const QString createdPath = createPrefabFromNodeIdAtDirectory(nodeId, targetDirectoryPath, &errorMessage);
+        if (createdPath.isEmpty()) {
+            QMessageBox::warning(
+                this,
+                tr("Save Prefab Failed"),
+                errorMessage.isEmpty() ? tr("Could not save prefab from dragged node.") : errorMessage);
+            return true;
+        }
+
+        updateResourcePanel();
+        statusBar()->showMessage(
+            tr("Prefab saved: %1").arg(QFileInfo(createdPath).fileName()),
+            4000);
+        return true;
+    };
+
     auto revealProjectPath = [this](const QString &absolutePath, bool requestInlineRename) {
         if (resource_model_ == nullptr ||
             resource_filter_model_ == nullptr ||
@@ -153,7 +212,7 @@ void MainWindow::setupResourceDock()
         dynamic_cast<ResourceFileSystemModel *>(resource_model_.data());
     if (resourceFileSystemModel != nullptr) {
         resourceFileSystemModel->setDropMimeDataGuard(
-            [this, resourceFileSystemModel, blockedProjectPath](
+            [this, resourceFileSystemModel, blockedProjectPath, prefabNodeIdFromMimeData, handlePrefabDropToDirectory](
                 const QMimeData *data,
                 Qt::DropAction action,
                 int row,
@@ -169,6 +228,15 @@ void MainWindow::setupResourceDock()
                     targetParentPath = resourceFileSystemModel->filePath(parent);
                 }
                 targetParentPath = QFileInfo(targetParentPath).absoluteFilePath();
+                if (QFileInfo(targetParentPath).isFile()) {
+                    targetParentPath = QFileInfo(targetParentPath).absolutePath();
+                }
+
+                if (!prefabNodeIdFromMimeData(data).isEmpty()) {
+                    handlePrefabDropToDirectory(data, targetParentPath);
+                    return false;
+                }
+
                 if (!isPathInsideDirectory(targetParentPath, project.projectRootPath()) ||
                     blockedProjectPath(targetParentPath)) {
                     QMessageBox::warning(this, tr("Move Failed"), tr("Cannot move files to the selected location."));
@@ -224,8 +292,45 @@ void MainWindow::setupResourceDock()
     });
 
     auto *resourceListView = dynamic_cast<ResourceListView *>(resource_list_.data());
+    auto *resourceDirectoryTreeView = dynamic_cast<ResourceDirectoryTreeView *>(resource_directory_tree_.data());
     if (resourceListView != nullptr) {
         resourceListView->setResourceRootPath(context_.projectModule().resourceRootPath());
+        resourceListView->setPrefabDropHandler(
+            [this, handlePrefabDropToDirectory, resolveDropDirectoryFromSourceIndex](const QMimeData *data,
+                                                                                      const QModelIndex &targetIndex,
+                                                                                      bool droppedOnViewport) {
+                if (resource_filter_model_ == nullptr || resource_list_ == nullptr) {
+                    return;
+                }
+
+                QModelIndex sourceIndex;
+                if (droppedOnViewport) {
+                    sourceIndex = resource_filter_model_->mapToSource(resource_list_->rootIndex());
+                } else {
+                    sourceIndex = resource_filter_model_->mapToSource(targetIndex);
+                }
+                const QString targetDirectoryPath = resolveDropDirectoryFromSourceIndex(sourceIndex);
+                handlePrefabDropToDirectory(data, targetDirectoryPath);
+            });
+    }
+    if (resourceDirectoryTreeView != nullptr) {
+        resourceDirectoryTreeView->setPrefabDropHandler(
+            [this, handlePrefabDropToDirectory, resolveDropDirectoryFromSourceIndex](const QMimeData *data,
+                                                                                      const QModelIndex &targetIndex,
+                                                                                      bool droppedOnViewport) {
+                if (resource_directory_filter_model_ == nullptr || resource_directory_tree_ == nullptr) {
+                    return;
+                }
+
+                QModelIndex sourceIndex;
+                if (droppedOnViewport) {
+                    sourceIndex = resource_directory_filter_model_->mapToSource(resource_directory_tree_->currentIndex());
+                } else {
+                    sourceIndex = resource_directory_filter_model_->mapToSource(targetIndex);
+                }
+                const QString targetDirectoryPath = resolveDropDirectoryFromSourceIndex(sourceIndex);
+                handlePrefabDropToDirectory(data, targetDirectoryPath);
+            });
     }
     connect(resource_view_icon_button_, &QToolButton::clicked, this, [this]() {
         applyResourceRightViewMode(ResourceRightViewMode::IconGrid, true);

@@ -6,6 +6,7 @@
 #include <QChildEvent>
 #include <QDropEvent>
 #include <QEvent>
+#include <QMimeData>
 #include <QObject>
 #include <QSet>
 #include <QString>
@@ -15,6 +16,8 @@
 
 #include <functional>
 #include <utility>
+
+#include "ui/dnd_constants.h"
 
 namespace
 {
@@ -32,6 +35,36 @@ public:
     }
 
 protected:
+    QMimeData *mimeData(const QList<QTreeWidgetItem *> &items) const override
+    {
+        QMimeData *mimeData = QTreeWidget::mimeData(items);
+        if (mimeData == nullptr) {
+            mimeData = new QMimeData();
+        }
+
+        QString primaryNodeId;
+        const QTreeWidgetItem *primaryItem = currentItem();
+        if (primaryItem != nullptr) {
+            primaryNodeId = primaryItem->data(0, Qt::UserRole).toString().trimmed();
+        }
+        if (primaryNodeId.isEmpty()) {
+            for (const QTreeWidgetItem *item : items) {
+                if (item == nullptr) {
+                    continue;
+                }
+                primaryNodeId = item->data(0, Qt::UserRole).toString().trimmed();
+                if (!primaryNodeId.isEmpty()) {
+                    break;
+                }
+            }
+        }
+
+        if (!primaryNodeId.isEmpty()) {
+            mimeData->setData(kPrefabExportMimeType, primaryNodeId.toUtf8());
+        }
+        return mimeData;
+    }
+
     void dropEvent(QDropEvent *event) override
     {
         if (!move_node_handler_) {

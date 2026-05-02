@@ -239,11 +239,15 @@ private:
     void stopAnimationPlayback();
     void advanceAnimationPlayback();
     void refreshAnimationPlaybackControls();
-    void saveSelectedAsPrefab();
     void insertPrefabTemplate();
     void syncPrefabInstances();
     void exportTeamSharedTemplate();
     void refreshComponentTemplates();
+    QString createPrefabFromNodeIdAtDirectory(
+        const QString &nodeId,
+        const QString &targetDirectoryPath,
+        QString *errorMessage = nullptr);
+    QString createUniquePrefabFilePath(const QString &targetDirectoryPath, const QString &nodeName) const;
     void updateResourcePanel();
     void updateResourcePreview();
     void applyResourceRightViewMode(ResourceRightViewMode mode, bool persist);

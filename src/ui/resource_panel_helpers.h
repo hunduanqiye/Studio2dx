@@ -25,12 +25,15 @@
 #include <QSortFilterProxyModel>
 #include <QString>
 #include <QStringList>
+#include <QTreeView>
 #include <QUrl>
 #include <QVariant>
 #include <QWidget>
 
 #include <functional>
 #include <utility>
+
+#include "ui/dnd_constants.h"
 
 namespace resource_panel_helpers
 {
@@ -195,7 +198,48 @@ public:
         resource_root_path_ = resourceRootPath;
     }
 
+    void setPrefabDropHandler(
+        std::function<void(const QMimeData *mimeData, const QModelIndex &targetIndex, bool droppedOnViewport)> handler)
+    {
+        prefab_drop_handler_ = std::move(handler);
+    }
+
 protected:
+    void dragEnterEvent(QDragEnterEvent *event) override
+    {
+        if (prefab_drop_handler_ && event != nullptr && event->mimeData() != nullptr &&
+            event->mimeData()->hasFormat(kPrefabExportMimeType)) {
+            event->acceptProposedAction();
+            return;
+        }
+
+        QListView::dragEnterEvent(event);
+    }
+
+    void dragMoveEvent(QDragMoveEvent *event) override
+    {
+        if (prefab_drop_handler_ && event != nullptr && event->mimeData() != nullptr &&
+            event->mimeData()->hasFormat(kPrefabExportMimeType)) {
+            event->acceptProposedAction();
+            return;
+        }
+
+        QListView::dragMoveEvent(event);
+    }
+
+    void dropEvent(QDropEvent *event) override
+    {
+        if (prefab_drop_handler_ && event != nullptr && event->mimeData() != nullptr &&
+            event->mimeData()->hasFormat(kPrefabExportMimeType)) {
+            const QModelIndex targetIndex = indexAt(event->position().toPoint());
+            prefab_drop_handler_(event->mimeData(), targetIndex, !targetIndex.isValid());
+            event->acceptProposedAction();
+            return;
+        }
+
+        QListView::dropEvent(event);
+    }
+
     void mousePressEvent(QMouseEvent *event) override
     {
         if (event != nullptr) {
@@ -343,6 +387,63 @@ private:
     QModelIndex drag_start_index_;
     QPoint drag_start_pos_;
     QString resource_root_path_;
+    std::function<void(const QMimeData *mimeData, const QModelIndex &targetIndex, bool droppedOnViewport)>
+        prefab_drop_handler_;
+};
+
+class ResourceDirectoryTreeView : public QTreeView
+{
+public:
+    explicit ResourceDirectoryTreeView(QWidget *parent = nullptr)
+        : QTreeView(parent)
+    {
+    }
+
+    void setPrefabDropHandler(
+        std::function<void(const QMimeData *mimeData, const QModelIndex &targetIndex, bool droppedOnViewport)> handler)
+    {
+        prefab_drop_handler_ = std::move(handler);
+    }
+
+protected:
+    void dragEnterEvent(QDragEnterEvent *event) override
+    {
+        if (prefab_drop_handler_ && event != nullptr && event->mimeData() != nullptr &&
+            event->mimeData()->hasFormat(kPrefabExportMimeType)) {
+            event->acceptProposedAction();
+            return;
+        }
+
+        QTreeView::dragEnterEvent(event);
+    }
+
+    void dragMoveEvent(QDragMoveEvent *event) override
+    {
+        if (prefab_drop_handler_ && event != nullptr && event->mimeData() != nullptr &&
+            event->mimeData()->hasFormat(kPrefabExportMimeType)) {
+            event->acceptProposedAction();
+            return;
+        }
+
+        QTreeView::dragMoveEvent(event);
+    }
+
+    void dropEvent(QDropEvent *event) override
+    {
+        if (prefab_drop_handler_ && event != nullptr && event->mimeData() != nullptr &&
+            event->mimeData()->hasFormat(kPrefabExportMimeType)) {
+            const QModelIndex targetIndex = indexAt(event->position().toPoint());
+            prefab_drop_handler_(event->mimeData(), targetIndex, !targetIndex.isValid());
+            event->acceptProposedAction();
+            return;
+        }
+
+        QTreeView::dropEvent(event);
+    }
+
+private:
+    std::function<void(const QMimeData *mimeData, const QModelIndex &targetIndex, bool droppedOnViewport)>
+        prefab_drop_handler_;
 };
 
 class ResourceDropLineEdit : public QLineEdit
@@ -532,6 +633,7 @@ private:
 } // namespace resource_panel_helpers
 
 using resource_panel_helpers::DirectoryOnlyProxyModel;
+using resource_panel_helpers::ResourceDirectoryTreeView;
 using resource_panel_helpers::ResourceDropLineEdit;
 using resource_panel_helpers::ResourceFileSystemModel;
 using resource_panel_helpers::ResourceListFilterProxyModel;

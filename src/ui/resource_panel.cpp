@@ -100,7 +100,7 @@ ResourcePanel::ResourcePanel(
     filter_model_->setFilterKeyColumn(0);
     filter_model_->setRecursiveFilteringEnabled(false);
 
-    directory_tree_ = new QTreeView(leftPanel);
+    directory_tree_ = new ResourceDirectoryTreeView(leftPanel);
     directory_tree_->setModel(directory_filter_model_);
     directory_tree_->setHeaderHidden(true);
     directory_tree_->setAlternatingRowColors(true);

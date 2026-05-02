@@ -31,7 +31,6 @@ void MainWindow::setupComponentDock()
     component_dock_->setObjectName("ComponentDock");
     component_dock_->setFeatures(QDockWidget::DockWidgetClosable | QDockWidget::DockWidgetMovable | QDockWidget::DockWidgetFloatable);
     component_panel_ = new ComponentPanel(component_dock_);
-    connect(component_panel_->savePrefabButton(), &QPushButton::clicked, this, &MainWindow::saveSelectedAsPrefab);
     connect(component_panel_->insertButton(), &QPushButton::clicked, this, &MainWindow::insertPrefabTemplate);
     connect(component_panel_->syncButton(), &QPushButton::clicked, this, &MainWindow::syncPrefabInstances);
     connect(component_panel_->templateList(), &QListWidget::itemDoubleClicked, this, &MainWindow::insertPrefabTemplate);
@@ -40,31 +39,70 @@ void MainWindow::setupComponentDock()
     window_menu_->addAction(component_dock_->toggleViewAction());
 }
 
-void MainWindow::saveSelectedAsPrefab()
+QString MainWindow::createUniquePrefabFilePath(const QString &targetDirectoryPath, const QString &nodeName) const
 {
-    const NodeModel *selectedNode = context_.documentModule().selectedNode();
-    if (selectedNode == nullptr || selectedNode->nodeId == "root" || !context_.projectModule().hasOpenProject()) {
-        return;
+    QDir targetDirectory(targetDirectoryPath);
+    if (!targetDirectory.exists() && !QDir().mkpath(targetDirectory.absolutePath())) {
+        return QString();
     }
 
-    const QString templateDirectoryPath =
-        QDir(context_.projectModule().projectRootPath()).filePath(".cocoseditor/templates");
-    QDir().mkpath(templateDirectoryPath);
-    const QString defaultName = QString("%1.prefab.json").arg(selectedNode->name);
-    const QString filePath = QFileDialog::getSaveFileName(
-        this,
-        tr("Save Prefab"),
-        QDir(templateDirectoryPath).filePath(defaultName),
-        tr("Prefab Files (*.prefab.json);;JSON Files (*.json)"));
+    const QString baseName = safePrefabBaseName(nodeName);
+    for (int suffix = 0; suffix < 10000; ++suffix) {
+        const QString fileName = suffix == 0
+                                     ? QString("%1.prefab.json").arg(baseName)
+                                     : QString("%1_%2.prefab.json").arg(baseName).arg(suffix);
+        const QString candidatePath = targetDirectory.filePath(fileName);
+        if (!QFileInfo::exists(candidatePath)) {
+            return QFileInfo(candidatePath).absoluteFilePath();
+        }
+    }
+
+    return QString();
+}
+
+QString MainWindow::createPrefabFromNodeIdAtDirectory(
+    const QString &nodeId,
+    const QString &targetDirectoryPath,
+    QString *errorMessage)
+{
+    if (errorMessage != nullptr) {
+        errorMessage->clear();
+    }
+
+    if (!context_.projectModule().hasOpenProject() || !context_.documentModule().hasOpenDocument() ||
+        !context_.documentModule().isSceneDocument()) {
+        if (errorMessage != nullptr) {
+            *errorMessage = tr("Prefab drag save is only available while editing a Scene/UI document.");
+        }
+        return QString();
+    }
+
+    const NodeModel *rootNode = context_.documentModule().rootNodeModel();
+    const NodeModel *selectedNode =
+        rootNode != nullptr ? findNodeById(*rootNode, nodeId.trimmed()) : nullptr;
+    if (selectedNode == nullptr || selectedNode->nodeId == "root") {
+        if (errorMessage != nullptr) {
+            *errorMessage = tr("Select a non-root node before saving prefab.");
+        }
+        return QString();
+    }
+
+    const QString filePath = createUniquePrefabFilePath(targetDirectoryPath, selectedNode->name);
     if (filePath.isEmpty()) {
-        return;
+        if (errorMessage != nullptr) {
+            *errorMessage = tr("Could not allocate a prefab file name in target directory.");
+        }
+        return QString();
     }
 
     QFile file(filePath);
     if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
-        QMessageBox::warning(this, tr("Save Prefab Failed"), tr("Could not write prefab file."));
-        return;
+        if (errorMessage != nullptr) {
+            *errorMessage = tr("Could not write prefab file.");
+        }
+        return QString();
     }
+
     QJsonObject prefabObject;
     prefabObject.insert("formatVersion", 1);
     prefabObject.insert("type", "Prefab");
@@ -80,7 +118,7 @@ void MainWindow::saveSelectedAsPrefab()
     file.close();
 
     refreshComponentTemplates();
-    statusBar()->showMessage(tr("Prefab saved."), 3000);
+    return filePath;
 }
 
 void MainWindow::exportTeamSharedTemplate()
