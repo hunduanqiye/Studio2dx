@@ -2,7 +2,6 @@
 
 #include <QWidget>
 
-class QAction;
 class QFileSystemModel;
 class QLabel;
 class QComboBox;
@@ -16,13 +15,7 @@ class QTreeView;
 class ResourcePanel : public QWidget
 {
 public:
-    explicit ResourcePanel(
-        QAction *applyResourceAction,
-        QAction *checkUnusedResourcesAction,
-        QAction *locateResourceAction,
-        QAction *toggleResourceLockAction,
-        QAction *repairResourcesAction,
-        QWidget *parent = nullptr);
+    explicit ResourcePanel(QWidget *parent = nullptr);
 
     QPushButton *refreshButton() const;
     QComboBox *recentResourceCombo() const;

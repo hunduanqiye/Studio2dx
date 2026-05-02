@@ -31,13 +31,7 @@ void MainWindow::setupResourceDock()
     resource_dock_ = new QDockWidget(tr("Project"), this);
     resource_dock_->setObjectName("ResourcesDock");
     resource_dock_->setFeatures(QDockWidget::DockWidgetClosable | QDockWidget::DockWidgetMovable | QDockWidget::DockWidgetFloatable);
-    resource_panel_ = new ResourcePanel(
-        apply_resource_action_,
-        check_unused_resources_action_,
-        locate_resource_action_,
-        toggle_resource_lock_action_,
-        repair_resources_action_,
-        resource_dock_);
+    resource_panel_ = new ResourcePanel(resource_dock_);
 
     recent_resource_combo_ = resource_panel_->recentResourceCombo();
     apply_resource_button_ = resource_panel_->applyResourceButton();
@@ -57,6 +51,11 @@ void MainWindow::setupResourceDock()
     resource_preview_info_label_ = resource_panel_->previewInfoLabel();
 
     connect(resource_panel_->refreshButton(), &QPushButton::clicked, this, &MainWindow::updateResourcePanel);
+    connect(apply_resource_button_, &QPushButton::clicked, this, &MainWindow::applySelectedResourceToSelectedNode);
+    connect(unused_resources_button_, &QPushButton::clicked, this, &MainWindow::checkUnusedResources);
+    connect(locate_resource_button_, &QPushButton::clicked, this, &MainWindow::locateSelectedResourceReferences);
+    connect(lock_resource_button_, &QPushButton::clicked, this, &MainWindow::toggleSelectedResourceLock);
+    connect(repair_resources_button_, &QPushButton::clicked, this, &MainWindow::repairMissingResources);
     connect(recent_resource_combo_, &QComboBox::textActivated, this, &MainWindow::applyRecentResourceToSelectedNode);
     auto projectPathFromListProxyIndex = [this](const QModelIndex &proxyIndex) -> QString {
         if (!proxyIndex.isValid() || resource_filter_model_ == nullptr || resource_model_ == nullptr) {

@@ -5,6 +5,45 @@
 #include <QMenu>
 #include <QSettings>
 #include <QStringList>
+#include <QVariant>
+
+namespace
+{
+QStringList sanitizeProjectPathList(const QVariant &value)
+{
+    QStringList result;
+
+    QStringList candidates;
+    if (value.canConvert<QStringList>()) {
+        candidates = value.toStringList();
+    } else if (value.typeId() == QMetaType::QVariantList) {
+        const QVariantList variantList = value.toList();
+        for (const QVariant &entry : variantList) {
+            if (entry.canConvert<QString>()) {
+                candidates.push_back(entry.toString());
+            }
+        }
+    }
+
+    for (const QString &candidateRaw : candidates) {
+        const QString candidate = candidateRaw.trimmed();
+        if (candidate.isEmpty() || candidate.size() > 1024) {
+            continue;
+        }
+
+        const QString normalized = QFileInfo(candidate).absoluteFilePath();
+        if (normalized.isEmpty() || result.contains(normalized)) {
+            continue;
+        }
+        result.push_back(normalized);
+        if (result.size() >= 10) {
+            break;
+        }
+    }
+
+    return result;
+}
+}
 
 void MainWindow::addRecentProjectPath(const QString &projectRootPath)
 {
@@ -34,7 +73,8 @@ void MainWindow::refreshRecentProjectsMenu()
     recent_projects_menu_->clear();
 
     QSettings settings;
-    const QStringList recentProjects = settings.value("recentProjects").toStringList();
+    const QStringList recentProjects = sanitizeProjectPathList(settings.value("recentProjects"));
+    settings.setValue("recentProjects", recentProjects);
     for (const QString &projectRootPath : recentProjects) {
         QAction *action = recent_projects_menu_->addAction(projectRootPath);
         connect(action, &QAction::triggered, this, [this, projectRootPath]() {
@@ -54,7 +94,8 @@ void MainWindow::refreshFavoriteProjectsMenu()
     favorite_projects_menu_->clear();
 
     QSettings settings;
-    const QStringList favoriteProjects = settings.value("favoriteProjects").toStringList();
+    const QStringList favoriteProjects = sanitizeProjectPathList(settings.value("favoriteProjects"));
+    settings.setValue("favoriteProjects", favoriteProjects);
     for (const QString &projectRootPath : favoriteProjects) {
         QAction *action = favorite_projects_menu_->addAction(projectRootPath);
         connect(action, &QAction::triggered, this, [this, projectRootPath]() {

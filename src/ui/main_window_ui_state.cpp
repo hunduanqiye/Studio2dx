@@ -11,6 +11,7 @@
 
 #include "app/application_context.h"
 #include "modules/canvas/canvas_view.h"
+#include "ui/animation_editor_controller.h"
 #include "ui/animation_panel.h"
 #include "ui/component_panel.h"
 #include "ui/hierarchy_panel.h"
@@ -167,16 +168,10 @@ void MainWindow::refreshUiState()
     refreshRecentResources();
     updateWindowTitle();
     updateModuleSummary();
+    if (!hasDocument) {
+        animation_controller_->handleDocumentClosed();
+    }
     if (canvas_view_ != nullptr) {
-        if (!hasDocument) {
-            if (animation_playback_timer_ != nullptr) {
-                animation_playback_timer_->stop();
-            }
-            animation_playback_running_ = false;
-            animation_playback_paused_ = false;
-            animation_playback_accumulated_ms_ = 0.0;
-            canvas_view_->clearAnimationPreviewOverrides();
-        }
         canvas_view_->setResourceRootPath(context_.projectModule().resourceRootPath());
         canvas_view_->refresh();
     }

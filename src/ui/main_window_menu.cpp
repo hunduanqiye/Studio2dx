@@ -9,6 +9,7 @@
 
 #include "app/application_context.h"
 #include "modules/canvas/canvas_view.h"
+#include "ui/runtime_preview_controller.h"
 
 void MainWindow::setupMenus()
 {
@@ -191,6 +192,10 @@ void MainWindow::setupMenus()
         &QAction::triggered,
         this,
         &MainWindow::selectRuntimePreviewResolutionCustom);
+    runtime_preview_controller_->setResolutionActions(
+        runtime_preview_resolution_menu_,
+        runtime_preview_resolution_document_action_,
+        runtime_preview_resolution_custom_action_);
     loadRuntimePreviewResolutionSettings();
     refreshRuntimePreviewResolutionActions();
     view_menu_->addSeparator();

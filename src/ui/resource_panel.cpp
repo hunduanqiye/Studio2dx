@@ -1,7 +1,6 @@
 #include "ui/resource_panel.h"
 
 #include <QAbstractItemView>
-#include <QAction>
 #include <QComboBox>
 #include <QDir>
 #include <QFileSystemModel>
@@ -22,11 +21,6 @@
 #include "ui/resource_panel_helpers.h"
 
 ResourcePanel::ResourcePanel(
-    QAction *applyResourceAction,
-    QAction *checkUnusedResourcesAction,
-    QAction *locateResourceAction,
-    QAction *toggleResourceLockAction,
-    QAction *repairResourcesAction,
     QWidget *parent)
     : QWidget(parent)
 {
@@ -57,28 +51,23 @@ ResourcePanel::ResourcePanel(
 
     apply_resource_button_ = new QPushButton(tr("Apply to Selected"), rightPanel);
     apply_resource_button_->setMinimumHeight(26);
-    apply_resource_button_->setToolTip(applyResourceAction->toolTip());
-    connect(apply_resource_button_, &QPushButton::clicked, applyResourceAction, &QAction::trigger);
+    apply_resource_button_->setToolTip(tr("Apply selected resource to selected node."));
 
     unused_resources_button_ = new QPushButton(tr("Check Unused"), rightPanel);
     unused_resources_button_->setMinimumHeight(26);
-    unused_resources_button_->setToolTip(checkUnusedResourcesAction->toolTip());
-    connect(unused_resources_button_, &QPushButton::clicked, checkUnusedResourcesAction, &QAction::trigger);
+    unused_resources_button_->setToolTip(tr("Scan resource root for assets not referenced by current document."));
 
     locate_resource_button_ = new QPushButton(tr("Locate References"), rightPanel);
     locate_resource_button_->setMinimumHeight(26);
-    locate_resource_button_->setToolTip(locateResourceAction->toolTip());
-    connect(locate_resource_button_, &QPushButton::clicked, locateResourceAction, &QAction::trigger);
+    locate_resource_button_->setToolTip(tr("Select nodes that reference the current resource."));
 
     lock_resource_button_ = new QPushButton(tr("Toggle Lock"), rightPanel);
     lock_resource_button_->setMinimumHeight(26);
-    lock_resource_button_->setToolTip(toggleResourceLockAction->toolTip());
-    connect(lock_resource_button_, &QPushButton::clicked, toggleResourceLockAction, &QAction::trigger);
+    lock_resource_button_->setToolTip(tr("Create or remove a .lock marker beside selected resource."));
 
     repair_resources_button_ = new QPushButton(tr("Repair Missing"), rightPanel);
     repair_resources_button_->setMinimumHeight(26);
-    repair_resources_button_->setToolTip(repairResourcesAction->toolTip());
-    connect(repair_resources_button_, &QPushButton::clicked, repairResourcesAction, &QAction::trigger);
+    repair_resources_button_->setToolTip(tr("Try repairing missing resources by filename matching."));
 
     search_edit_ = new QLineEdit(rightPanel);
     search_edit_->setMinimumHeight(26);

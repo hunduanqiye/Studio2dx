@@ -48,6 +48,8 @@ qt_add_executable(CocosEditor
     src/ui/inspector_panel.cpp
     src/ui/animation_panel.h
     src/ui/animation_panel.cpp
+    src/ui/animation_editor_controller.h
+    src/ui/animation_editor_controller.cpp
     src/ui/component_panel.h
     src/ui/component_panel.cpp
     src/ui/history_panel.h
@@ -56,6 +58,8 @@ qt_add_executable(CocosEditor
     src/ui/resource_panel.cpp
     src/ui/output_panel.h
     src/ui/output_panel.cpp
+    src/ui/runtime_preview_controller.h
+    src/ui/runtime_preview_controller.cpp
     src/ui/main_window.h
     src/ui/main_window_helpers.h
     src/ui/editor_widget_helpers.h

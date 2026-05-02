@@ -32,25 +32,25 @@
 #include <functional>
 #include <utility>
 
-namespace
+namespace resource_panel_helpers
 {
-bool isSupportedImageResourcePath(const QString &path)
+inline bool isSupportedImageResourcePath(const QString &path)
 {
     const QString suffix = QFileInfo(path).suffix().toLower();
     return suffix == "png" || suffix == "jpg" || suffix == "jpeg" || suffix == "bmp" || suffix == "webp";
 }
 
-bool isSupportedParticlePlistResourcePath(const QString &path)
+inline bool isSupportedParticlePlistResourcePath(const QString &path)
 {
     return QFileInfo(path).suffix().toLower() == "plist";
 }
 
-bool isSupportedNodeResourcePath(const QString &path)
+inline bool isSupportedNodeResourcePath(const QString &path)
 {
     return isSupportedImageResourcePath(path) || isSupportedParticlePlistResourcePath(path);
 }
 
-bool isCompatibleParticleResourceField(const QString &fieldName, const QString &resourcePath)
+inline bool isCompatibleParticleResourceField(const QString &fieldName, const QString &resourcePath)
 {
     if (resourcePath.trimmed().isEmpty()) {
         return true;
@@ -64,7 +64,7 @@ bool isCompatibleParticleResourceField(const QString &fieldName, const QString &
     return true;
 }
 
-bool hasHiddenProjectSegment(const QString &path)
+inline bool hasHiddenProjectSegment(const QString &path)
 {
     const QString normalized = QDir::cleanPath(QFileInfo(path).absoluteFilePath()).toLower();
     return normalized.contains("/.cocoseditor/") || normalized.endsWith("/.cocoseditor");
@@ -529,4 +529,15 @@ private:
     std::function<void(const QString &resourcePath)> drop_handler_;
     std::function<void(const QString &message)> drop_error_handler_;
 };
-}
+} // namespace resource_panel_helpers
+
+using resource_panel_helpers::DirectoryOnlyProxyModel;
+using resource_panel_helpers::ResourceDropLineEdit;
+using resource_panel_helpers::ResourceFileSystemModel;
+using resource_panel_helpers::ResourceListFilterProxyModel;
+using resource_panel_helpers::ResourceListView;
+using resource_panel_helpers::hasHiddenProjectSegment;
+using resource_panel_helpers::isCompatibleParticleResourceField;
+using resource_panel_helpers::isSupportedImageResourcePath;
+using resource_panel_helpers::isSupportedNodeResourcePath;
+using resource_panel_helpers::isSupportedParticlePlistResourcePath;

@@ -1,7 +1,6 @@
 #pragma once
 
 #include <QMainWindow>
-#include <QElapsedTimer>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QSize>
@@ -22,7 +21,6 @@ class QPushButton;
 class QLabel;
 class QTextEdit;
 class QMenu;
-class QProcess;
 class QSortFilterProxyModel;
 class QSpinBox;
 class QTimer;
@@ -41,8 +39,10 @@ class ComponentPanel;
 class HistoryPanel;
 class HierarchyPanel;
 class InspectorPanel;
+class AnimationEditorController;
 class OutputPanel;
 class ResourcePanel;
+class RuntimePreviewController;
 
 class MainWindow : public QMainWindow
 {
@@ -50,13 +50,6 @@ public:
     explicit MainWindow(ApplicationContext &context, QWidget *parent = nullptr);
 
 private:
-    enum class RuntimePreviewResolutionMode
-    {
-        DocumentDesign,
-        Preset,
-        Custom
-    };
-
     enum class ResourceRightViewMode
     {
         IconGrid,
@@ -120,10 +113,6 @@ private:
     void loadRuntimePreviewResolutionSettings();
     void saveRuntimePreviewResolutionSettings() const;
     void refreshRuntimePreviewResolutionActions();
-    bool ensureRuntimePreviewProcessRunning(bool *startedNow, bool *restarted, QString *errorMessage);
-    bool exportRuntimePreviewSnapshot(QString *errorMessage);
-    bool signalRuntimePreviewReload(QString *errorMessage);
-    bool prepareRuntimePreviewPaths(QString *errorMessage);
     void stopRuntimePreviewProcess();
     void setupWindow();
     void setupMenus();
@@ -245,8 +234,6 @@ private:
     void pauseAnimationPlayback();
     void stopAnimationPlayback();
     void advanceAnimationPlayback();
-    bool hasAnimationTimelineItems(const QJsonObject &clip) const;
-    void applyAnimationPreviewFrame(const QJsonObject &clip, int frame, bool showStatusMessage);
     void refreshAnimationPlaybackControls();
     void saveSelectedAsPrefab();
     void saveComponentTemplate();
@@ -308,13 +295,10 @@ private:
     AnimationPanel *animation_panel_ = nullptr;
     OutputPanel *output_panel_ = nullptr;
     ComponentPanel *component_panel_ = nullptr;
+    AnimationEditorController *animation_controller_ = nullptr;
+    RuntimePreviewController *runtime_preview_controller_ = nullptr;
     HistoryPanel *history_panel_ = nullptr;
     HierarchyPanel *hierarchy_panel_ = nullptr;
-    QTimer *animation_playback_timer_ = nullptr;
-    bool animation_playback_running_ = false;
-    bool animation_playback_paused_ = false;
-    QElapsedTimer animation_playback_elapsed_timer_;
-    double animation_playback_accumulated_ms_ = 0.0;
     ResourcePanel *resource_panel_ = nullptr;
     QTreeView *resource_directory_tree_ = nullptr;
     QListView *resource_list_ = nullptr;
@@ -433,14 +417,5 @@ private:
     QJsonObject copied_node_;
     bool has_copied_node_ = false;
     bool ui_refresh_scheduled_ = false;
-    QProcess *runtime_preview_process_ = nullptr;
-    QString runtime_preview_snapshot_path_;
-    QString runtime_preview_control_file_path_;
-    QString runtime_preview_process_control_file_path_;
-    qint64 runtime_preview_reload_sequence_ = 0;
-    RuntimePreviewResolutionMode runtime_preview_resolution_mode_ = RuntimePreviewResolutionMode::DocumentDesign;
     ResourceRightViewMode resource_right_view_mode_ = ResourceRightViewMode::IconGrid;
-    QSize runtime_preview_preset_size_ = QSize(1280, 720);
-    QString runtime_preview_preset_id_ = QStringLiteral("1280x720");
-    QSize runtime_preview_custom_size_ = QSize(1280, 720);
 };

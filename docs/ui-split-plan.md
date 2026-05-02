@@ -15,6 +15,8 @@
 - 资源面板 helper 已拆到 `src/ui/resource_panel_helpers.h`。
 - inspector 控件族属性已按类型拆分到独立文件（`Label`、`Button`、`Sprite/ImageView`、`Layout/Scroll/List/Page`、`Slider/LoadingBar/CheckBox/TextField/RichText/ParticleSystem`）。
 - 动画编辑中的 clip 写回与刷新逻辑已拆分（`src/ui/main_window_animation_edits.cpp`、`src/ui/main_window_animation_panel_state.cpp`）。
+- 动画编辑状态与播放逻辑已收敛到 `src/ui/animation_editor_controller.*`，`MainWindow` 仅保留协调与连接。
+- runtime preview 参数、快照导出、控制文件写入与进程管理已收敛到 `src/ui/runtime_preview_controller.*`。
 
 仍然集中在 `MainWindow` 的主要职责：
 
@@ -206,4 +208,4 @@ runtime preview 可以作为独立 controller，避免预览进程逻辑散落�
 
 ## 推荐下一步
 
-下一次继续拆分时，建议从 `ComponentPanel` 开始，随后再继续 `AnimationEditorController` 的状态与操作收敛。
+本轮计划中的拆分任务已全部执行完毕。后续如需继续，可转入维护型工作：按实际改动继续收缩 `main_window.h` 暴露面、将超大 helper 从 header-only 迁移到 `.cpp` 以降低编译耦合。
