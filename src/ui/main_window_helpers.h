@@ -102,8 +102,8 @@ QString createDefaultUiDocumentFile(const QString &targetDirectoryPath)
     QString targetFilePath;
     for (int suffix = 0; suffix < 10000; ++suffix) {
         const QString fileName = suffix == 0
-                                     ? QStringLiteral("NewUI.ui.json")
-                                     : QString("NewUI_%1.ui.json").arg(suffix);
+                                     ? QStringLiteral("NewScene.scene.json")
+                                     : QString("NewScene_%1.scene.json").arg(suffix);
         const QString candidatePath = targetDirectory.filePath(fileName);
         if (!QFileInfo::exists(candidatePath)) {
             targetFilePath = candidatePath;

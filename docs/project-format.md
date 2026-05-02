@@ -2,13 +2,13 @@
 
 ## 目标
 
-本文档定义 Qt 版 cocos2d-x 编辑器首版的项目目录结构、项目配置文件、UI 文件组织方式以及资源和导出路径规则。
+本文档定义 Qt 版 cocos2d-x 编辑器首版的项目目录结构、项目配置文件、UI/场景文档组织方式以及资源和导出路径规则。
 
 本文档用于统一以下问题：
 
 - 一个“项目”在磁盘上如何组织
 - 项目配置保存在哪里
-- UI 文件放在哪里
+- UI/场景文档放在哪里
 - 资源根目录和导出目录如何配置
 - 文档中的相对路径以什么为基准
 
@@ -18,9 +18,9 @@
 
 - 一个项目对应一个项目根目录
 - 一个项目对应一个资源根目录
-- 一个项目包含多个 UI 文件
-- 打开项目后，用户才能新建、打开和保存 UI 文件
-- UI 文件内容使用编辑器定义的 JSON 结构
+- 一个项目包含多个 UI/场景文档
+- 打开项目后，用户才能新建、打开和保存 UI/场景文档
+- UI/场景文档内容使用编辑器定义的 JSON 结构
 - 所有资源引用路径都相对资源根目录保存
 
 ## 推荐目录结构
@@ -41,6 +41,8 @@ MyGameUIProject/
       ConfirmDialog.prefab.json
   export/
   res/
+    scenes/
+      main.scene.json
     ui/
       home.ui.json
       common/
@@ -66,7 +68,7 @@ MyGameUIProject/
 - `export/`
   - 默认导出目录
 - `res/`
-  - 默认资源根目录，允许放置 `*.ui.json` 和其他素材文件
+  - 默认资源根目录，允许放置 `*.scene.json`、`*.ui.json` 和其他素材文件
 
 说明：
 
@@ -99,7 +101,7 @@ MyGameUIProject/
 - `type` 固定为 `ComponentTemplate`
 - `name` 为模板显示名称
 - `componentType` 为模板根节点控件类型
-- `rootNode` 为符合 UI JSON 节点结构的根节点对象
+- `rootNode` 为符合编辑器 JSON 节点结构的根节点对象
 
 插入模板时，编辑器读取 `rootNode` 并通过命令层插入到当前选中节点下；没有选中节点时插入到文档根节点下。插入后的根节点会在 `customData.templateInstance` 中记录模板来源：
 
@@ -124,7 +126,7 @@ MyGameUIProject/
 }
 ```
 
-`nodes` 数组中的每个对象都必须符合 UI JSON 节点结构。保存片段时，如果父节点和子节点同时被选中，编辑器只保存最外层选中节点，避免重复保存同一棵子树。
+`nodes` 数组中的每个对象都必须符合编辑器 JSON 节点结构。保存片段时，如果父节点和子节点同时被选中，编辑器只保存最外层选中节点，避免重复保存同一棵子树。
 
 ## 自定义控件注册
 
@@ -242,11 +244,17 @@ res/ui/button/start.png.lock
 - 首版不在项目配置中保存绝对路径
 - 打开项目时，编辑器需要先解析项目根目录，再拼出这三个目录的绝对路径
 
-## UI 文件规则
+## UI/场景文档规则
 
 ### 文件扩展名
 
-首版推荐 UI 文件扩展名为：
+首版推荐场景文档扩展名为：
+
+```text
+*.scene.json
+```
+
+历史 UI 文档扩展名继续兼容：
 
 ```text
 *.ui.json
@@ -255,38 +263,39 @@ res/ui/button/start.png.lock
 说明：
 
 - 文件内容仍然是标准 JSON
-- 使用 `*.ui.json` 是为了和其他普通 JSON 资源区分
+- `*.scene.json` 用于新的 UI/场景节点树文档
+- `*.ui.json` 作为兼容扩展名继续支持，用于已有 UI 工程和运行时包
 
 ### 存放位置
 
-- 推荐将 UI 文件存放在 `res/` 或其子目录
-- 允许在项目根目录内的任意子目录存放 UI 文件
-- 不允许把 UI 文件保存到项目根目录之外
+- 推荐将 UI/场景文档存放在 `res/` 或其子目录
+- 允许在项目根目录内的任意子目录存放 UI/场景文档
+- 不允许把 UI/场景文档保存到项目根目录之外
 
 ### 导入规则
 
-- 导入 JSON 文件表示导入当前编辑器格式的 UI 文件
+- 导入 JSON 文件表示导入当前编辑器格式的 UI/场景文档
 - 若导入文件已符合当前 schema，可直接复制或保存到项目根目录内任意子目录
 - 若导入文件来自项目外部，保存后必须进入当前项目目录管理
 
 ### 打开规则
 
-- 只有在成功打开项目后，才能打开具体 UI 文件
-- 最近打开的 UI 文件记录应与所属项目绑定
+- 只有在成功打开项目后，才能打开具体 UI/场景文档
+- 最近打开的 UI/场景文档记录应与所属项目绑定
 
 ## 资源根目录规则
 
 ### 资源目录
 
 - `resourceRoot` 是当前项目内所有资源路径的基准目录
-- `Project` 面板浏览当前项目根目录，允许用户在同一面板查看 UI 文档和资源文件
+- `Project` 面板浏览当前项目根目录，允许用户在同一面板查看 UI/场景文档和资源文件
 - 资源拖拽、资源替换和资源预览都基于 `resourceRoot`
 
 ### 资源路径存储
 
 - 节点中的 `resource`、`normalResource`、`backgroundResource` 等字段，统一保存为相对 `resourceRoot` 的相对路径
 - 路径分隔符在导出和保存时统一使用 `/`
-- 不在 UI JSON 中保存资源绝对路径
+- 不在编辑器 JSON 中保存资源绝对路径
 
 示例：
 
@@ -311,16 +320,16 @@ res/ui/button/start.png.lock
 
 一键导出输出一个可直接复制到 cocos2d-x `Resources/` 的目录包，包含：
 
-- `uiRoot` 下所有 `*.ui.json` 文件
-- UI 引用到的资源文件（图片、字体、粒子等）
+- `uiRoot` 下所有 `*.scene.json` 与 `*.ui.json` 文件
+- UI/场景文档引用到的资源文件（图片、字体、粒子等）
 - 导出结果日志或错误信息
 
 路径规则：
 
-- 每个 UI JSON 若位于 `resourceRoot` 内，导出后保持相对 `resourceRoot` 的路径
-- 每个 UI JSON 若不在 `resourceRoot` 内，导出到 `ui/<文件名>.ui.json`
+- 每个编辑器 JSON 若位于 `resourceRoot` 内，导出后保持相对 `resourceRoot` 的路径
+- 每个编辑器 JSON 若不在 `resourceRoot` 内，导出到 `scenes/<文件名>`
 - 资源文件按其相对 `resourceRoot` 的路径复制到导出包
-- 导出包内路径可直接用于 `loadFromJson(path)`，例如 `loadFromJson("ui/home.ui.json")`
+- 导出包内路径可直接用于 `loadFromJson(path)`，例如 `loadFromJson("scenes/main.scene.json")` 或兼容旧 UI 文档的 `loadFromJson("ui/home.ui.json")`
 
 ## 项目生命周期
 
@@ -332,7 +341,8 @@ res/ui/button/start.png.lock
 - `.cocoseditor/project.json`
 - `export/`
 - `res/`
-- `res/ui/`（默认 UI 示例文件目录）
+- `res/scenes/`（默认场景示例文件目录）
+- `res/ui/`（兼容 UI 示例文件目录）
 
 默认值建议：
 
@@ -367,9 +377,9 @@ res/ui/button/start.png.lock
 ## 与其他文档的关系
 
 - `requirements.md`
-  - 定义“一个项目对应一个资源根目录、一个项目包含多个 UI 文件”的产品边界
+  - 定义“一个项目对应一个资源根目录、一个项目包含多个 UI/场景文档”的产品边界
 - `json-schema.md`
-  - 定义 UI 文件内部 JSON 的字段结构
+  - 定义 UI/场景文档内部 JSON 的字段结构
 - `runtime-contract.md`
   - 约束运行时如何基于资源根目录解析资源路径
 - `interaction-spec.md`
@@ -378,7 +388,7 @@ res/ui/button/start.png.lock
 ## 首版限制
 
 - 首版不支持一个项目绑定多个资源根目录
-- 首版不支持把 UI 文件保存到项目外部
+- 首版不支持把 UI/场景文档保存到项目外部
 - 首版不支持在项目配置中保存绝对路径
 - 首版不支持导出后自动修改运行时宿主的搜索路径配置
 
@@ -386,8 +396,8 @@ res/ui/button/start.png.lock
 
 - 新建项目后，磁盘目录结构符合本文档定义
 - 打开项目后，编辑器能正确解析 `project.json`
-- 新建和保存 UI 文件时，文件被保存到项目根目录内
-- UI JSON 中的资源引用路径始终相对 `resourceRoot`
+- 新建和保存 UI/场景文档时，文件被保存到项目根目录内
+- 编辑器 JSON 中的资源引用路径始终相对 `resourceRoot`
 - 修改资源根目录或导出目录后，配置文件能正确持久化
 
 ## 待补问题

@@ -131,7 +131,7 @@ DocumentOperationResult DocumentModule::newDocument()
 
     state_ = newState;
     initializeSelection();
-    return makeSuccessResult("New UI document created.");
+    return makeSuccessResult("New Scene/UI document created.");
 }
 
 DocumentOperationResult DocumentModule::openDocument(const QString &filePath)
@@ -255,7 +255,7 @@ QString DocumentModule::displayName() const
     }
 
     if (state_.isOpen) {
-        return "Untitled.ui.json";
+        return "Untitled.scene.json";
     }
 
     return QString();

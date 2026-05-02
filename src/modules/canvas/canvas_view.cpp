@@ -995,7 +995,7 @@ void CanvasView::drawDocument(QPainter *painter)
 {
     if (document_module_ == nullptr || !document_module_->hasOpenDocument()) {
         painter->setPen(QColor(190, 198, 208));
-        painter->drawText(rect(), Qt::AlignCenter, tr("Open or create a UI document to show the canvas."));
+        painter->drawText(rect(), Qt::AlignCenter, tr("Open or create a Scene/UI document to show the canvas."));
         return;
     }
 

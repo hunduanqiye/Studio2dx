@@ -48,7 +48,7 @@ Relevant docs:
 - `src/modules/document/selection_state.h`: shared selection state.
 - `src/modules/document/document_state.h`: current document state, including top-level animation timeline data.
 - `src/modules/document/document_module.*`: document operations and state changes.
-- `src/modules/document/document_storage.*`: UI JSON load/save.
+- `src/modules/document/document_storage.*`: editor JSON load/save for UI/scene documents.
 - `src/modules/document/document_node_factory.*`: first-wave node defaults and creation helpers.
 - `src/modules/document/document_tree_builder.*`: document tree construction helpers.
 - `src/modules/document/document_operation_result.h`: document operation result type.
@@ -80,7 +80,7 @@ Relevant docs:
 
 ## Runtime Bridge
 
-- `runtime/cocos2d-x/CocosUIJsonLoader.*`: cocos2d-x runtime loader for exported UI JSON.
+- `runtime/cocos2d-x/CocosUIJsonLoader.*`: cocos2d-x runtime loader for exported UI/scene JSON.
 - `runtime/preview/main.cpp`: standalone runtime preview host process (`CocosRuntimePreview`) that launches cocos2d-x and calls `loadFromJson(path)`.
 - `third_party/cocos2d-x/`: third-party cocos2d-x engine source (git submodule), used by the runtime preview target.
 

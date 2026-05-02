@@ -2,9 +2,9 @@
 
 ## 目标
 
-本文档定义编辑器导出的 JSON 如何在 cocos2d-x 运行时中被加载、还原和报错，用于约束 `loadFromJson(path)` 的第一版实现行为。
+本文档定义编辑器导出的 UI/场景 JSON 如何在 cocos2d-x 运行时中被加载、还原和报错，用于约束 `loadFromJson(path)` 的第一版实现行为。
 
-当前目标是完成静态 UI 页面闭环，不覆盖动画系统、自定义控件注册、动态数据注入和增强控件的完整支持。
+当前目标是完成静态 UI/场景节点树闭环，不覆盖动画系统、自定义控件注册、动态数据注入和增强控件的完整支持。
 
 本文档与 [json-schema.md](./json-schema.md) 配套使用；若两者冲突，以本文件对“运行时行为”的定义为准，但字段名和控件集合必须保持一致。
 
@@ -28,7 +28,7 @@ cocos2d::Node* loadFromJson(const std::string& path);
 - 成功时返回根节点指针
 - 失败时返回 `nullptr`
 - 错误通过日志输出
-- `path` 指向 UI JSON 文件
+- `path` 指向编辑器导出的 UI/场景 JSON 文件
 - 调用方必须在调用前配置好 `cocos2d::FileUtils` 搜索路径，使其包含项目资源根目录
 
 `requirements.md` 中的 `loadFromJson(path)` 在本文件中视为正式运行时入口，不再额外扩展参数。
@@ -65,7 +65,7 @@ cocos2d::Node* loadFromJson(const std::string& path);
 ### `animations` 处理规则
 
 - `animations` 是编辑器时间轴数据
-- 第一版 `loadFromJson(path)` 只负责静态 UI 还原，不自动创建或播放动作
+- 第一版 `loadFromJson(path)` 只负责静态 UI/场景节点树还原，不自动创建或播放动作
 - 运行时遇到 `animations` 字段必须忽略并继续加载根节点
 - 后续动画运行时接入应基于同一字段扩展，不改变 `loadFromJson(path)` 的单参数入口
 
@@ -536,6 +536,6 @@ cocos2d::Node* loadFromJson(const std::string& path);
 - The editor runtime preview mode uses a separate executable host process (`CocosRuntimePreview`) instead of embedding cocos2d-x into the Qt editor process.
 - Preview data flow is one-way: `DocumentModel -> temporary JSON snapshot -> loadFromJson(path)`. Runtime preview must not write back to the open editor document.
 - The preview host sets `FileUtils` search paths (at least resource root and snapshot directory) before calling `loadFromJson(path)`.
-- Runtime preview may set a frame/window size (`frameWidth`/`frameHeight`) that differs from JSON `designResolution` to simulate different device resolutions. This frame size is preview-host configuration only and is not persisted into UI JSON.
+- Runtime preview may set a frame/window size (`frameWidth`/`frameHeight`) that differs from JSON `designResolution` to simulate different device resolutions. This frame size is preview-host configuration only and is not persisted into editor JSON.
 - Runtime preview host may sample and play editor `animations` data after `loadFromJson(path)` returns, for preview-only validation. This playback behavior belongs to the preview host, not the runtime loader contract.
 - `loadFromJson(path)` remains the runtime loading entry point and keeps the single-argument API contract in preview mode.

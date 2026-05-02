@@ -91,7 +91,7 @@
 ### 安全区域预览
 
 - 安全区域预览是纯显示态开关，不修改文档数据
-- 安全区域预览不进入撤销栈，也不写入导出的 UI JSON
+- 安全区域预览不进入撤销栈，也不写入导出的编辑器 JSON
 - 首版不提供设备型号配置，按当前设计分辨率方向显示内置通用安全区域参考线
 - 静态预览窗口应复用当前画布的安全区域预览开关状态
 
@@ -342,7 +342,7 @@
 - `Static Preview` in `View` uses Qt canvas rendering and remains an editor-side visual check.
 - `Quick Run Preview` in `View` exports a one-way JSON snapshot from `DocumentModule` to `.cocoseditor/preview/` and starts the standalone cocos2d-x runtime preview process.
 - `Quick Run Preview` plays the currently selected animation clip in runtime preview (from frame `0`, loop enabled) using preview-host sampling, without mutating the document.
-- `Runtime Preview Resolution` in `View` controls the runtime preview window/device size only. It does not modify document `designResolution` and does not write to UI JSON.
+- `Runtime Preview Resolution` in `View` controls the runtime preview window/device size only. It does not modify document `designResolution` and does not write to editor JSON.
 - Runtime preview launch is not a document mutation and must not enter undo/redo history.
 - Low-frequency migration, build, release check, and extension entries belong in `Tools` so they do not compete with daily editing commands.
 - Dock visibility and workspace reset belong in `Window`. Showing, hiding, tabbing, floating, or resetting panels is a view/workspace operation and must not enter undo history.
@@ -351,9 +351,9 @@
 ## Project Panel File Operations
 
 - The `Project` panel browses files under the project root and supports folder expansion, rename, delete, and drag-move for files/folders.
-- Right-click in the `Project` panel provides `Create UI` and creates a file immediately with a default name (`NewUI.ui.json`) in the target directory.
-- `Create UI` does not show a naming dialog. Users may rename after creation.
-- When default names conflict, the editor auto-increments (`NewUI_1.ui.json`, `NewUI_2.ui.json`, ...).
+- Right-click in the `Project` panel provides `Create Scene/UI` and creates a file immediately with a default name (`NewScene.scene.json`) in the target directory.
+- `Create Scene/UI` does not show a naming dialog. Users may rename after creation.
+- When default names conflict, the editor auto-increments (`NewScene_1.scene.json`, `NewScene_2.scene.json`, ...).
 - Right-click `Delete` and `Rename` work for both files and folders, except editor-private paths such as `.cocoseditor`.
 - File-system operations in the `Project` panel do not enter document undo/redo history.
 

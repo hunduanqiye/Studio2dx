@@ -10,6 +10,23 @@
 #include "modules/document/document_module.h"
 #include "modules/document/document_operation_result.h"
 
+namespace
+{
+constexpr const char *kDefaultSceneDocumentName = "untitled.scene.json";
+
+QString sceneDocumentFileFilter()
+{
+    return MainWindow::tr("Scene/UI Files (*.scene.json *.ui.json);;JSON Files (*.json)");
+}
+
+bool hasSupportedEditorDocumentExtension(const QString &filePath)
+{
+    return filePath.endsWith(".scene.json", Qt::CaseInsensitive) ||
+           filePath.endsWith(".ui.json", Qt::CaseInsensitive) ||
+           filePath.endsWith(".json", Qt::CaseInsensitive);
+}
+}
+
 void MainWindow::saveDocument()
 {
     QString targetFilePath = context_.documentModule().currentFilePath();
@@ -21,28 +38,27 @@ void MainWindow::saveDocument()
         if (!QDir(suggestedDirectory).exists()) {
             suggestedDirectory = context_.projectModule().projectRootPath();
         }
-        const QString suggestedPath = QDir(suggestedDirectory).filePath("untitled.ui.json");
+        const QString suggestedPath = QDir(suggestedDirectory).filePath(kDefaultSceneDocumentName);
         targetFilePath = QFileDialog::getSaveFileName(
             this,
-            tr("Save UI"),
+            tr("Save Scene/UI"),
             suggestedPath,
-            tr("UI Files (*.ui.json);;JSON Files (*.json)"));
+            sceneDocumentFileFilter());
         if (targetFilePath.isEmpty()) {
             return;
         }
     }
 
-    if (!targetFilePath.endsWith(".ui.json", Qt::CaseInsensitive) &&
-        !targetFilePath.endsWith(".json", Qt::CaseInsensitive)) {
-        targetFilePath += ".ui.json";
+    if (!hasSupportedEditorDocumentExtension(targetFilePath)) {
+        targetFilePath += ".scene.json";
     }
 
     if (!isPathInsideDirectory(targetFilePath, context_.projectModule().projectRootPath())) {
-        QMessageBox::warning(this, tr("Save UI Failed"), tr("UI files must stay inside the current project."));
+        QMessageBox::warning(this, tr("Save Scene/UI Failed"), tr("Scene/UI documents must stay inside the current project."));
         return;
     }
 
-    handleDocumentResult(context_.documentModule().saveDocument(targetFilePath), tr("Save UI Failed"));
+    handleDocumentResult(context_.documentModule().saveDocument(targetFilePath), tr("Save Scene/UI Failed"));
 }
 
 void MainWindow::saveDocumentAs()
@@ -60,29 +76,28 @@ void MainWindow::saveDocumentAs()
         if (!QDir(suggestedDirectory).exists()) {
             suggestedDirectory = context_.projectModule().projectRootPath();
         }
-        suggestedPath = QDir(suggestedDirectory).filePath("untitled.ui.json");
+        suggestedPath = QDir(suggestedDirectory).filePath(kDefaultSceneDocumentName);
     }
 
     QString targetFilePath = QFileDialog::getSaveFileName(
         this,
-        tr("Save UI As"),
+        tr("Save Scene/UI As"),
         suggestedPath,
-        tr("UI Files (*.ui.json);;JSON Files (*.json)"));
+        sceneDocumentFileFilter());
     if (targetFilePath.isEmpty()) {
         return;
     }
 
-    if (!targetFilePath.endsWith(".ui.json", Qt::CaseInsensitive) &&
-        !targetFilePath.endsWith(".json", Qt::CaseInsensitive)) {
-        targetFilePath += ".ui.json";
+    if (!hasSupportedEditorDocumentExtension(targetFilePath)) {
+        targetFilePath += ".scene.json";
     }
 
     if (!isPathInsideDirectory(targetFilePath, context_.projectModule().projectRootPath())) {
-        QMessageBox::warning(this, tr("Save UI Failed"), tr("UI files must stay inside the current project."));
+        QMessageBox::warning(this, tr("Save Scene/UI Failed"), tr("Scene/UI documents must stay inside the current project."));
         return;
     }
 
-    handleDocumentResult(context_.documentModule().saveDocument(targetFilePath), tr("Save UI Failed"));
+    handleDocumentResult(context_.documentModule().saveDocument(targetFilePath), tr("Save Scene/UI Failed"));
 }
 
 void MainWindow::closeDocument()
@@ -95,8 +110,8 @@ void MainWindow::closeDocument()
     if (documentModule.isDirty()) {
         const QMessageBox::StandardButton choice = QMessageBox::warning(
             this,
-            tr("Close UI"),
-            tr("The current UI document has unsaved changes."),
+            tr("Close Scene/UI"),
+            tr("The current Scene/UI document has unsaved changes."),
             QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel,
             QMessageBox::Save);
 
@@ -116,30 +131,29 @@ void MainWindow::closeDocument()
                 }
                 targetFilePath = QFileDialog::getSaveFileName(
                     this,
-                    tr("Save UI"),
-                    QDir(suggestedDirectory).filePath("untitled.ui.json"),
-                    tr("UI Files (*.ui.json);;JSON Files (*.json)"));
+                    tr("Save Scene/UI"),
+                    QDir(suggestedDirectory).filePath(kDefaultSceneDocumentName),
+                    sceneDocumentFileFilter());
                 if (targetFilePath.isEmpty()) {
                     return;
                 }
 
-                if (!targetFilePath.endsWith(".ui.json", Qt::CaseInsensitive) &&
-                    !targetFilePath.endsWith(".json", Qt::CaseInsensitive)) {
-                    targetFilePath += ".ui.json";
+                if (!hasSupportedEditorDocumentExtension(targetFilePath)) {
+                    targetFilePath += ".scene.json";
                 }
 
                 if (!isPathInsideDirectory(targetFilePath, context_.projectModule().projectRootPath())) {
                     QMessageBox::warning(
                         this,
-                        tr("Save UI Failed"),
-                        tr("UI files must stay inside the current project."));
+                        tr("Save Scene/UI Failed"),
+                        tr("Scene/UI documents must stay inside the current project."));
                     return;
                 }
             }
 
             const DocumentOperationResult saveResult = documentModule.saveDocument(targetFilePath);
             if (!saveResult.success) {
-                QMessageBox::warning(this, tr("Save UI Failed"), saveResult.message);
+                QMessageBox::warning(this, tr("Save Scene/UI Failed"), saveResult.message);
                 refreshUiState();
                 return;
             }
@@ -148,7 +162,7 @@ void MainWindow::closeDocument()
 
     documentModule.clear();
     context_.commandModule().clear();
-    statusBar()->showMessage(tr("UI document closed."), 3000);
+    statusBar()->showMessage(tr("Scene/UI document closed."), 3000);
     refreshUiState();
 }
 

@@ -45,14 +45,14 @@ bool isValidRelativeProjectPath(const QString &path)
 ProjectOperationResult createDefaultProjectTemplate(const QString &projectRootPath)
 {
     const QDir projectRoot(projectRootPath);
-    const QString templateFilePath = projectRoot.filePath("res/ui/main.ui.json");
+    const QString templateFilePath = projectRoot.filePath("res/scenes/main.scene.json");
     if (QFileInfo::exists(templateFilePath)) {
         return makeSuccessResult(QString("Default project template already exists: %1").arg(templateFilePath));
     }
 
     const QString templateDirectory = QFileInfo(templateFilePath).absolutePath();
     if (!QDir().mkpath(templateDirectory)) {
-        return makeFailureResult(QString("Failed to create default UI directory: %1").arg(templateDirectory));
+        return makeFailureResult(QString("Failed to create default scene directory: %1").arg(templateDirectory));
     }
 
     QJsonObject designResolution;
@@ -66,13 +66,13 @@ ProjectOperationResult createDefaultProjectTemplate(const QString &projectRootPa
 
     QFile templateFile(templateFilePath);
     if (!templateFile.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
-        return makeFailureResult(QString("Failed to create default UI template: %1").arg(templateFilePath));
+        return makeFailureResult(QString("Failed to create default scene template: %1").arg(templateFilePath));
     }
 
     templateFile.write(QJsonDocument(documentObject).toJson(QJsonDocument::Indented));
     templateFile.close();
 
-    return makeSuccessResult(QString("Default UI template created: %1").arg(templateFilePath));
+    return makeSuccessResult(QString("Default scene template created: %1").arg(templateFilePath));
 }
 }
 
@@ -94,6 +94,8 @@ ProjectOperationResult ProjectModule::createProject(const QString &projectRootPa
     const QStringList requiredDirectories = {
         ProjectConfigStore::configDirectoryPath(absoluteRootPath),
         QDir(absoluteRootPath).filePath("res"),
+        QDir(absoluteRootPath).filePath("res/scenes"),
+        QDir(absoluteRootPath).filePath("res/ui"),
         QDir(absoluteRootPath).filePath("export")
     };
 

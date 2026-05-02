@@ -27,7 +27,7 @@ void MainWindow::createDocument()
     if (result.success) {
         context_.commandModule().clear();
     }
-    handleDocumentResult(result, tr("New UI Failed"));
+    handleDocumentResult(result, tr("New Scene/UI Failed"));
 }
 
 void MainWindow::openDocument()
@@ -42,15 +42,15 @@ void MainWindow::openDocument()
     const QString projectRootPath = context_.projectModule().projectRootPath();
     const QString filePath = QFileDialog::getOpenFileName(
         this,
-        tr("Open UI"),
+        tr("Open Scene/UI"),
         startDirectory,
-        tr("UI Files (*.ui.json);;JSON Files (*.json)"));
+        tr("Scene/UI Files (*.scene.json *.ui.json);;JSON Files (*.json)"));
     if (filePath.isEmpty()) {
         return;
     }
 
     if (!isPathInsideDirectory(filePath, projectRootPath)) {
-        QMessageBox::warning(this, tr("Open UI Failed"), tr("UI files must stay inside the current project."));
+        QMessageBox::warning(this, tr("Open Scene/UI Failed"), tr("Scene/UI documents must stay inside the current project."));
         return;
     }
 
@@ -58,7 +58,7 @@ void MainWindow::openDocument()
     if (result.success) {
         context_.commandModule().clear();
     }
-    handleDocumentResult(result, tr("Open UI Failed"));
+    handleDocumentResult(result, tr("Open Scene/UI Failed"));
 }
 
 void MainWindow::openProject()

@@ -183,7 +183,7 @@ void MainWindow::setupResourceDock()
                 QMessageBox::warning(
                     this,
                     tr("Move Failed"),
-                    tr("Close the currently open UI before moving this file or folder."));
+                    tr("Close the currently open Scene/UI document before moving this file or folder."));
                 return false;
             }
         }
@@ -252,12 +252,13 @@ void MainWindow::setupResourceDock()
             return;
         }
 
-        if (absolutePath.endsWith(".ui.json", Qt::CaseInsensitive)) {
+        if (absolutePath.endsWith(".scene.json", Qt::CaseInsensitive) ||
+            absolutePath.endsWith(".ui.json", Qt::CaseInsensitive)) {
             const DocumentOperationResult result = context_.documentModule().openDocument(absolutePath);
             if (result.success) {
                 context_.commandModule().clear();
             }
-            handleDocumentResult(result, tr("Open UI Failed"));
+            handleDocumentResult(result, tr("Open Scene/UI Failed"));
             return;
         }
 
@@ -308,7 +309,7 @@ void MainWindow::setupResourceDock()
         const bool canMutateSelected = !selectedPath.isEmpty() && ensureProjectMutationAllowed(selectedPath);
 
         QMenu menu(this);
-        QAction *createUiAction = menu.addAction(tr("Create UI"));
+        QAction *createUiAction = menu.addAction(tr("Create Scene/UI"));
         QAction *newFolderAction = menu.addAction(tr("New Folder"));
         createUiAction->setEnabled(canCreateHere);
         newFolderAction->setEnabled(canCreateHere);
@@ -339,12 +340,12 @@ void MainWindow::setupResourceDock()
 
             const QString createdFilePath = createDefaultUiDocumentFile(createDirectoryPath);
             if (createdFilePath.isEmpty()) {
-                QMessageBox::warning(this, tr("Create UI Failed"), tr("Could not create UI file at the target directory."));
+                QMessageBox::warning(this, tr("Create Scene/UI Failed"), tr("Could not create Scene/UI document at the target directory."));
                 return;
             }
 
             revealProjectPath(createdFilePath, true);
-            statusBar()->showMessage(tr("Created UI: %1").arg(QFileInfo(createdFilePath).fileName()), 4000);
+            statusBar()->showMessage(tr("Created Scene/UI: %1").arg(QFileInfo(createdFilePath).fileName()), 4000);
             return;
         }
 
@@ -384,7 +385,7 @@ void MainWindow::setupResourceDock()
                 QMessageBox::warning(
                     this,
                     tr("Rename Failed"),
-                    tr("Close the currently open UI before renaming this file or folder."));
+                    tr("Close the currently open Scene/UI document before renaming this file or folder."));
                 return;
             }
             resourceListView->edit(index);
@@ -399,7 +400,7 @@ void MainWindow::setupResourceDock()
                 QMessageBox::warning(
                     this,
                     tr("Delete Failed"),
-                    tr("Close the currently open UI before deleting this file or folder."));
+                    tr("Close the currently open Scene/UI document before deleting this file or folder."));
                 return;
             }
 
@@ -460,7 +461,7 @@ void MainWindow::setupResourceDock()
         const bool canMutateSelected = !selectedPath.isEmpty() && ensureProjectMutationAllowed(selectedPath);
 
         QMenu menu(this);
-        QAction *createUiAction = menu.addAction(tr("Create UI"));
+        QAction *createUiAction = menu.addAction(tr("Create Scene/UI"));
         QAction *newFolderAction = menu.addAction(tr("New Folder"));
         createUiAction->setEnabled(canCreateHere);
         newFolderAction->setEnabled(canCreateHere);
@@ -481,12 +482,12 @@ void MainWindow::setupResourceDock()
 
             const QString createdFilePath = createDefaultUiDocumentFile(createDirectoryPath);
             if (createdFilePath.isEmpty()) {
-                QMessageBox::warning(this, tr("Create UI Failed"), tr("Could not create UI file at the target directory."));
+                QMessageBox::warning(this, tr("Create Scene/UI Failed"), tr("Could not create Scene/UI document at the target directory."));
                 return;
             }
 
             revealProjectPath(createdFilePath, true);
-            statusBar()->showMessage(tr("Created UI: %1").arg(QFileInfo(createdFilePath).fileName()), 4000);
+            statusBar()->showMessage(tr("Created Scene/UI: %1").arg(QFileInfo(createdFilePath).fileName()), 4000);
             return;
         }
 
@@ -526,7 +527,7 @@ void MainWindow::setupResourceDock()
                 QMessageBox::warning(
                     this,
                     tr("Rename Failed"),
-                    tr("Close the currently open UI before renaming this file or folder."));
+                    tr("Close the currently open Scene/UI document before renaming this file or folder."));
                 return;
             }
             resource_directory_tree_->edit(index);
@@ -541,7 +542,7 @@ void MainWindow::setupResourceDock()
                 QMessageBox::warning(
                     this,
                     tr("Delete Failed"),
-                    tr("Close the currently open UI before deleting this file or folder."));
+                    tr("Close the currently open Scene/UI document before deleting this file or folder."));
                 return;
             }
 

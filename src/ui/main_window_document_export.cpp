@@ -79,7 +79,7 @@ void MainWindow::exportDocument()
         const QMessageBox::StandardButton saveChoice = QMessageBox::warning(
             this,
             tr("Unsaved Document"),
-            tr("Current UI document has unsaved changes.\nSave before exporting all UI bundles?"),
+            tr("Current Scene/UI document has unsaved changes.\nSave before exporting all Scene/UI bundles?"),
             QMessageBox::Save | QMessageBox::Cancel,
             QMessageBox::Save);
         if (saveChoice != QMessageBox::Save) {
@@ -97,7 +97,7 @@ void MainWindow::exportDocument()
     if (!QDir(project.uiRootPath()).exists()) {
         QMessageBox::warning(
             this,
-            tr("Export All UI Bundles Failed"),
+            tr("Export All Scene/UI Bundles Failed"),
             tr("uiRoot is unavailable. Fix project settings before exporting."));
         return;
     }
@@ -105,7 +105,7 @@ void MainWindow::exportDocument()
     if (!project.resourceRootAvailable()) {
         QMessageBox::warning(
             this,
-            tr("Export All UI Bundles Failed"),
+            tr("Export All Scene/UI Bundles Failed"),
             tr("resourceRoot is unavailable. Fix project settings before exporting."));
         return;
     }
@@ -116,7 +116,7 @@ void MainWindow::exportDocument()
     }
     const QString bundleRootPath = QFileDialog::getExistingDirectory(
         this,
-        tr("Export All UI Bundles"),
+        tr("Export All Scene/UI Bundles"),
         defaultBundleRoot,
         QFileDialog::ShowDirsOnly);
     if (bundleRootPath.isEmpty()) {
@@ -134,7 +134,7 @@ void MainWindow::exportDocument()
     if (protectedDirectories.contains(normalizedBundleRootPath)) {
         QMessageBox::warning(
             this,
-            tr("Export All UI Bundles Failed"),
+            tr("Export All Scene/UI Bundles Failed"),
             tr("Selected export directory is protected. Choose a dedicated bundle directory."));
         return;
     }
@@ -142,7 +142,7 @@ void MainWindow::exportDocument()
     QVector<QString> uiFilePaths;
     QDirIterator uiIterator(
         project.uiRootPath(),
-        QStringList{"*.ui.json"},
+        QStringList{"*.scene.json", "*.ui.json"},
         QDir::Files,
         QDirIterator::Subdirectories);
     while (uiIterator.hasNext()) {
@@ -152,8 +152,8 @@ void MainWindow::exportDocument()
     if (uiFilePaths.isEmpty()) {
         QMessageBox::information(
             this,
-            tr("Export All UI Bundles"),
-            tr("No UI files (*.ui.json) found under uiRoot."));
+            tr("Export All Scene/UI Bundles"),
+            tr("No Scene/UI documents (*.scene.json, *.ui.json) found under uiRoot."));
         return;
     }
 
@@ -250,7 +250,7 @@ void MainWindow::exportDocument()
         QMessageBox::warning(
             this,
             tr("Export Validation"),
-            tr("Export stopped.\nUI files scanned: %1\nLoad failures: %2\nBundle path collisions: %3\nAbsolute resource paths: %4\nOutside resourceRoot paths: %5\nMissing resource files: %6\n\n%7")
+            tr("Export stopped.\nScene/UI documents scanned: %1\nLoad failures: %2\nBundle path collisions: %3\nAbsolute resource paths: %4\nOutside resourceRoot paths: %5\nMissing resource files: %6\n\n%7")
                 .arg(uiFilePaths.size())
                 .arg(loadFailures.size())
                 .arg(bundlePathCollisions.size())
@@ -264,8 +264,8 @@ void MainWindow::exportDocument()
     if (documents.isEmpty()) {
         QMessageBox::warning(
             this,
-            tr("Export All UI Bundles Failed"),
-            tr("No valid UI files found under uiRoot."));
+            tr("Export All Scene/UI Bundles Failed"),
+            tr("No valid Scene/UI documents found under uiRoot."));
         return;
     }
 
@@ -289,7 +289,7 @@ void MainWindow::exportDocument()
         if (!clearDirectoryContents(bundleRootPath, &clearFailures)) {
             QMessageBox::warning(
                 this,
-                tr("Export All UI Bundles Failed"),
+                tr("Export All Scene/UI Bundles Failed"),
                 tr("Failed to clear export directory.\n\n%1")
                     .arg(clearFailures.join('\n')));
             return;
@@ -307,8 +307,8 @@ void MainWindow::exportDocument()
     if (!saveFailures.isEmpty()) {
         QMessageBox::warning(
             this,
-            tr("Export All UI Bundles Failed"),
-            tr("Some UI files failed to export.\n\n%1")
+            tr("Export All Scene/UI Bundles Failed"),
+            tr("Some Scene/UI documents failed to export.\n\n%1")
                 .arg(saveFailures.mid(0, 20).join('\n')));
         return;
     }
@@ -319,7 +319,7 @@ void MainWindow::exportDocument()
 
     QStringList summaryLines;
     summaryLines << tr("Bundle root: %1").arg(QDir::toNativeSeparators(bundleRootPath));
-    summaryLines << tr("UI files exported: %1").arg(documents.size());
+    summaryLines << tr("Scene/UI documents exported: %1").arg(documents.size());
     summaryLines << tr("Resources copied: %1").arg(copyResult.copiedResourceCount);
     if (copyResult.missingResourceCount > 0) {
         summaryLines << tr("Missing resources skipped: %1").arg(copyResult.missingResourceCount);
@@ -334,10 +334,10 @@ void MainWindow::exportDocument()
     }
 
     if (hasFailures) {
-        QMessageBox::warning(this, tr("Export All UI Bundles"), summaryLines.join('\n'));
+        QMessageBox::warning(this, tr("Export All Scene/UI Bundles"), summaryLines.join('\n'));
     } else {
-        statusBar()->showMessage(tr("All UI bundles exported."), 5000);
-        QMessageBox::information(this, tr("Export All UI Bundles"), summaryLines.join('\n'));
+        statusBar()->showMessage(tr("All Scene/UI bundles exported."), 5000);
+        QMessageBox::information(this, tr("Export All Scene/UI Bundles"), summaryLines.join('\n'));
     }
 
     QDesktopServices::openUrl(QUrl::fromLocalFile(bundleRootPath));

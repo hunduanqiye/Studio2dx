@@ -35,18 +35,18 @@ void MainWindow::setupMenus()
     toggle_favorite_project_action_ = file_menu_->addAction(tr("Add Project to Favorites"));
     project_settings_action_ = file_menu_->addAction(tr("Project Settings"), this, &MainWindow::editProjectSettings);
     file_menu_->addSeparator();
-    new_ui_action_ = file_menu_->addAction(tr("New UI"), this, &MainWindow::createDocument);
+    new_ui_action_ = file_menu_->addAction(tr("New Scene/UI"), this, &MainWindow::createDocument);
     new_ui_action_->setShortcut(QKeySequence::New);
-    open_ui_action_ = file_menu_->addAction(tr("Open UI"), this, &MainWindow::openDocument);
+    open_ui_action_ = file_menu_->addAction(tr("Open Scene/UI"), this, &MainWindow::openDocument);
     open_ui_action_->setShortcut(QKeySequence::Open);
     save_action_ = file_menu_->addAction(tr("Save"), this, &MainWindow::saveDocument);
     save_action_->setShortcut(QKeySequence::Save);
     save_as_action_ = file_menu_->addAction(tr("Save As"), this, &MainWindow::saveDocumentAs);
     save_as_action_->setShortcut(QKeySequence::SaveAs);
-    close_ui_action_ = file_menu_->addAction(tr("Close UI"), this, &MainWindow::closeDocument);
+    close_ui_action_ = file_menu_->addAction(tr("Close Scene/UI"), this, &MainWindow::closeDocument);
     recover_autosave_action_ = file_menu_->addAction(tr("Recover Autosave"), this, &MainWindow::recoverAutoSavedDocument);
     file_menu_->addSeparator();
-    export_action_ = file_menu_->addAction(tr("Export All UI Bundles"), this, &MainWindow::exportDocument);
+    export_action_ = file_menu_->addAction(tr("Export All Scene/UI Bundles"), this, &MainWindow::exportDocument);
     change_diff_action_ = file_menu_->addAction(tr("Compare Document Changes"), this, &MainWindow::showDocumentChangeDiff);
     file_menu_->addSeparator();
     file_menu_->addAction(tr("Exit"), this, &QWidget::close);
@@ -280,10 +280,10 @@ void MainWindow::setupMenus()
 
     describeAction(new_project_action_, tr("Create a new CocosEditor project."));
     describeAction(open_project_action_, tr("Open an existing CocosEditor project."));
-    describeAction(new_ui_action_, tr("Create a new UI document in the open project."));
-    describeAction(open_ui_action_, tr("Open a UI document from the open project."));
-    describeAction(save_action_, tr("Save the current UI document."));
-    describeAction(export_action_, tr("Export all UI JSON files under uiRoot plus referenced resources as a cocos2d-x bundle."));
+    describeAction(new_ui_action_, tr("Create a new Scene/UI document in the open project."));
+    describeAction(open_ui_action_, tr("Open a Scene/UI document from the open project."));
+    describeAction(save_action_, tr("Save the current Scene/UI document."));
+    describeAction(export_action_, tr("Export all Scene/UI JSON files under uiRoot plus referenced resources as a cocos2d-x bundle."));
     describeAction(add_node_action_, tr("Add a child node under the selected node, or under the root when nothing is selected."));
     describeAction(rename_node_action_, tr("Rename the selected node."));
     describeAction(toggle_lock_action_, tr("Toggle whether the selected node can be hit or moved on the canvas."));
@@ -291,7 +291,7 @@ void MainWindow::setupMenus()
     describeAction(delete_action_, tr("Delete the selected non-root node."));
     describeAction(
         quick_preview_action_,
-        tr("Run the current UI document in the cocos2d-x runtime preview executable using the selected runtime preview resolution."));
+        tr("Run the current Scene/UI document in the cocos2d-x runtime preview executable using the selected runtime preview resolution."));
     describeAction(apply_resource_action_, tr("Apply the selected resource to the selected node."));
     describeAction(apply_recent_resource_action_, tr("Apply the currently selected recent resource to the selected node."));
     describeAction(locate_resource_action_, tr("Select nodes that reference the current resource."));

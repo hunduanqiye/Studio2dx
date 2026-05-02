@@ -259,7 +259,7 @@ bool RuntimePreviewController::preparePreviewPaths(QString *errorMessage)
         return false;
     }
 
-    preview_snapshot_path_ = QDir(previewDirectoryPath).filePath("runtime_preview.ui.json");
+    preview_snapshot_path_ = QDir(previewDirectoryPath).filePath("runtime_preview.scene.json");
     preview_control_file_path_ = QDir(previewDirectoryPath).filePath("runtime_preview.control.json");
     return true;
 }

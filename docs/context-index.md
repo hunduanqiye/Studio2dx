@@ -4,7 +4,7 @@ Use this file first to decide which detailed document to read. It is an index, n
 
 ## Current Goal
 
-Build a Qt-based cocos2d-x UI editor for static UI authoring, JSON export, and runtime restoration through `loadFromJson(path)`.
+Build a Qt-based cocos2d-x UI/scene editor for static node-tree authoring, JSON export, and runtime restoration through `loadFromJson(path)`.
 
 ## Active Scope
 
@@ -59,7 +59,7 @@ Out of scope unless explicitly requested:
 - Need module responsibilities, ownership boundaries, or data flow: read [architecture.md](./architecture.md).
 - Need fields, defaults, editor semantics, or limits for a control type: read [control-spec.md](./control-spec.md).
 - Need canvas, hierarchy, inspector, selection, drag/drop, shortcut, undo, or alignment behavior: read [interaction-spec.md](./interaction-spec.md).
-- Need UI JSON field names, import/export rules, default values, unknown field handling, or examples: read [json-schema.md](./json-schema.md).
+- Need editor JSON field names, import/export rules, default values, unknown field handling, or examples: read [json-schema.md](./json-schema.md).
 - Need `loadFromJson(path)`, cocos2d-x type mapping, resource lookup, missing resource handling, or runtime error behavior: read [runtime-contract.md](./runtime-contract.md).
 
 ## Conflict Rules
@@ -74,7 +74,7 @@ Out of scope unless explicitly requested:
 
 - `formatVersion` is `1`.
 - Node fields stay flat on the node object.
-- UI JSON must not contain absolute resource paths.
+- Editor JSON must not contain absolute resource paths.
 - Resource paths are stored relative to `resourceRoot`.
 - Unknown fields should be preserved when possible.
 - Unknown control types should be retained and marked abnormal.
@@ -87,7 +87,7 @@ Out of scope unless explicitly requested:
 ## Common Task Shortcuts
 
 - Project config loading/saving: `project-format.md`, then `code-map.md`.
-- UI JSON import/export: `json-schema.md`, then `runtime-contract.md` if runtime compatibility is affected.
+- Editor JSON import/export: `json-schema.md`, then `runtime-contract.md` if runtime compatibility is affected.
 - New or changed control property: `control-spec.md`, `json-schema.md`, and `runtime-contract.md` if exported/runtime-visible.
 - Canvas, hierarchy, inspector behavior: `interaction-spec.md`, then `architecture.md` if module boundaries are affected.
 - Undo/redo behavior: `interaction-spec.md`, then `architecture.md`.
