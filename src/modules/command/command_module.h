@@ -203,8 +203,11 @@ private:
     int childIndex(const QString &nodeId) const;
     const NodeModel *findNodeById(const QString &nodeId) const;
     const NodeModel *findNodeById(const NodeModel &node, const QString &nodeId) const;
+    void recordCommand(const EditorCommand &command);
+    void discardCommandStack(QVector<EditorCommand> &stack);
 
     DocumentModule &document_module_;
     QVector<EditorCommand> undo_stack_;
     QVector<EditorCommand> redo_stack_;
 };
+

@@ -12,6 +12,7 @@ public:
     QWidget *contentWidget() const;
     QWidget *sectionsContainer() const;
     QVBoxLayout *sectionsLayout() const;
+    void resetSections();
 
 private:
     QWidget *content_widget_ = nullptr;

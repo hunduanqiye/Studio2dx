@@ -1,6 +1,7 @@
 #include "ui/inspector_panel.h"
 
 #include <QFrame>
+#include <QLayout>
 #include <QScrollArea>
 #include <QVBoxLayout>
 #include <QWidget>
@@ -51,4 +52,23 @@ QWidget *InspectorPanel::sectionsContainer() const
 QVBoxLayout *InspectorPanel::sectionsLayout() const
 {
     return sections_layout_;
+}
+
+void InspectorPanel::resetSections()
+{
+    if (sections_layout_ == nullptr) {
+        return;
+    }
+
+    while (QLayoutItem *item = sections_layout_->takeAt(0)) {
+        if (QWidget *widget = item->widget()) {
+            widget->hide();
+            widget->setParent(nullptr);
+            widget->deleteLater();
+        } else if (QLayout *layout = item->layout()) {
+            layout->setParent(nullptr);
+            layout->deleteLater();
+        }
+        delete item;
+    }
 }

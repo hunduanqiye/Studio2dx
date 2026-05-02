@@ -426,14 +426,22 @@ void MainWindow::addChildNodeOfType(const QString &type, const QString &parentNo
     }
 
     DocumentModule &documentModule = context_.documentModule();
-    const QString targetParentNodeId = parentNodeId.isEmpty() ? hierarchyParentNodeId(documentModule) : parentNodeId;
-    if (targetParentNodeId.isEmpty()) {
+    QString targetParentNodeId = parentNodeId.isEmpty() ? hierarchyParentNodeId(documentModule) : parentNodeId;
+    if (targetParentNodeId.trimmed().isEmpty()) {
+        targetParentNodeId = QStringLiteral("root");
+    }
+
+    const DocumentOperationResult result = context_.commandModule().addChildNode(targetParentNodeId, type);
+    handleDocumentResult(result, tr("Add Node Failed"));
+    if (!result.success) {
         return;
     }
 
-    handleDocumentResult(
-        context_.commandModule().addChildNode(targetParentNodeId, type),
-        tr("Add Node Failed"));
+    const QString createdNodeId = context_.documentModule().selection().primaryNodeId;
+    statusBar()->showMessage(
+        tr("Created %1 under %2 (new node: %3).")
+            .arg(type, targetParentNodeId, createdNodeId),
+        5000);
 }
 
 void MainWindow::populateCreateNodeMenu(QMenu *menu, const QString &parentNodeId)

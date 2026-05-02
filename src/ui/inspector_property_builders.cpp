@@ -2,7 +2,6 @@
 
 #include <QFormLayout>
 #include <QLayout>
-#include <QSettings>
 #include <QSizePolicy>
 #include <QToolButton>
 #include <QVBoxLayout>
@@ -17,11 +16,14 @@ void clearLayoutItems(QLayout *layout)
     }
 
     while (QLayoutItem *item = layout->takeAt(0)) {
-        if (QLayout *childLayout = item->layout()) {
+        if (QWidget *widget = item->widget()) {
+            widget->hide();
+            widget->setParent(nullptr);
+            widget->deleteLater();
+        } else if (QLayout *childLayout = item->layout()) {
             clearLayoutItems(childLayout);
-            delete childLayout;
-        } else if (QWidget *widget = item->widget()) {
-            delete widget;
+            childLayout->setParent(nullptr);
+            childLayout->deleteLater();
         }
         delete item;
     }
@@ -42,8 +44,8 @@ std::pair<QWidget *, QFormLayout *> createInspectorSection(
     header->setObjectName("InspectorSectionHeader");
     header->setText(title);
     header->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-    header->setCheckable(true);
     header->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    header->setArrowType(Qt::DownArrow);
 
     auto *body = new QWidget(section);
     body->setObjectName("InspectorSectionBody");
@@ -53,21 +55,11 @@ std::pair<QWidget *, QFormLayout *> createInspectorSection(
     bodyLayout->setVerticalSpacing(6);
     bodyLayout->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
 
-    const QString settingsKey = QString("inspector/section/%1").arg(key);
-    const bool expanded = QSettings().value(settingsKey, defaultExpanded).toBool();
-    header->setChecked(expanded);
-    header->setArrowType(expanded ? Qt::DownArrow : Qt::RightArrow);
-    body->setVisible(expanded);
-
-    QObject::connect(header, &QToolButton::toggled, body, [header, body, settingsKey](bool checked) {
-        body->setVisible(checked);
-        header->setArrowType(checked ? Qt::DownArrow : Qt::RightArrow);
-        QSettings().setValue(settingsKey, checked);
-    });
+    Q_UNUSED(key);
+    Q_UNUSED(defaultExpanded);
 
     sectionLayout->addWidget(header);
     sectionLayout->addWidget(body);
-    section->setVisible(false);
     panel->sectionsLayout()->addWidget(section);
     return std::pair<QWidget *, QFormLayout *>(section, bodyLayout);
 }

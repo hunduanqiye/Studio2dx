@@ -20,6 +20,8 @@ void MainWindow::refreshUiState()
 {
     const bool hasProject = context_.projectModule().hasOpenProject();
     const bool hasDocument = context_.documentModule().hasOpenDocument();
+    const bool isSceneDocument = hasDocument && context_.documentModule().isSceneDocument();
+    const bool isPrefabDocument = hasDocument && context_.documentModule().isPrefabDocument();
     const bool documentDirty = context_.documentModule().isDirty();
     const bool hasSelectedNode = context_.documentModule().selectedNode() != nullptr;
     const bool hasEditableSelectedNode =
@@ -34,7 +36,7 @@ void MainWindow::refreshUiState()
     add_custom_panel_action_->setEnabled(hasProject);
     create_custom_exporter_action_->setEnabled(hasProject);
     manage_plugins_action_->setEnabled(hasProject);
-    team_shared_template_action_->setEnabled(hasDocument && hasEditableSelectedNode);
+    team_shared_template_action_->setEnabled(isSceneDocument && hasEditableSelectedNode);
     change_diff_action_->setEnabled(hasDocument);
     register_custom_control_action_->setEnabled(hasProject);
     import_csb_action_->setEnabled(hasProject);
@@ -50,7 +52,7 @@ void MainWindow::refreshUiState()
     save_as_action_->setEnabled(hasProject && hasDocument);
     close_ui_action_->setEnabled(hasDocument);
     recover_autosave_action_->setEnabled(hasProject);
-    export_action_->setEnabled(hasProject);
+    export_action_->setEnabled(hasProject && isSceneDocument);
     undo_action_->setEnabled(hasDocument && context_.commandModule().canUndo());
     redo_action_->setEnabled(hasDocument && context_.commandModule().canRedo());
     repeat_action_->setEnabled(hasDocument && context_.commandModule().canUndo());
@@ -71,10 +73,10 @@ void MainWindow::refreshUiState()
     script_binding_action_->setEnabled(hasDocument && hasSelectedNode);
     runtime_data_action_->setEnabled(hasDocument && hasSelectedNode);
     select_all_action_->setEnabled(hasDocument);
-    design_resolution_action_->setEnabled(hasDocument);
-    switch_orientation_action_->setEnabled(hasDocument);
+    design_resolution_action_->setEnabled(isSceneDocument);
+    switch_orientation_action_->setEnabled(isSceneDocument);
     static_preview_action_->setEnabled(hasDocument);
-    quick_preview_action_->setEnabled(hasDocument && hasProject);
+    quick_preview_action_->setEnabled(isSceneDocument && hasProject);
     rulers_action_->setEnabled(hasDocument);
     reference_lines_action_->setEnabled(hasDocument);
     parent_links_action_->setEnabled(hasDocument);
@@ -112,11 +114,11 @@ void MainWindow::refreshUiState()
     animation_dock_->setEnabled(hasDocument);
     component_dock_->setEnabled(hasProject);
     resource_dock_->setEnabled(hasProject);
-    apply_resource_action_->setEnabled(hasDocument && hasResourceRoot && hasSelectedNode);
-    apply_recent_resource_action_->setEnabled(hasDocument && hasResourceRoot && hasSelectedNode && hasRecentResource);
-    repair_resources_action_->setEnabled(hasDocument && hasResourceRoot);
-    check_unused_resources_action_->setEnabled(hasDocument && hasResourceRoot);
-    locate_resource_action_->setEnabled(hasDocument && hasResourceRoot);
+    apply_resource_action_->setEnabled(isSceneDocument && hasResourceRoot && hasSelectedNode);
+    apply_recent_resource_action_->setEnabled(isSceneDocument && hasResourceRoot && hasSelectedNode && hasRecentResource);
+    repair_resources_action_->setEnabled(isSceneDocument && hasResourceRoot);
+    check_unused_resources_action_->setEnabled(isSceneDocument && hasResourceRoot);
+    locate_resource_action_->setEnabled(isSceneDocument && hasResourceRoot);
     toggle_resource_lock_action_->setEnabled(hasResourceRoot);
     apply_resource_button_->setEnabled(apply_resource_action_->isEnabled());
     repair_resources_button_->setEnabled(repair_resources_action_->isEnabled());
@@ -131,11 +133,9 @@ void MainWindow::refreshUiState()
         animation_panel_->previewButton()->setEnabled(hasDocument);
     }
     if (component_panel_ != nullptr) {
-        component_panel_->savePrefabButton()->setEnabled(hasDocument && context_.documentModule().selectedNode() != nullptr);
-        component_panel_->saveTemplateButton()->setEnabled(hasProject);
-        component_panel_->saveFragmentButton()->setEnabled(hasProject && hasDocument && context_.documentModule().selectedNode() != nullptr);
-        component_panel_->insertButton()->setEnabled(hasProject && hasDocument);
-        component_panel_->syncButton()->setEnabled(hasProject && hasDocument);
+        component_panel_->savePrefabButton()->setEnabled(isSceneDocument && context_.documentModule().selectedNode() != nullptr);
+        component_panel_->insertButton()->setEnabled(hasProject && isSceneDocument);
+        component_panel_->syncButton()->setEnabled(hasProject && isSceneDocument);
     }
     hierarchy_panel_->renameButton()->setEnabled(rename_node_action_->isEnabled());
     hierarchy_panel_->renameButton()->setIcon(style()->standardIcon(QStyle::SP_FileDialogDetailedView));

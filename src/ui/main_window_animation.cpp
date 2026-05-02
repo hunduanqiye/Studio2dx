@@ -3,6 +3,7 @@
 #include <QDockWidget>
 #include <QMenu>
 
+#include "modules/canvas/canvas_view.h"
 #include "modules/document/document_operation_result.h"
 #include "ui/animation_editor_controller.h"
 #include "ui/animation_panel.h"

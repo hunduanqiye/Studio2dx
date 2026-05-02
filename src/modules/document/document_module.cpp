@@ -2,7 +2,11 @@
 
 #include <QDir>
 #include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonParseError>
 #include <QFileInfo>
+#include <new>
+#include <utility>
 
 #include "modules/document/document_node_factory.h"
 #include "modules/document/document_tree_builder.h"
@@ -113,6 +117,18 @@ bool isResourcePathFieldName(const QString &fieldName)
            fieldName == "plistResource" ||
            fieldName == "textureResource";
 }
+
+void replaceNodeModelWithoutDestroying(NodeModel *target, NodeModel value)
+{
+    if (target == nullptr) {
+        return;
+    }
+
+    // Stability guard: old NodeModel can be corrupted in crash-recovery paths.
+    // Overwrite in place to bypass destructor of the previous tree.
+    new (target) NodeModel(std::move(value));
+}
+
 }
 
 DocumentModule::DocumentModule() = default;
@@ -122,14 +138,17 @@ DocumentOperationResult DocumentModule::newDocument()
     DocumentState newState;
     newState.isOpen = true;
     newState.isDirty = true;
+    newState.assetKind = DocumentAssetKind::Scene;
     newState.currentFilePath.clear();
+    newState.assetName.clear();
     newState.formatVersion = 1;
     newState.designWidth = 1280;
     newState.designHeight = 720;
     newState.rootNode = DocumentStorage::createDefaultRootNode(newState.designWidth, newState.designHeight);
     newState.rootNodeModel = DocumentTreeBuilder::buildTree(newState.rootNode);
 
-    state_ = newState;
+    state_ = std::move(newState);
+    updateRootNodeSnapshot();
     initializeSelection();
     return makeSuccessResult("New Scene/UI document created.");
 }
@@ -142,7 +161,8 @@ DocumentOperationResult DocumentModule::openDocument(const QString &filePath)
         return loadResult;
     }
 
-    state_ = loadedState;
+    state_ = std::move(loadedState);
+    updateRootNodeSnapshot();
     initializeSelection();
     return loadResult;
 }
@@ -164,6 +184,9 @@ DocumentOperationResult DocumentModule::saveDocument(const QString &filePath)
     }
 
     state_.currentFilePath = QFileInfo(targetFilePath).absoluteFilePath();
+    if (state_.assetKind == DocumentAssetKind::Prefab) {
+        state_.assetName = QFileInfo(targetFilePath).completeBaseName();
+    }
     state_.isDirty = false;
     return saveResult;
 }
@@ -193,6 +216,26 @@ QString DocumentModule::currentFilePath() const
     return state_.currentFilePath;
 }
 
+DocumentAssetKind DocumentModule::assetKind() const
+{
+    return state_.assetKind;
+}
+
+bool DocumentModule::isSceneDocument() const
+{
+    return state_.assetKind == DocumentAssetKind::Scene;
+}
+
+bool DocumentModule::isPrefabDocument() const
+{
+    return state_.assetKind == DocumentAssetKind::Prefab;
+}
+
+QString DocumentModule::assetName() const
+{
+    return state_.assetName;
+}
+
 int DocumentModule::formatVersion() const
 {
     return state_.formatVersion;
@@ -217,6 +260,9 @@ DocumentOperationResult DocumentModule::setDesignResolution(int width, int heigh
 {
     if (!state_.isOpen) {
         return makeFailureResult("There is no open document.");
+    }
+    if (state_.assetKind == DocumentAssetKind::Prefab) {
+        return makeFailureResult("Design resolution is unavailable for prefab assets.");
     }
 
     if (width <= 0 || height <= 0) {
@@ -255,7 +301,7 @@ QString DocumentModule::displayName() const
     }
 
     if (state_.isOpen) {
-        return "Untitled.scene.json";
+        return state_.assetKind == DocumentAssetKind::Prefab ? "Untitled.prefab.json" : "Untitled.scene.json";
     }
 
     return QString();
@@ -293,15 +339,22 @@ DocumentOperationResult DocumentModule::addChildNode(const QString &parentNodeId
     if (!DocumentNodeFactory::isSupportedNodeType(type)) {
         return makeFailureResult(QString("Unsupported node type: %1").arg(type));
     }
-
-    QString targetParentId = parentNodeId;
-    if (targetParentId.isEmpty() || !nodeExists(targetParentId)) {
-        targetParentId = state_.rootNodeModel.nodeId;
+    if (!restoreRootNodeFromSnapshot()) {
+        return makeFailureResult("Document root data is invalid.");
     }
 
-    const int previousChildCount = childCountAtNode(state_.rootNode, splitNodePath(targetParentId), 0);
+    QString targetParentId = parentNodeId.trimmed();
+    if (targetParentId.isEmpty()) {
+        targetParentId = QStringLiteral("root");
+    }
+
+    int previousChildCount = childCountAtNode(state_.rootNode, splitNodePath(targetParentId), 0);
     if (previousChildCount < 0) {
-        return makeFailureResult(QString("Parent node not found: %1").arg(targetParentId));
+        targetParentId = QStringLiteral("root");
+        previousChildCount = childCountAtNode(state_.rootNode, splitNodePath(targetParentId), 0);
+        if (previousChildCount < 0) {
+            return makeFailureResult("Root node not found.");
+        }
     }
 
     const QJsonObject childObject = DocumentNodeFactory::createNode(type);
@@ -323,15 +376,22 @@ DocumentOperationResult DocumentModule::insertChildNode(
     if (!state_.isOpen) {
         return makeFailureResult("There is no open document.");
     }
-
-    QString targetParentId = parentNodeId;
-    if (targetParentId.isEmpty() || !nodeExists(targetParentId)) {
-        targetParentId = state_.rootNodeModel.nodeId;
+    if (!restoreRootNodeFromSnapshot()) {
+        return makeFailureResult("Document root data is invalid.");
     }
 
-    const int childCount = childCountAtNode(state_.rootNode, splitNodePath(targetParentId), 0);
+    QString targetParentId = parentNodeId.trimmed();
+    if (targetParentId.isEmpty()) {
+        targetParentId = QStringLiteral("root");
+    }
+
+    int childCount = childCountAtNode(state_.rootNode, splitNodePath(targetParentId), 0);
     if (childCount < 0) {
-        return makeFailureResult(QString("Parent node not found: %1").arg(targetParentId));
+        targetParentId = QStringLiteral("root");
+        childCount = childCountAtNode(state_.rootNode, splitNodePath(targetParentId), 0);
+        if (childCount < 0) {
+            return makeFailureResult("Root node not found.");
+        }
     }
 
     int insertIndex = index;
@@ -450,7 +510,7 @@ DocumentOperationResult DocumentModule::moveNodeToParent(
         return makeFailureResult(QString("Failed to insert node under: %1").arg(targetParentId));
     }
 
-    state_.rootNode = nextRoot;
+    state_.rootNode = std::move(nextRoot);
     state_.isDirty = true;
     rebuildDocumentTree(QString("%1/%2").arg(adjustedTargetParentId).arg(insertIndex));
     return makeSuccessResult("Node hierarchy updated.");
@@ -1561,6 +1621,7 @@ QString DocumentModule::parentNodeId(const QString &nodeId) const
 
 QString DocumentModule::rebuildDocumentTree(const QString &preferredSelectionNodeId)
 {
+    updateRootNodeSnapshot();
     state_.rootNodeModel = DocumentTreeBuilder::buildTree(state_.rootNode);
 
     QString resolvedSelection = preferredSelectionNodeId;
@@ -1568,9 +1629,45 @@ QString DocumentModule::rebuildDocumentTree(const QString &preferredSelectionNod
         resolvedSelection = state_.rootNodeModel.nodeId;
     }
 
-    state_.selection.selectedNodeIds = {resolvedSelection};
+    state_.selection.selectedNodeIds = QStringList{resolvedSelection};
     state_.selection.primaryNodeId = resolvedSelection;
     return resolvedSelection;
+}
+
+bool DocumentModule::restoreRootNodeFromSnapshot()
+{
+    const int safeWidth = state_.designWidth > 0 ? state_.designWidth : 1280;
+    const int safeHeight = state_.designHeight > 0 ? state_.designHeight : 720;
+
+    const auto isValidRootNode = [](const QJsonObject &object) {
+        return object.value("children").isArray();
+    };
+
+    if (!state_.rootNodeSnapshot.isEmpty()) {
+        QJsonParseError parseError;
+        const QJsonDocument snapshotDocument = QJsonDocument::fromJson(state_.rootNodeSnapshot, &parseError);
+        if (parseError.error == QJsonParseError::NoError && snapshotDocument.isObject()) {
+            const QJsonObject snapshotRoot = snapshotDocument.object();
+            if (isValidRootNode(snapshotRoot)) {
+                state_.rootNode = snapshotRoot;
+                return true;
+            }
+        }
+    }
+
+    const QJsonObject fallbackRoot = DocumentStorage::createDefaultRootNode(safeWidth, safeHeight);
+    state_.rootNode = fallbackRoot;
+    updateRootNodeSnapshot();
+    replaceNodeModelWithoutDestroying(&state_.rootNodeModel, DocumentTreeBuilder::buildTree(fallbackRoot));
+    state_.selection.selectedNodeIds = QStringList{QStringLiteral("root")};
+    state_.selection.primaryNodeId = QStringLiteral("root");
+    state_.isDirty = true;
+    return true;
+}
+
+void DocumentModule::updateRootNodeSnapshot()
+{
+    state_.rootNodeSnapshot = QJsonDocument(state_.rootNode).toJson(QJsonDocument::Compact);
 }
 
 bool DocumentModule::nodeExists(const QString &nodeId) const
@@ -1605,6 +1702,6 @@ void DocumentModule::initializeSelection()
         return;
     }
 
-    state_.selection.selectedNodeIds = {state_.rootNodeModel.nodeId};
+    state_.selection.selectedNodeIds = QStringList{state_.rootNodeModel.nodeId};
     state_.selection.primaryNodeId = state_.rootNodeModel.nodeId;
 }

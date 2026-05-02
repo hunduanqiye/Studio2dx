@@ -140,7 +140,9 @@ void MainWindow::updateResourcePanel()
         }
     }
 
-    static_cast<ResourceListView *>(resource_list_)->setResourceRootPath(project.resourceRootPath());
+    if (auto *resourceListView = dynamic_cast<ResourceListView *>(resource_list_.data())) {
+        resourceListView->setResourceRootPath(project.resourceRootPath());
+    }
 
     const QModelIndex sourceRootIndex = resource_model_->setRootPath(project.projectRootPath());
     const QModelIndex directoryRootIndex = resource_directory_filter_model_->mapFromSource(sourceRootIndex);

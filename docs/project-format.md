@@ -80,17 +80,17 @@ MyGameUIProject/
 `.cocoseditor/templates/` 当前保存两类可复用文件：
 
 - `*.prefab.json`：从当前文档中选中的节点保存，保留节点的完整层级和属性。
-- `*.component.json`：从选中节点或控件类型创建的组件模板，用于在当前文档中快速插入一个标准组件根节点。
-- `*.fragment.json`：从当前多选或单选节点保存的复用节点片段，可一次插入多个兄弟节点。
+- `*.component.json`：旧版组件模板兼容文件，首版仅用于读取和迁移。
+- `*.fragment.json`：旧版节点片段兼容文件，首版仅用于读取和迁移。
 
-组件模板文件结构：
+Prefab 文件结构：
 
 ```json
 {
   "formatVersion": 1,
-  "type": "ComponentTemplate",
-  "name": "ButtonTemplate",
-  "componentType": "Button",
+  "type": "Prefab",
+  "name": "ButtonPrefab",
+  "animations": [],
   "rootNode": {}
 }
 ```
@@ -98,35 +98,37 @@ MyGameUIProject/
 字段说明：
 
 - `formatVersion` 固定为 `1`
-- `type` 固定为 `ComponentTemplate`
+- `type` 固定为 `Prefab`
 - `name` 为模板显示名称
-- `componentType` 为模板根节点控件类型
 - `rootNode` 为符合编辑器 JSON 节点结构的根节点对象
+- `animations` 为 prefab 自带动画数据，结构与文档级 `animations` 一致
 
-插入模板时，编辑器读取 `rootNode` 并通过命令层插入到当前选中节点下；没有选中节点时插入到文档根节点下。插入后的根节点会在 `customData.templateInstance` 中记录模板来源：
+插入 prefab 时，编辑器读取 `rootNode` 并通过命令层插入到当前选中节点下；没有选中节点时插入到文档根节点下。插入后的根节点会在 `customData.templateInstance` 中记录 prefab 来源：
 
 ```json
 {
-  "sourcePath": ".cocoseditor/templates/ButtonTemplate.component.json",
-  "templateType": "ComponentTemplate",
+  "sourcePath": ".cocoseditor/templates/ButtonPrefab.prefab.json",
+  "templateType": "Prefab",
   "nodeIndex": 0
 }
 ```
 
-模板实例同步会根据 `sourcePath` 重新读取模板文件，并用对应节点内容更新实例。同步时保留实例当前 `transform`，并保留 `customData.templateInstance` 绑定信息。
+Prefab 实例同步会根据 `sourcePath` 重新读取 prefab 文件，并用对应节点内容更新实例。同步时保留实例当前 `transform`，并保留 `customData.templateInstance` 绑定信息。Prefab 自带 `animations` 只属于 prefab 资产本身，不自动并入宿主文档。
 
-复用节点片段文件结构：
+## Prefab 资产独立编辑
 
-```json
-{
-  "formatVersion": 1,
-  "type": "NodeFragment",
-  "name": "ToolbarFragment",
-  "nodes": []
-}
-```
+编辑器支持把 `*.prefab.json` 作为与 Scene/UI 文档并列的资产类型直接打开和保存。进入 prefab 编辑模式后：
 
-`nodes` 数组中的每个对象都必须符合编辑器 JSON 节点结构。保存片段时，如果父节点和子节点同时被选中，编辑器只保存最外层选中节点，避免重复保存同一棵子树。
+- 画布、层级、检查器和动画面板都绑定到该 prefab 的 `rootNode` 与 `animations`
+- 动画编辑直接读写 prefab 文件自身的 `animations`
+- 保存 prefab 时不做 scene 到 prefab 的节点 ID 重映射
+- 在 Scene 中执行 `Save Prefab / Insert Prefab / Sync Prefab` 语义保持不变
+- `Sync Prefab` 仅同步实例节点树和 prefab 绑定信息，不会把 prefab 动画复制进宿主 Scene/UI 文档
+
+兼容性：
+
+- 旧 `*.component.json` / `*.fragment.json` 仍可打开
+- 打开后按 prefab 资产语义加载为 `rootNode` + `animations`，用于迁移到 `*.prefab.json`
 
 ## 自定义控件注册
 

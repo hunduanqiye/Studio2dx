@@ -75,6 +75,14 @@ void MainWindow::exportDocument()
         return;
     }
 
+    if (context_.documentModule().hasOpenDocument() && context_.documentModule().isPrefabDocument()) {
+        QMessageBox::warning(
+            this,
+            tr("Export All Scene/UI Bundles Failed"),
+            tr("Exporting Scene/UI bundles is unavailable while editing a prefab asset."));
+        return;
+    }
+
     if (context_.documentModule().hasOpenDocument() && context_.documentModule().isDirty()) {
         const QMessageBox::StandardButton saveChoice = QMessageBox::warning(
             this,

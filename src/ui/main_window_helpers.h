@@ -138,12 +138,16 @@ QString createDefaultUiDocumentFile(const QString &targetDirectoryPath)
 QString hierarchyParentNodeId(DocumentModule &documentModule)
 {
     const NodeModel *selectedNode = documentModule.selectedNode();
-    if (selectedNode != nullptr) {
+    if (selectedNode != nullptr && !selectedNode->nodeId.trimmed().isEmpty()) {
         return selectedNode->nodeId;
     }
 
     const NodeModel *rootNode = documentModule.rootNodeModel();
-    return rootNode != nullptr ? rootNode->nodeId : QString();
+    if (rootNode != nullptr && !rootNode->nodeId.trimmed().isEmpty()) {
+        return rootNode->nodeId;
+    }
+
+    return QStringLiteral("root");
 }
 
 QStringList availableCreateNodeTypes()
@@ -353,6 +357,67 @@ QString timelineItemLabel(const QJsonObject &item, const QString &kind)
             .arg(properties.value("x").toDouble(0.0), 0, 'f', 1)
             .arg(properties.value("y").toDouble(0.0), 0, 'f', 1)
             .arg(properties.value("rotation").toDouble(0.0), 0, 'f', 1);
+}
+
+QString remapPrefabAnimationNodeId(const QString &nodeId, const QString &prefabRootNodeId)
+{
+    if (!nodeId.startsWith(prefabRootNodeId)) {
+        return QString();
+    }
+
+    const QString suffix = nodeId.mid(prefabRootNodeId.size());
+    if (suffix.isEmpty()) {
+        return QStringLiteral("root");
+    }
+
+    if (suffix.startsWith('/')) {
+        return QStringLiteral("root/") + suffix.mid(1);
+    }
+
+    return QString();
+}
+
+QJsonArray remapPrefabAnimationsForRootNode(const QJsonArray &sourceAnimations, const QString &prefabRootNodeId)
+{
+    QJsonArray remappedAnimations;
+    for (const QJsonValue &animationValue : sourceAnimations) {
+        if (!animationValue.isObject()) {
+            continue;
+        }
+
+        QJsonObject animation = animationValue.toObject();
+        QJsonArray remappedKeyframes;
+        for (const QJsonValue &keyframeValue : animation.value("keyframes").toArray()) {
+            if (!keyframeValue.isObject()) {
+                continue;
+            }
+
+            QJsonObject keyframe = keyframeValue.toObject();
+            const QString nodeId = keyframe.value("nodeId").toString();
+            const QString remappedNodeId = remapPrefabAnimationNodeId(nodeId, prefabRootNodeId);
+            if (remappedNodeId.isEmpty()) {
+                continue;
+            }
+
+            keyframe.insert("nodeId", remappedNodeId);
+            if (keyframe.value("nodeName").toString().isEmpty()) {
+                keyframe.insert("nodeName", remappedNodeId);
+            }
+            remappedKeyframes.push_back(keyframe);
+        }
+
+        if (remappedKeyframes.isEmpty()) {
+            continue;
+        }
+
+        animation.insert("keyframes", remappedKeyframes);
+        if (!animation.value("events").isArray()) {
+            animation.insert("events", QJsonArray{});
+        }
+        remappedAnimations.push_back(animation);
+    }
+
+    return remappedAnimations;
 }
 
 QJsonObject createNodeKeyframe(const NodeModel &node, int frame, const QString &curve)

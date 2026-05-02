@@ -27,7 +27,9 @@ void MainWindow::handleProjectResult(const ProjectOperationResult &result, const
         return;
     }
 
-    context_.documentModule().clear();
+    if (context_.documentModule().hasOpenDocument()) {
+        context_.documentModule().clear();
+    }
     context_.commandModule().clear();
     addRecentProjectPath(context_.projectModule().projectRootPath());
     refreshFavoriteProjectsMenu();

@@ -35,17 +35,23 @@ void MainWindow::updateModuleSummary()
                           ? (document.currentFilePath().isEmpty() ? "unsaved document" : document.currentFilePath())
                           : "no document opened");
     if (document.hasOpenDocument()) {
+        lines << QString("assetKind: %1").arg(document.isPrefabDocument() ? "Prefab" : "Scene");
         lines << QString("formatVersion: %1").arg(document.formatVersion());
-        lines << QString("designResolution: %1 x %2")
-                     .arg(document.designWidth())
-                     .arg(document.designHeight());
+        if (document.isSceneDocument()) {
+            lines << QString("designResolution: %1 x %2")
+                         .arg(document.designWidth())
+                         .arg(document.designHeight());
+        }
         lines << QString("animationClips: %1").arg(document.animations().size());
         if (document.selectedNode() != nullptr) {
             lines << QString("selectedNode: %1 [%2]")
                          .arg(document.selectedNode()->name, document.selectedNode()->type);
         }
 
-        if (project.hasOpenProject() && project.resourceRootAvailable() && document.rootNodeModel() != nullptr) {
+        if (document.isSceneDocument() &&
+            project.hasOpenProject() &&
+            project.resourceRootAvailable() &&
+            document.rootNodeModel() != nullptr) {
             QVector<MissingResourceRef> missingResources;
             collectMissingResourceRefs(
                 *document.rootNodeModel(),

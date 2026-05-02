@@ -17,11 +17,17 @@ void MainWindow::showDocumentChangeDiff()
     }
 
     QJsonObject designResolution;
-    designResolution.insert("width", documentModule.designWidth());
-    designResolution.insert("height", documentModule.designHeight());
     QJsonObject currentObject;
     currentObject.insert("formatVersion", documentModule.formatVersion());
-    currentObject.insert("designResolution", designResolution);
+    if (documentModule.isSceneDocument()) {
+        designResolution.insert("width", documentModule.designWidth());
+        designResolution.insert("height", documentModule.designHeight());
+        currentObject.insert("designResolution", designResolution);
+    } else {
+        currentObject.insert("type", "Prefab");
+        currentObject.insert("name", documentModule.assetName());
+    }
+    currentObject.insert("animations", documentModule.animations());
     const NodeModel *rootNode = documentModule.rootNodeModel();
     if (rootNode != nullptr) {
         currentObject.insert("rootNode", rootNode->rawObject);

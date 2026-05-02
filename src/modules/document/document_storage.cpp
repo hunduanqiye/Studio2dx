@@ -7,8 +7,10 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonParseError>
+#include <utility>
 
 #include "modules/document/document_state.h"
+#include "modules/document/document_node_factory.h"
 #include "modules/document/document_tree_builder.h"
 
 namespace
@@ -39,6 +41,36 @@ QJsonObject createPaddingObject()
     object.insert("right", 0);
     object.insert("bottom", 0);
     return object;
+}
+
+QJsonArray normalizedAnimations(const QJsonArray &source)
+{
+    QJsonArray animations;
+    for (const QJsonValue &value : source) {
+        if (value.isObject()) {
+            animations.push_back(value.toObject());
+        }
+    }
+    return animations;
+}
+
+QJsonObject normalizedLegacyPrefabRootNode(const QJsonObject &object)
+{
+    if (object.value("rootNode").isObject()) {
+        return object.value("rootNode").toObject();
+    }
+
+    const QJsonArray nodes = object.value("nodes").toArray();
+    if (!nodes.isEmpty() && nodes.first().isObject()) {
+        return nodes.first().toObject();
+    }
+
+    if (object.value("type").isString() &&
+        DocumentNodeFactory::isSupportedNodeType(object.value("type").toString())) {
+        return object;
+    }
+
+    return QJsonObject();
 }
 
 QString normalizeResourcePathValue(const QString &value)
@@ -187,38 +219,74 @@ DocumentOperationResult DocumentStorage::load(const QString &filePath, DocumentS
         return makeFailureResult("Document is missing a valid formatVersion.");
     }
 
-    if (!object.contains("designResolution") || !object.value("designResolution").isObject()) {
-        return makeFailureResult("Document is missing a valid designResolution.");
-    }
-
-    if (!object.contains("rootNode") || !object.value("rootNode").isObject()) {
-        return makeFailureResult("Document is missing a valid rootNode.");
-    }
-
     const int formatVersion = object.value("formatVersion").toInt();
     if (formatVersion != kSupportedFormatVersion) {
         return makeFailureResult(QString("Unsupported formatVersion: %1").arg(formatVersion));
     }
 
-    const QJsonObject designResolution = object.value("designResolution").toObject();
-    if (!designResolution.contains("width") || !designResolution.value("width").isDouble() ||
-        !designResolution.contains("height") || !designResolution.value("height").isDouble()) {
-        return makeFailureResult("designResolution must contain numeric width and height.");
+    const QString absoluteFilePath = QFileInfo(filePath).absoluteFilePath();
+    const QString type = object.value("type").toString();
+    const bool isLegacyTemplate = type == "ComponentTemplate" || type == "NodeFragment";
+    const bool isPrefab =
+        type == "Prefab" ||
+        isLegacyTemplate ||
+        filePath.endsWith(".prefab.json", Qt::CaseInsensitive) ||
+        filePath.endsWith(".component.json", Qt::CaseInsensitive) ||
+        filePath.endsWith(".fragment.json", Qt::CaseInsensitive);
+    const DocumentAssetKind assetKind = isPrefab ? DocumentAssetKind::Prefab : DocumentAssetKind::Scene;
+    const QString assetName = object.value("name").toString(QFileInfo(filePath).completeBaseName());
+
+    int designWidth = 1280;
+    int designHeight = 720;
+    QJsonArray animations;
+    QJsonObject rootNode;
+
+    if (assetKind == DocumentAssetKind::Prefab) {
+        const QJsonObject normalizedRootNode = normalizedLegacyPrefabRootNode(object);
+        if (normalizedRootNode.isEmpty()) {
+            return makeFailureResult("Prefab is missing a valid rootNode.");
+        }
+
+        designWidth = object.value("designResolution").toObject().value("width").toInt(1280);
+        designHeight = object.value("designResolution").toObject().value("height").toInt(720);
+        animations = normalizedAnimations(object.value("animations").toArray());
+        rootNode = normalizedRootNode;
+    } else {
+        if (!object.contains("designResolution") || !object.value("designResolution").isObject()) {
+            return makeFailureResult("Document is missing a valid designResolution.");
+        }
+
+        if (!object.contains("rootNode") || !object.value("rootNode").isObject()) {
+            return makeFailureResult("Document is missing a valid rootNode.");
+        }
+
+        const QJsonObject designResolution = object.value("designResolution").toObject();
+        if (!designResolution.contains("width") || !designResolution.value("width").isDouble() ||
+            !designResolution.contains("height") || !designResolution.value("height").isDouble()) {
+            return makeFailureResult("designResolution must contain numeric width and height.");
+        }
+
+        designWidth = designResolution.value("width").toInt();
+        designHeight = designResolution.value("height").toInt();
+        animations = normalizedAnimations(object.value("animations").toArray());
+        rootNode = object.value("rootNode").toObject();
     }
 
-    DocumentState loadedState;
-    loadedState.isOpen = true;
-    loadedState.isDirty = false;
-    loadedState.currentFilePath = QFileInfo(filePath).absoluteFilePath();
-    loadedState.formatVersion = formatVersion;
-    loadedState.designWidth = designResolution.value("width").toInt();
-    loadedState.designHeight = designResolution.value("height").toInt();
-    loadedState.animations = object.value("animations").toArray();
-    loadedState.rootNode = object.value("rootNode").toObject();
-    loadedState.rootNodeModel = DocumentTreeBuilder::buildTree(loadedState.rootNode);
+    state->isOpen = true;
+    state->isDirty = false;
+    state->assetKind = assetKind;
+    state->currentFilePath = absoluteFilePath;
+    state->assetName = assetName;
+    state->formatVersion = formatVersion;
+    state->designWidth = designWidth;
+    state->designHeight = designHeight;
+    state->animations = std::move(animations);
+    state->rootNode = std::move(rootNode);
+    state->rootNodeSnapshot = QJsonDocument(state->rootNode).toJson(QJsonDocument::Compact);
+    state->rootNodeModel = DocumentTreeBuilder::buildTree(state->rootNode);
+    state->selection = SelectionState{};
 
-    *state = loadedState;
-    return makeSuccessResult(QString("Document opened: %1").arg(loadedState.currentFilePath));
+    return makeSuccessResult(QString("Document opened: %1").arg(state->currentFilePath));
 }
 
 DocumentOperationResult DocumentStorage::save(const QString &filePath, const DocumentState &state)
@@ -244,9 +312,16 @@ DocumentOperationResult DocumentStorage::save(const QString &filePath, const Doc
 
     QJsonObject object;
     object.insert("formatVersion", state.formatVersion);
-    object.insert("designResolution", designResolution);
-    object.insert("animations", state.animations);
     object.insert("rootNode", state.rootNode);
+    if (state.assetKind == DocumentAssetKind::Prefab) {
+        object.insert("type", "Prefab");
+        object.insert("name", state.assetName.isEmpty() ? QFileInfo(fileInfo.absoluteFilePath()).completeBaseName() : state.assetName);
+        object.insert("animations", state.animations);
+        object.insert("designResolution", designResolution);
+    } else {
+        object.insert("designResolution", designResolution);
+        object.insert("animations", state.animations);
+    }
 
     QFile file(fileInfo.absoluteFilePath());
     if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {

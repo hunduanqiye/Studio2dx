@@ -3,6 +3,7 @@
 #include <QMessageBox>
 #include <QStatusBar>
 
+#include "app/application_context.h"
 #include "ui/runtime_preview_controller.h"
 
 void MainWindow::selectRuntimePreviewResolutionDocumentDesign()
@@ -59,6 +60,11 @@ void MainWindow::refreshRuntimePreviewResolutionActions()
 
 void MainWindow::showRuntimePreview()
 {
+    if (context_.documentModule().hasOpenDocument() && context_.documentModule().isPrefabDocument()) {
+        QMessageBox::warning(this, tr("Runtime Preview"), tr("Runtime preview is unavailable while editing a prefab asset."));
+        return;
+    }
+
     const RuntimePreviewController::RunResult result = runtime_preview_controller_->runPreview();
     if (!result.success) {
         QMessageBox::warning(this, tr("Runtime Preview"), result.errorMessage);

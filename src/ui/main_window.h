@@ -3,6 +3,7 @@
 #include <QMainWindow>
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QPointer>
 #include <QSize>
 #include <QString>
 #include <functional>
@@ -217,6 +218,9 @@ private:
     void refreshUiState();
     void scheduleUiRefresh();
     bool isPathInsideDirectory(const QString &filePath, const QString &directoryPath) const;
+    bool isSceneUiFilePath(const QString &filePath) const;
+    bool isPrefabFilePath(const QString &filePath) const;
+    bool openEditorAsset(const QString &filePath, const QString &failureTitle);
     void populateHierarchyTree();
     void populateHierarchyTreeItem(QTreeWidgetItem *parentItem, const struct NodeModel &node);
     void applyHierarchyFilter();
@@ -236,8 +240,6 @@ private:
     void advanceAnimationPlayback();
     void refreshAnimationPlaybackControls();
     void saveSelectedAsPrefab();
-    void saveComponentTemplate();
-    void saveNodeFragment();
     void insertPrefabTemplate();
     void syncPrefabInstances();
     void exportTeamSharedTemplate();
@@ -284,40 +286,40 @@ private:
     void closeEvent(QCloseEvent *event) override;
 
     ApplicationContext &context_;
-    CanvasView *canvas_view_ = nullptr;
-    QDockWidget *hierarchy_dock_ = nullptr;
-    QDockWidget *inspector_dock_ = nullptr;
-    QDockWidget *resource_dock_ = nullptr;
-    QDockWidget *output_dock_ = nullptr;
-    QDockWidget *history_dock_ = nullptr;
-    QDockWidget *animation_dock_ = nullptr;
-    QDockWidget *component_dock_ = nullptr;
-    AnimationPanel *animation_panel_ = nullptr;
-    OutputPanel *output_panel_ = nullptr;
-    ComponentPanel *component_panel_ = nullptr;
+    QPointer<CanvasView> canvas_view_;
+    QPointer<QDockWidget> hierarchy_dock_;
+    QPointer<QDockWidget> inspector_dock_;
+    QPointer<QDockWidget> resource_dock_;
+    QPointer<QDockWidget> output_dock_;
+    QPointer<QDockWidget> history_dock_;
+    QPointer<QDockWidget> animation_dock_;
+    QPointer<QDockWidget> component_dock_;
+    QPointer<AnimationPanel> animation_panel_;
+    QPointer<OutputPanel> output_panel_;
+    QPointer<ComponentPanel> component_panel_;
     AnimationEditorController *animation_controller_ = nullptr;
     RuntimePreviewController *runtime_preview_controller_ = nullptr;
-    HistoryPanel *history_panel_ = nullptr;
-    HierarchyPanel *hierarchy_panel_ = nullptr;
-    ResourcePanel *resource_panel_ = nullptr;
-    QTreeView *resource_directory_tree_ = nullptr;
-    QListView *resource_list_ = nullptr;
-    QLabel *resource_preview_label_ = nullptr;
-    QLabel *resource_preview_info_label_ = nullptr;
-    QComboBox *recent_resource_combo_ = nullptr;
-    QFileSystemModel *resource_model_ = nullptr;
-    QSortFilterProxyModel *resource_directory_filter_model_ = nullptr;
-    QSortFilterProxyModel *resource_filter_model_ = nullptr;
-    QLineEdit *resource_search_edit_ = nullptr;
-    QToolButton *resource_view_icon_button_ = nullptr;
-    QToolButton *resource_view_list_button_ = nullptr;
-    QTimer *auto_save_timer_ = nullptr;
-    QPushButton *apply_resource_button_ = nullptr;
-    QPushButton *unused_resources_button_ = nullptr;
-    QPushButton *locate_resource_button_ = nullptr;
-    QPushButton *lock_resource_button_ = nullptr;
-    QPushButton *repair_resources_button_ = nullptr;
-    InspectorPanel *inspector_panel_ = nullptr;
+    QPointer<HistoryPanel> history_panel_;
+    QPointer<HierarchyPanel> hierarchy_panel_;
+    QPointer<ResourcePanel> resource_panel_;
+    QPointer<QTreeView> resource_directory_tree_;
+    QPointer<QListView> resource_list_;
+    QPointer<QLabel> resource_preview_label_;
+    QPointer<QLabel> resource_preview_info_label_;
+    QPointer<QComboBox> recent_resource_combo_;
+    QPointer<QFileSystemModel> resource_model_;
+    QPointer<QSortFilterProxyModel> resource_directory_filter_model_;
+    QPointer<QSortFilterProxyModel> resource_filter_model_;
+    QPointer<QLineEdit> resource_search_edit_;
+    QPointer<QToolButton> resource_view_icon_button_;
+    QPointer<QToolButton> resource_view_list_button_;
+    QPointer<QTimer> auto_save_timer_;
+    QPointer<QPushButton> apply_resource_button_;
+    QPointer<QPushButton> unused_resources_button_;
+    QPointer<QPushButton> locate_resource_button_;
+    QPointer<QPushButton> lock_resource_button_;
+    QPointer<QPushButton> repair_resources_button_;
+    QPointer<InspectorPanel> inspector_panel_;
     QMenu *file_menu_ = nullptr;
     QMenu *edit_menu_ = nullptr;
     QMenu *node_menu_ = nullptr;
@@ -417,5 +419,6 @@ private:
     QJsonObject copied_node_;
     bool has_copied_node_ = false;
     bool ui_refresh_scheduled_ = false;
+    bool inspector_panel_updating_ = false;
     ResourceRightViewMode resource_right_view_mode_ = ResourceRightViewMode::IconGrid;
 };

@@ -8,14 +8,18 @@
 #include <QDir>
 #include <QDockWidget>
 #include <QFile>
+#include <QFileSystemModel>
 #include <QFileInfo>
 #include <QItemSelectionModel>
+#include <QLabel>
+#include <QLineEdit>
 #include <QListView>
 #include <QMenu>
 #include <QMessageBox>
 #include <QMimeData>
 #include <QModelIndex>
 #include <QPushButton>
+#include <QSortFilterProxyModel>
 #include <QStatusBar>
 #include <QToolButton>
 #include <QTreeView>
@@ -145,51 +149,59 @@ void MainWindow::setupResourceDock()
         }
     };
 
-    auto *resourceFileSystemModel = static_cast<ResourceFileSystemModel *>(resource_model_);
-    resourceFileSystemModel->setDropMimeDataGuard([this, resourceFileSystemModel, blockedProjectPath](const QMimeData *data, Qt::DropAction action, int row, const QModelIndex &parent) {
-        Q_UNUSED(row);
-        if (data == nullptr || action == Qt::IgnoreAction || !context_.projectModule().hasOpenProject()) {
-            return true;
-        }
+    auto *resourceFileSystemModel =
+        dynamic_cast<ResourceFileSystemModel *>(resource_model_.data());
+    if (resourceFileSystemModel != nullptr) {
+        resourceFileSystemModel->setDropMimeDataGuard(
+            [this, resourceFileSystemModel, blockedProjectPath](
+                const QMimeData *data,
+                Qt::DropAction action,
+                int row,
+                const QModelIndex &parent) {
+                Q_UNUSED(row);
+                if (data == nullptr || action == Qt::IgnoreAction || !context_.projectModule().hasOpenProject()) {
+                    return true;
+                }
 
-        const auto &project = context_.projectModule();
-        QString targetParentPath = project.projectRootPath();
-        if (parent.isValid()) {
-            targetParentPath = resourceFileSystemModel->filePath(parent);
-        }
-        targetParentPath = QFileInfo(targetParentPath).absoluteFilePath();
-        if (!isPathInsideDirectory(targetParentPath, project.projectRootPath()) ||
-            blockedProjectPath(targetParentPath)) {
-            QMessageBox::warning(this, tr("Move Failed"), tr("Cannot move files to the selected location."));
-            return false;
-        }
+                const auto &project = context_.projectModule();
+                QString targetParentPath = project.projectRootPath();
+                if (parent.isValid()) {
+                    targetParentPath = resourceFileSystemModel->filePath(parent);
+                }
+                targetParentPath = QFileInfo(targetParentPath).absoluteFilePath();
+                if (!isPathInsideDirectory(targetParentPath, project.projectRootPath()) ||
+                    blockedProjectPath(targetParentPath)) {
+                    QMessageBox::warning(this, tr("Move Failed"), tr("Cannot move files to the selected location."));
+                    return false;
+                }
 
-        const QString openDocumentPath = QFileInfo(context_.documentModule().currentFilePath()).absoluteFilePath();
-        const QList<QUrl> urls = data->urls();
-        for (const QUrl &url : urls) {
-            if (!url.isLocalFile()) {
-                continue;
-            }
-            const QString sourcePath = QFileInfo(url.toLocalFile()).absoluteFilePath();
-            if (!isPathInsideDirectory(sourcePath, project.projectRootPath())) {
-                continue;
-            }
-            if (blockedProjectPath(sourcePath)) {
-                QMessageBox::warning(this, tr("Move Failed"), tr("Cannot move protected project files."));
-                return false;
-            }
-            if (!openDocumentPath.isEmpty() &&
-                (openDocumentPath == sourcePath || isPathInsideDirectory(openDocumentPath, sourcePath))) {
-                QMessageBox::warning(
-                    this,
-                    tr("Move Failed"),
-                    tr("Close the currently open Scene/UI document before moving this file or folder."));
-                return false;
-            }
-        }
+                const QString openDocumentPath = QFileInfo(context_.documentModule().currentFilePath()).absoluteFilePath();
+                const QList<QUrl> urls = data->urls();
+                for (const QUrl &url : urls) {
+                    if (!url.isLocalFile()) {
+                        continue;
+                    }
+                    const QString sourcePath = QFileInfo(url.toLocalFile()).absoluteFilePath();
+                    if (!isPathInsideDirectory(sourcePath, project.projectRootPath())) {
+                        continue;
+                    }
+                    if (blockedProjectPath(sourcePath)) {
+                        QMessageBox::warning(this, tr("Move Failed"), tr("Cannot move protected project files."));
+                        return false;
+                    }
+                    if (!openDocumentPath.isEmpty() &&
+                        (openDocumentPath == sourcePath || isPathInsideDirectory(openDocumentPath, sourcePath))) {
+                        QMessageBox::warning(
+                            this,
+                            tr("Move Failed"),
+                            tr("Close the currently open editor asset before moving this file or folder."));
+                        return false;
+                    }
+                }
 
-        return true;
-    });
+                return true;
+            });
+    }
 
     connect(resource_directory_tree_->selectionModel(), &QItemSelectionModel::selectionChanged, this, [this]() {
         if (resource_directory_tree_ == nullptr ||
@@ -211,8 +223,10 @@ void MainWindow::setupResourceDock()
         updateResourcePreview();
     });
 
-    auto *resourceListView = static_cast<ResourceListView *>(resource_list_);
-    resourceListView->setResourceRootPath(context_.projectModule().resourceRootPath());
+    auto *resourceListView = dynamic_cast<ResourceListView *>(resource_list_.data());
+    if (resourceListView != nullptr) {
+        resourceListView->setResourceRootPath(context_.projectModule().resourceRootPath());
+    }
     connect(resource_view_icon_button_, &QToolButton::clicked, this, [this]() {
         applyResourceRightViewMode(ResourceRightViewMode::IconGrid, true);
     });
@@ -220,10 +234,13 @@ void MainWindow::setupResourceDock()
         applyResourceRightViewMode(ResourceRightViewMode::List, true);
     });
     applyResourceRightViewMode(loadResourceRightViewMode(), false);
-    connect(resourceListView->selectionModel(), &QItemSelectionModel::selectionChanged, this, [this]() {
-        updateResourcePreview();
-    });
-    connect(resourceListView, &QListView::doubleClicked, this, [this](const QModelIndex &proxyIndex) {
+    if (resourceListView != nullptr && resourceListView->selectionModel() != nullptr) {
+        connect(resourceListView->selectionModel(), &QItemSelectionModel::selectionChanged, this, [this]() {
+            updateResourcePreview();
+        });
+    }
+    if (resourceListView != nullptr) {
+        connect(resourceListView, &QListView::doubleClicked, this, [this](const QModelIndex &proxyIndex) {
         if (!proxyIndex.isValid() ||
             resource_filter_model_ == nullptr ||
             resource_model_ == nullptr ||
@@ -252,13 +269,10 @@ void MainWindow::setupResourceDock()
             return;
         }
 
-        if (absolutePath.endsWith(".scene.json", Qt::CaseInsensitive) ||
-            absolutePath.endsWith(".ui.json", Qt::CaseInsensitive)) {
-            const DocumentOperationResult result = context_.documentModule().openDocument(absolutePath);
-            if (result.success) {
-                context_.commandModule().clear();
-            }
-            handleDocumentResult(result, tr("Open Scene/UI Failed"));
+        if (isSceneUiFilePath(absolutePath) || isPrefabFilePath(absolutePath)) {
+            openEditorAsset(
+                absolutePath,
+                isPrefabFilePath(absolutePath) ? tr("Open Prefab Failed") : tr("Open Scene/UI Failed"));
             return;
         }
 
@@ -266,16 +280,16 @@ void MainWindow::setupResourceDock()
             statusBar()->showMessage(tr("Could not open resource file."), 4000);
         }
     });
-    connect(
-        resourceListView,
-        &QListView::customContextMenuRequested,
-        this,
-        [this,
-         resourceListView,
-         projectPathFromListProxyIndex,
-         ensureProjectMutationAllowed,
-         hasOpenDocumentUnderPath,
-         revealProjectPath](const QPoint &position) {
+        connect(
+            resourceListView,
+            &QListView::customContextMenuRequested,
+            this,
+            [this,
+             resourceListView,
+             projectPathFromListProxyIndex,
+             ensureProjectMutationAllowed,
+             hasOpenDocumentUnderPath,
+             revealProjectPath](const QPoint &position) {
         const QModelIndex index = resourceListView->indexAt(position);
         if (index.isValid()) {
             resourceListView->setCurrentIndex(index);
@@ -385,7 +399,7 @@ void MainWindow::setupResourceDock()
                 QMessageBox::warning(
                     this,
                     tr("Rename Failed"),
-                    tr("Close the currently open Scene/UI document before renaming this file or folder."));
+                    tr("Close the currently open editor asset before renaming this file or folder."));
                 return;
             }
             resourceListView->edit(index);
@@ -400,7 +414,7 @@ void MainWindow::setupResourceDock()
                 QMessageBox::warning(
                     this,
                     tr("Delete Failed"),
-                    tr("Close the currently open Scene/UI document before deleting this file or folder."));
+                    tr("Close the currently open editor asset before deleting this file or folder."));
                 return;
             }
 
@@ -424,7 +438,8 @@ void MainWindow::setupResourceDock()
             statusBar()->showMessage(tr("Deleted: %1").arg(info.fileName()), 4000);
             return;
         }
-    });
+            });
+    }
     connect(
         resource_directory_tree_,
         &QTreeView::customContextMenuRequested,
@@ -527,7 +542,7 @@ void MainWindow::setupResourceDock()
                 QMessageBox::warning(
                     this,
                     tr("Rename Failed"),
-                    tr("Close the currently open Scene/UI document before renaming this file or folder."));
+                    tr("Close the currently open editor asset before renaming this file or folder."));
                 return;
             }
             resource_directory_tree_->edit(index);
@@ -542,7 +557,7 @@ void MainWindow::setupResourceDock()
                 QMessageBox::warning(
                     this,
                     tr("Delete Failed"),
-                    tr("Close the currently open Scene/UI document before deleting this file or folder."));
+                    tr("Close the currently open editor asset before deleting this file or folder."));
                 return;
             }
 

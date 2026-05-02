@@ -2,6 +2,7 @@
 
 #include <QJsonObject>
 #include <QString>
+#include <QTypeInfo>
 #include <QVector>
 
 struct NodeModel
@@ -30,3 +31,5 @@ struct NodeModel
     QJsonObject rawObject;
     QVector<NodeModel> children;
 };
+
+Q_DECLARE_TYPEINFO(NodeModel, Q_COMPLEX_TYPE);

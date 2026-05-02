@@ -14,13 +14,9 @@ ComponentPanel::ComponentPanel(QWidget *parent)
 
     auto *buttonRow = new QHBoxLayout();
     save_prefab_button_ = new QPushButton(tr("Save Prefab"), this);
-    save_template_button_ = new QPushButton(tr("New Template"), this);
-    save_fragment_button_ = new QPushButton(tr("Save Fragment"), this);
-    insert_button_ = new QPushButton(tr("Insert"), this);
-    sync_button_ = new QPushButton(tr("Sync"), this);
+    insert_button_ = new QPushButton(tr("Insert Prefab"), this);
+    sync_button_ = new QPushButton(tr("Sync Prefab"), this);
     buttonRow->addWidget(save_prefab_button_);
-    buttonRow->addWidget(save_template_button_);
-    buttonRow->addWidget(save_fragment_button_);
     buttonRow->addWidget(insert_button_);
     buttonRow->addWidget(sync_button_);
 
@@ -34,16 +30,6 @@ ComponentPanel::ComponentPanel(QWidget *parent)
 QPushButton *ComponentPanel::savePrefabButton() const
 {
     return save_prefab_button_;
-}
-
-QPushButton *ComponentPanel::saveTemplateButton() const
-{
-    return save_template_button_;
-}
-
-QPushButton *ComponentPanel::saveFragmentButton() const
-{
-    return save_fragment_button_;
 }
 
 QPushButton *ComponentPanel::insertButton() const

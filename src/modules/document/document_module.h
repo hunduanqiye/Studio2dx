@@ -23,6 +23,10 @@ public:
     bool hasOpenDocument() const;
     bool isDirty() const;
     QString currentFilePath() const;
+    DocumentAssetKind assetKind() const;
+    bool isSceneDocument() const;
+    bool isPrefabDocument() const;
+    QString assetName() const;
     int formatVersion() const;
     int designWidth() const;
     int designHeight() const;
@@ -115,6 +119,8 @@ private:
     int childCountAtNode(const QJsonObject &nodeObject, const QStringList &pathParts, int depth) const;
     QString parentNodeId(const QString &nodeId) const;
     QString rebuildDocumentTree(const QString &preferredSelectionNodeId = QString());
+    bool restoreRootNodeFromSnapshot();
+    void updateRootNodeSnapshot();
     bool nodeExists(const QString &nodeId) const;
     const NodeModel *findNodeById(const NodeModel &node, const QString &nodeId) const;
     void initializeSelection();

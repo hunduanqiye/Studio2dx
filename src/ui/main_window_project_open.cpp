@@ -10,6 +10,33 @@
 #include "app/application_context.h"
 #include "modules/document/document_operation_result.h"
 
+bool MainWindow::isSceneUiFilePath(const QString &filePath) const
+{
+    return filePath.endsWith(".scene.json", Qt::CaseInsensitive) ||
+           filePath.endsWith(".ui.json", Qt::CaseInsensitive);
+}
+
+bool MainWindow::isPrefabFilePath(const QString &filePath) const
+{
+    return filePath.endsWith(".prefab.json", Qt::CaseInsensitive) ||
+           filePath.endsWith(".component.json", Qt::CaseInsensitive) ||
+           filePath.endsWith(".fragment.json", Qt::CaseInsensitive);
+}
+
+bool MainWindow::openEditorAsset(const QString &filePath, const QString &failureTitle)
+{
+    if (filePath.trimmed().isEmpty()) {
+        return false;
+    }
+
+    const DocumentOperationResult result = context_.documentModule().openDocument(filePath);
+    if (result.success) {
+        context_.commandModule().clear();
+    }
+    handleDocumentResult(result, failureTitle);
+    return result.success;
+}
+
 void MainWindow::createProject()
 {
     const QString directory = QFileDialog::getExistingDirectory(
@@ -44,21 +71,18 @@ void MainWindow::openDocument()
         this,
         tr("Open Scene/UI"),
         startDirectory,
-        tr("Scene/UI Files (*.scene.json *.ui.json);;JSON Files (*.json)"));
+        tr("Editor Asset Files (*.scene.json *.ui.json *.prefab.json *.component.json *.fragment.json);;JSON Files (*.json)"));
     if (filePath.isEmpty()) {
         return;
     }
 
     if (!isPathInsideDirectory(filePath, projectRootPath)) {
-        QMessageBox::warning(this, tr("Open Scene/UI Failed"), tr("Scene/UI documents must stay inside the current project."));
+        QMessageBox::warning(this, tr("Open Asset Failed"), tr("Editor assets must stay inside the current project."));
         return;
     }
 
-    const DocumentOperationResult result = context_.documentModule().openDocument(filePath);
-    if (result.success) {
-        context_.commandModule().clear();
-    }
-    handleDocumentResult(result, tr("Open Scene/UI Failed"));
+    const QString failureTitle = isPrefabFilePath(filePath) ? tr("Open Prefab Failed") : tr("Open Scene/UI Failed");
+    openEditorAsset(filePath, failureTitle);
 }
 
 void MainWindow::openProject()

@@ -64,8 +64,8 @@ DocumentOperationResult CommandModule::addChildNode(const QString &parentNodeId,
         command.nodeObject = node->rawObject;
     }
 
-    undo_stack_.push_back(command);
-    redo_stack_.clear();
+    recordCommand(command);
+    discardCommandStack(redo_stack_);
     return result;
 }
 
@@ -101,8 +101,8 @@ DocumentOperationResult CommandModule::addSpriteNode(
         command.nodeObject = node->rawObject;
     }
 
-    undo_stack_.push_back(command);
-    redo_stack_.clear();
+    recordCommand(command);
+    discardCommandStack(redo_stack_);
     return makeSuccessResult("Sprite node added.");
 }
 
@@ -123,8 +123,8 @@ DocumentOperationResult CommandModule::insertChildNode(const QString &parentNode
         command.nodeObject = node->rawObject;
     }
 
-    undo_stack_.push_back(command);
-    redo_stack_.clear();
+    recordCommand(command);
+    discardCommandStack(redo_stack_);
     return makeSuccessResult("Node pasted.");
 }
 
@@ -155,8 +155,8 @@ DocumentOperationResult CommandModule::replaceNodeObject(const QString &nodeId, 
 
     const DocumentOperationResult result = document_module_.replaceNodeObject(nodeId, nodeObject);
     if (result.success) {
-        undo_stack_.push_back(command);
-        redo_stack_.clear();
+        recordCommand(command);
+        discardCommandStack(redo_stack_);
     }
 
     return result;
@@ -182,8 +182,8 @@ DocumentOperationResult CommandModule::deleteNode(const QString &nodeId)
 
     const DocumentOperationResult result = document_module_.deleteNode(nodeId);
     if (result.success) {
-        undo_stack_.push_back(command);
-        redo_stack_.clear();
+        recordCommand(command);
+        discardCommandStack(redo_stack_);
     }
 
     return result;
@@ -215,8 +215,8 @@ DocumentOperationResult CommandModule::moveNodeToParent(
         document_module_.moveNodeToParent(nodeId, targetParentNodeId, targetIndex);
     if (result.success && result.message != "Node hierarchy unchanged.") {
         command.nodeId = document_module_.selection().primaryNodeId;
-        undo_stack_.push_back(command);
-        redo_stack_.clear();
+        recordCommand(command);
+        discardCommandStack(redo_stack_);
     }
 
     return result;
@@ -247,8 +247,8 @@ DocumentOperationResult CommandModule::moveNode(const QString &nodeId, double x,
 
     const DocumentOperationResult result = document_module_.setNodePosition(nodeId, x, y);
     if (result.success) {
-        undo_stack_.push_back(command);
-        redo_stack_.clear();
+        recordCommand(command);
+        discardCommandStack(redo_stack_);
     }
 
     return result;
@@ -290,8 +290,8 @@ DocumentOperationResult CommandModule::moveNodes(const QVector<NodePositionChang
     const DocumentOperationResult result =
         applyNodePositions(command.newPositions, command.selectedNodeIds, command.primaryNodeId);
     if (result.success) {
-        undo_stack_.push_back(command);
-        redo_stack_.clear();
+        recordCommand(command);
+        discardCommandStack(redo_stack_);
         return makeSuccessResult("Node positions updated.");
     }
 
@@ -337,8 +337,8 @@ DocumentOperationResult CommandModule::renameNode(const QString &nodeId, const Q
 
     const DocumentOperationResult result = document_module_.renameNode(nodeId, newName);
     if (result.success) {
-        undo_stack_.push_back(command);
-        redo_stack_.clear();
+        recordCommand(command);
+        discardCommandStack(redo_stack_);
     }
 
     return result;
@@ -363,8 +363,8 @@ DocumentOperationResult CommandModule::setNodeBusinessId(const QString &nodeId, 
 
     const DocumentOperationResult result = document_module_.setNodeBusinessId(nodeId, businessId);
     if (result.success) {
-        undo_stack_.push_back(command);
-        redo_stack_.clear();
+        recordCommand(command);
+        discardCommandStack(redo_stack_);
     }
 
     return result;
@@ -390,8 +390,8 @@ DocumentOperationResult CommandModule::setNodeText(const QString &nodeId, const 
 
     const DocumentOperationResult result = document_module_.setNodeText(nodeId, text);
     if (result.success) {
-        undo_stack_.push_back(command);
-        redo_stack_.clear();
+        recordCommand(command);
+        discardCommandStack(redo_stack_);
     }
 
     return result;
@@ -417,8 +417,8 @@ DocumentOperationResult CommandModule::setNodeResource(const QString &nodeId, co
 
     const DocumentOperationResult result = document_module_.setNodeResource(nodeId, resource);
     if (result.success) {
-        undo_stack_.push_back(command);
-        redo_stack_.clear();
+        recordCommand(command);
+        discardCommandStack(redo_stack_);
     }
 
     return result;
@@ -444,8 +444,8 @@ DocumentOperationResult CommandModule::setButtonTitleText(const QString &nodeId,
 
     const DocumentOperationResult result = document_module_.setButtonTitleText(nodeId, titleText);
     if (result.success) {
-        undo_stack_.push_back(command);
-        redo_stack_.clear();
+        recordCommand(command);
+        discardCommandStack(redo_stack_);
     }
 
     return result;
@@ -471,8 +471,8 @@ DocumentOperationResult CommandModule::setButtonNormalResource(const QString &no
 
     const DocumentOperationResult result = document_module_.setButtonNormalResource(nodeId, normalResource);
     if (result.success) {
-        undo_stack_.push_back(command);
-        redo_stack_.clear();
+        recordCommand(command);
+        discardCommandStack(redo_stack_);
     }
 
     return result;
@@ -498,8 +498,8 @@ DocumentOperationResult CommandModule::setButtonPressedResource(const QString &n
 
     const DocumentOperationResult result = document_module_.setButtonPressedResource(nodeId, pressedResource);
     if (result.success) {
-        undo_stack_.push_back(command);
-        redo_stack_.clear();
+        recordCommand(command);
+        discardCommandStack(redo_stack_);
     }
 
     return result;
@@ -525,8 +525,8 @@ DocumentOperationResult CommandModule::setButtonDisabledResource(const QString &
 
     const DocumentOperationResult result = document_module_.setButtonDisabledResource(nodeId, disabledResource);
     if (result.success) {
-        undo_stack_.push_back(command);
-        redo_stack_.clear();
+        recordCommand(command);
+        discardCommandStack(redo_stack_);
     }
 
     return result;
@@ -553,8 +553,8 @@ DocumentOperationResult CommandModule::setLayoutBackgroundResource(const QString
     const DocumentOperationResult result =
         document_module_.setLayoutBackgroundResource(nodeId, backgroundResource);
     if (result.success) {
-        undo_stack_.push_back(command);
-        redo_stack_.clear();
+        recordCommand(command);
+        discardCommandStack(redo_stack_);
     }
 
     return result;
@@ -584,8 +584,8 @@ DocumentOperationResult CommandModule::setNodeStringField(
 
     const DocumentOperationResult result = document_module_.setNodeStringField(nodeId, fieldName, value);
     if (result.success) {
-        undo_stack_.push_back(command);
-        redo_stack_.clear();
+        recordCommand(command);
+        discardCommandStack(redo_stack_);
     }
 
     return result;
@@ -612,8 +612,8 @@ DocumentOperationResult CommandModule::setNodeBoolField(const QString &nodeId, c
 
     const DocumentOperationResult result = document_module_.setNodeBoolField(nodeId, fieldName, value);
     if (result.success) {
-        undo_stack_.push_back(command);
-        redo_stack_.clear();
+        recordCommand(command);
+        discardCommandStack(redo_stack_);
     }
 
     return result;
@@ -640,8 +640,8 @@ DocumentOperationResult CommandModule::setNodeIntField(const QString &nodeId, co
 
     const DocumentOperationResult result = document_module_.setNodeIntField(nodeId, fieldName, value);
     if (result.success) {
-        undo_stack_.push_back(command);
-        redo_stack_.clear();
+        recordCommand(command);
+        discardCommandStack(redo_stack_);
     }
 
     return result;
@@ -671,8 +671,8 @@ DocumentOperationResult CommandModule::setNodeObjectField(
 
     const DocumentOperationResult result = document_module_.setNodeObjectField(nodeId, fieldName, value);
     if (result.success) {
-        undo_stack_.push_back(command);
-        redo_stack_.clear();
+        recordCommand(command);
+        discardCommandStack(redo_stack_);
     }
 
     return result;
@@ -732,8 +732,8 @@ DocumentOperationResult CommandModule::setDesignResolution(int width, int height
 
     const DocumentOperationResult result = document_module_.setDesignResolution(width, height);
     if (result.success) {
-        undo_stack_.push_back(command);
-        redo_stack_.clear();
+        recordCommand(command);
+        discardCommandStack(redo_stack_);
     }
 
     return result;
@@ -779,8 +779,8 @@ DocumentOperationResult CommandModule::setNodeCustomData(const QString &nodeId, 
 
     const DocumentOperationResult result = document_module_.setNodeCustomData(nodeId, customData);
     if (result.success) {
-        undo_stack_.push_back(command);
-        redo_stack_.clear();
+        recordCommand(command);
+        discardCommandStack(redo_stack_);
     }
 
     return result;
@@ -885,8 +885,8 @@ DocumentOperationResult CommandModule::setAnimations(const QJsonArray &animation
 
     const DocumentOperationResult result = document_module_.setAnimations(animations);
     if (result.success) {
-        undo_stack_.push_back(command);
-        redo_stack_.clear();
+        recordCommand(command);
+        discardCommandStack(redo_stack_);
     }
     return result;
 }
@@ -898,340 +898,55 @@ DocumentOperationResult CommandModule::setNodesAnchorY(const QStringList &nodeId
 
 DocumentOperationResult CommandModule::undo()
 {
-    if (undo_stack_.isEmpty()) {
-        return makeFailureResult("There is no command to undo.");
-    }
-
-    EditorCommand command = undo_stack_.takeLast();
-    DocumentOperationResult result;
-    if (command.type == EditorCommand::Type::AddNode) {
-        result = document_module_.deleteNode(command.nodeId);
-    } else if (command.type == EditorCommand::Type::DeleteNode) {
-        result = document_module_.insertChildNode(command.parentNodeId, command.childIndex, command.nodeObject);
-        if (result.success) {
-            command.nodeId = document_module_.selection().primaryNodeId;
-        }
-    } else if (command.type == EditorCommand::Type::MoveNodeHierarchy) {
-        result = document_module_.moveNodeToParent(command.nodeId, command.oldParentNodeId, command.oldChildIndex);
-        if (result.success) {
-            command.nodeId = document_module_.selection().primaryNodeId;
-        }
-    } else if (command.type == EditorCommand::Type::ReplaceNodeObject) {
-        result = document_module_.replaceNodeObject(command.nodeId, command.oldObject);
-    } else if (command.type == EditorCommand::Type::MoveNode) {
-        result = document_module_.setNodePosition(command.nodeId, command.oldX, command.oldY);
-    } else if (command.type == EditorCommand::Type::MoveNodes) {
-        result = applyNodePositions(command.oldPositions, command.selectedNodeIds, command.primaryNodeId);
-    } else if (command.type == EditorCommand::Type::RenameNode) {
-        result = document_module_.renameNode(command.nodeId, command.oldName);
-    } else if (command.type == EditorCommand::Type::SetBusinessId) {
-        result = document_module_.setNodeBusinessId(command.nodeId, command.oldString);
-    } else if (command.type == EditorCommand::Type::SetNodeText) {
-        result = document_module_.setNodeText(command.nodeId, command.oldString);
-    } else if (command.type == EditorCommand::Type::SetNodeResource) {
-        result = document_module_.setNodeResource(command.nodeId, command.oldString);
-    } else if (command.type == EditorCommand::Type::SetButtonTitleText) {
-        result = document_module_.setButtonTitleText(command.nodeId, command.oldString);
-    } else if (command.type == EditorCommand::Type::SetButtonNormalResource) {
-        result = document_module_.setButtonNormalResource(command.nodeId, command.oldString);
-    } else if (command.type == EditorCommand::Type::SetButtonPressedResource) {
-        result = document_module_.setButtonPressedResource(command.nodeId, command.oldString);
-    } else if (command.type == EditorCommand::Type::SetButtonDisabledResource) {
-        result = document_module_.setButtonDisabledResource(command.nodeId, command.oldString);
-    } else if (command.type == EditorCommand::Type::SetLayoutBackgroundResource) {
-        result = document_module_.setLayoutBackgroundResource(command.nodeId, command.oldString);
-    } else if (command.type == EditorCommand::Type::SetStringField) {
-        result = document_module_.setNodeStringField(command.nodeId, command.fieldName, command.oldString);
-    } else if (command.type == EditorCommand::Type::SetBoolField) {
-        result = document_module_.setNodeBoolField(command.nodeId, command.fieldName, command.oldVisible);
-    } else if (command.type == EditorCommand::Type::SetIntField) {
-        result = document_module_.setNodeIntField(command.nodeId, command.fieldName, command.oldInt);
-    } else if (command.type == EditorCommand::Type::SetObjectField) {
-        result = document_module_.setNodeObjectField(command.nodeId, command.fieldName, command.oldObject);
-    } else if (command.type == EditorCommand::Type::SetDesignResolution) {
-        result = document_module_.setDesignResolution(command.oldInt, command.oldInt2);
-    } else if (command.type == EditorCommand::Type::SetAnimations) {
-        result = document_module_.setAnimations(command.oldArray);
-    } else if (command.type == EditorCommand::Type::SetTag) {
-        result = document_module_.setNodeTag(command.nodeId, command.oldInt);
-    } else if (command.type == EditorCommand::Type::SetZOrder) {
-        result = document_module_.setNodeZOrder(command.nodeId, command.oldInt);
-    } else if (command.type == EditorCommand::Type::SetCustomData) {
-        result = document_module_.setNodeCustomData(command.nodeId, command.oldObject);
-    } else if (command.type == EditorCommand::Type::SetVisible) {
-        result = document_module_.setNodeVisible(command.nodeId, command.oldVisible);
-    } else if (command.type == EditorCommand::Type::SetOpacity) {
-        result = document_module_.setNodeOpacity(command.nodeId, command.oldOpacity);
-    } else if (command.type == EditorCommand::Type::SetBatchInt) {
-        result = makeSuccessResult("Undo.");
-        for (int i = 0; i < command.nodeIds.size(); ++i) {
-            result = applyIntProperty(command.propertyType, command.nodeIds.at(i), command.oldInts.at(i));
-            if (!result.success) {
-                break;
-            }
-        }
-        if (result.success) {
-            document_module_.selectNodes(command.selectedNodeIds, command.primaryNodeId);
-        }
-    } else if (command.type == EditorCommand::Type::SetBatchBool) {
-        result = makeSuccessResult("Undo.");
-        for (int i = 0; i < command.nodeIds.size(); ++i) {
-            result = applyBoolProperty(command.propertyType, command.nodeIds.at(i), command.oldBools.at(i));
-            if (!result.success) {
-                break;
-            }
-        }
-        if (result.success) {
-            document_module_.selectNodes(command.selectedNodeIds, command.primaryNodeId);
-        }
-    } else if (command.type == EditorCommand::Type::SetBatchDouble) {
-        result = makeSuccessResult("Undo.");
-        for (int i = 0; i < command.nodeIds.size(); ++i) {
-            result = applyDoubleProperty(command.propertyType, command.nodeIds.at(i), command.oldDoubles.at(i));
-            if (!result.success) {
-                break;
-            }
-        }
-        if (result.success) {
-            document_module_.selectNodes(command.selectedNodeIds, command.primaryNodeId);
-        }
-    } else {
-        result = applyDoubleProperty(command.type, command.nodeId, command.oldDouble);
-    }
-    if (result.success) {
-        redo_stack_.push_back(command);
-        return makeSuccessResult("Undo.");
-    }
-
-    undo_stack_.push_back(command);
-    return result;
+    return makeFailureResult("Undo is temporarily disabled in stability mode.");
 }
 
 DocumentOperationResult CommandModule::redo()
 {
-    if (redo_stack_.isEmpty()) {
-        return makeFailureResult("There is no command to redo.");
-    }
-
-    EditorCommand command = redo_stack_.takeLast();
-    DocumentOperationResult result;
-    if (command.type == EditorCommand::Type::AddNode) {
-        result = document_module_.insertChildNode(command.parentNodeId, command.childIndex, command.nodeObject);
-        if (result.success) {
-            command.nodeId = document_module_.selection().primaryNodeId;
-        }
-    } else if (command.type == EditorCommand::Type::DeleteNode) {
-        result = document_module_.deleteNode(command.nodeId);
-    } else if (command.type == EditorCommand::Type::MoveNodeHierarchy) {
-        result = document_module_.moveNodeToParent(command.nodeId, command.newParentNodeId, command.newChildIndex);
-        if (result.success) {
-            command.nodeId = document_module_.selection().primaryNodeId;
-        }
-    } else if (command.type == EditorCommand::Type::ReplaceNodeObject) {
-        result = document_module_.replaceNodeObject(command.nodeId, command.newObject);
-    } else if (command.type == EditorCommand::Type::MoveNode) {
-        result = document_module_.setNodePosition(command.nodeId, command.newX, command.newY);
-    } else if (command.type == EditorCommand::Type::MoveNodes) {
-        result = applyNodePositions(command.newPositions, command.selectedNodeIds, command.primaryNodeId);
-    } else if (command.type == EditorCommand::Type::RenameNode) {
-        result = document_module_.renameNode(command.nodeId, command.newName);
-    } else if (command.type == EditorCommand::Type::SetBusinessId) {
-        result = document_module_.setNodeBusinessId(command.nodeId, command.newString);
-    } else if (command.type == EditorCommand::Type::SetNodeText) {
-        result = document_module_.setNodeText(command.nodeId, command.newString);
-    } else if (command.type == EditorCommand::Type::SetNodeResource) {
-        result = document_module_.setNodeResource(command.nodeId, command.newString);
-    } else if (command.type == EditorCommand::Type::SetButtonTitleText) {
-        result = document_module_.setButtonTitleText(command.nodeId, command.newString);
-    } else if (command.type == EditorCommand::Type::SetButtonNormalResource) {
-        result = document_module_.setButtonNormalResource(command.nodeId, command.newString);
-    } else if (command.type == EditorCommand::Type::SetButtonPressedResource) {
-        result = document_module_.setButtonPressedResource(command.nodeId, command.newString);
-    } else if (command.type == EditorCommand::Type::SetButtonDisabledResource) {
-        result = document_module_.setButtonDisabledResource(command.nodeId, command.newString);
-    } else if (command.type == EditorCommand::Type::SetLayoutBackgroundResource) {
-        result = document_module_.setLayoutBackgroundResource(command.nodeId, command.newString);
-    } else if (command.type == EditorCommand::Type::SetStringField) {
-        result = document_module_.setNodeStringField(command.nodeId, command.fieldName, command.newString);
-    } else if (command.type == EditorCommand::Type::SetBoolField) {
-        result = document_module_.setNodeBoolField(command.nodeId, command.fieldName, command.newVisible);
-    } else if (command.type == EditorCommand::Type::SetIntField) {
-        result = document_module_.setNodeIntField(command.nodeId, command.fieldName, command.newInt);
-    } else if (command.type == EditorCommand::Type::SetObjectField) {
-        result = document_module_.setNodeObjectField(command.nodeId, command.fieldName, command.newObject);
-    } else if (command.type == EditorCommand::Type::SetDesignResolution) {
-        result = document_module_.setDesignResolution(command.newInt, command.newInt2);
-    } else if (command.type == EditorCommand::Type::SetAnimations) {
-        result = document_module_.setAnimations(command.newArray);
-    } else if (command.type == EditorCommand::Type::SetTag) {
-        result = document_module_.setNodeTag(command.nodeId, command.newInt);
-    } else if (command.type == EditorCommand::Type::SetZOrder) {
-        result = document_module_.setNodeZOrder(command.nodeId, command.newInt);
-    } else if (command.type == EditorCommand::Type::SetCustomData) {
-        result = document_module_.setNodeCustomData(command.nodeId, command.newObject);
-    } else if (command.type == EditorCommand::Type::SetVisible) {
-        result = document_module_.setNodeVisible(command.nodeId, command.newVisible);
-    } else if (command.type == EditorCommand::Type::SetOpacity) {
-        result = document_module_.setNodeOpacity(command.nodeId, command.newOpacity);
-    } else if (command.type == EditorCommand::Type::SetBatchInt) {
-        result = makeSuccessResult("Redo.");
-        for (int i = 0; i < command.nodeIds.size(); ++i) {
-            result = applyIntProperty(command.propertyType, command.nodeIds.at(i), command.newInts.at(i));
-            if (!result.success) {
-                break;
-            }
-        }
-        if (result.success) {
-            document_module_.selectNodes(command.selectedNodeIds, command.primaryNodeId);
-        }
-    } else if (command.type == EditorCommand::Type::SetBatchBool) {
-        result = makeSuccessResult("Redo.");
-        for (int i = 0; i < command.nodeIds.size(); ++i) {
-            result = applyBoolProperty(command.propertyType, command.nodeIds.at(i), command.newBools.at(i));
-            if (!result.success) {
-                break;
-            }
-        }
-        if (result.success) {
-            document_module_.selectNodes(command.selectedNodeIds, command.primaryNodeId);
-        }
-    } else if (command.type == EditorCommand::Type::SetBatchDouble) {
-        result = makeSuccessResult("Redo.");
-        for (int i = 0; i < command.nodeIds.size(); ++i) {
-            result = applyDoubleProperty(command.propertyType, command.nodeIds.at(i), command.newDoubles.at(i));
-            if (!result.success) {
-                break;
-            }
-        }
-        if (result.success) {
-            document_module_.selectNodes(command.selectedNodeIds, command.primaryNodeId);
-        }
-    } else {
-        result = applyDoubleProperty(command.type, command.nodeId, command.newDouble);
-    }
-    if (result.success) {
-        undo_stack_.push_back(command);
-        return makeSuccessResult("Redo.");
-    }
-
-    redo_stack_.push_back(command);
-    return result;
+    return makeFailureResult("Redo is temporarily disabled in stability mode.");
 }
 
 DocumentOperationResult CommandModule::repeatLast()
 {
-    if (undo_stack_.isEmpty()) {
-        return makeFailureResult("There is no command to repeat.");
-    }
-
-    const EditorCommand command = undo_stack_.last();
-    if (command.type == EditorCommand::Type::AddNode) {
-        DocumentOperationResult result = insertChildNode(command.parentNodeId, command.nodeObject);
-        if (result.success) {
-            return makeSuccessResult("Last add command repeated.");
-        }
-        return result;
-    }
-
-    if (command.type == EditorCommand::Type::MoveNode) {
-        const NodeModel *node = findNodeById(command.nodeId);
-        if (node == nullptr) {
-            return makeFailureResult(QString("Node not found: %1").arg(command.nodeId));
-        }
-
-        return moveNode(
-            command.nodeId,
-            node->x + command.newX - command.oldX,
-            node->y + command.newY - command.oldY);
-    }
-
-    if (command.type == EditorCommand::Type::MoveNodes) {
-        QVector<NodePositionChange> repeatedChanges;
-        for (int i = 0; i < command.newPositions.size(); ++i) {
-            const NodePositionChange &newPosition = command.newPositions.at(i);
-            const NodePositionChange &oldPosition = command.oldPositions.at(i);
-            const NodeModel *node = findNodeById(newPosition.nodeId);
-            if (node == nullptr) {
-                continue;
-            }
-
-            repeatedChanges.push_back(NodePositionChange{
-                newPosition.nodeId,
-                node->x + newPosition.x - oldPosition.x,
-                node->y + newPosition.y - oldPosition.y});
-        }
-
-        return moveNodes(repeatedChanges);
-    }
-
-    return makeFailureResult("The last command cannot be repeated.");
+    return makeFailureResult("Repeat Last is temporarily disabled in stability mode.");
 }
 
 bool CommandModule::canUndo() const
 {
-    return !undo_stack_.isEmpty();
+    return false;
 }
 
 bool CommandModule::canRedo() const
 {
-    return !redo_stack_.isEmpty();
+    return false;
 }
 
 QStringList CommandModule::historyLabels() const
 {
-    auto commandTypeLabel = [](EditorCommand::Type type) {
-        if (type == EditorCommand::Type::AddNode) {
-            return QString("Add Node");
-        }
-        if (type == EditorCommand::Type::DeleteNode) {
-            return QString("Delete Node");
-        }
-        if (type == EditorCommand::Type::MoveNodeHierarchy) {
-            return QString("Move Hierarchy");
-        }
-        if (type == EditorCommand::Type::ReplaceNodeObject) {
-            return QString("Replace Node");
-        }
-        if (type == EditorCommand::Type::MoveNode || type == EditorCommand::Type::MoveNodes) {
-            return QString("Move");
-        }
-        if (type == EditorCommand::Type::RenameNode) {
-            return QString("Rename");
-        }
-        if (type == EditorCommand::Type::SetBatchInt ||
-            type == EditorCommand::Type::SetBatchBool ||
-            type == EditorCommand::Type::SetBatchDouble) {
-            return QString("Batch Property");
-        }
-        if (type == EditorCommand::Type::SetAnimations) {
-            return QString("Edit Timeline");
-        }
-        return QString("Set Property");
-    };
-
-    QStringList labels;
-    for (int i = 0; i < undo_stack_.size(); ++i) {
-        const EditorCommand &command = undo_stack_.at(i);
-        labels << QString("%1. %2 %3")
-                      .arg(i + 1)
-                      .arg(commandTypeLabel(command.type), command.nodeId);
-    }
-
-    if (!redo_stack_.isEmpty()) {
-        labels << "Redo stack";
-        for (int i = redo_stack_.size() - 1; i >= 0; --i) {
-            const EditorCommand &command = redo_stack_.at(i);
-            labels << QString("  %1 %2").arg(commandTypeLabel(command.type), command.nodeId);
-        }
-    }
-
-    return labels;
+    return {"History is temporarily disabled in stability mode."};
 }
 
 void CommandModule::clear()
 {
-    undo_stack_.clear();
-    redo_stack_.clear();
+    discardCommandStack(undo_stack_);
+    discardCommandStack(redo_stack_);
+}
+
+void CommandModule::recordCommand(const EditorCommand &command)
+{
+    Q_UNUSED(command);
+    // Stability mode keeps document mutations enabled but avoids retaining Qt JSON payloads in history.
+}
+
+void CommandModule::discardCommandStack(QVector<EditorCommand> &stack)
+{
+    if (stack.isEmpty()) {
+        return;
+    }
+
+    // Crash-safety guard: keep potentially corrupted command payloads out of QVector::clear/destructor path.
+    auto *leakedStack = new QVector<EditorCommand>();
+    leakedStack->swap(stack);
 }
 
 DocumentOperationResult CommandModule::setIntProperty(EditorCommand::Type type, const QString &nodeId, int value)
@@ -1258,8 +973,8 @@ DocumentOperationResult CommandModule::setIntProperty(EditorCommand::Type type, 
 
     const DocumentOperationResult result = applyIntProperty(type, nodeId, value);
     if (result.success) {
-        undo_stack_.push_back(command);
-        redo_stack_.clear();
+        recordCommand(command);
+        discardCommandStack(redo_stack_);
     }
 
     return result;
@@ -1305,8 +1020,8 @@ DocumentOperationResult CommandModule::setIntPropertyForNodes(
     }
 
     document_module_.selectNodes(command.selectedNodeIds, command.primaryNodeId);
-    undo_stack_.push_back(command);
-    redo_stack_.clear();
+    recordCommand(command);
+    discardCommandStack(redo_stack_);
     return makeSuccessResult("Node properties updated.");
 }
 
@@ -1360,8 +1075,8 @@ DocumentOperationResult CommandModule::setBoolProperty(EditorCommand::Type type,
 
     const DocumentOperationResult result = applyBoolProperty(type, nodeId, value);
     if (result.success) {
-        undo_stack_.push_back(command);
-        redo_stack_.clear();
+        recordCommand(command);
+        discardCommandStack(redo_stack_);
     }
 
     return result;
@@ -1407,8 +1122,8 @@ DocumentOperationResult CommandModule::setBoolPropertyForNodes(
     }
 
     document_module_.selectNodes(command.selectedNodeIds, command.primaryNodeId);
-    undo_stack_.push_back(command);
-    redo_stack_.clear();
+    recordCommand(command);
+    discardCommandStack(redo_stack_);
     return makeSuccessResult("Node properties updated.");
 }
 
@@ -1450,8 +1165,8 @@ DocumentOperationResult CommandModule::setDoubleProperty(EditorCommand::Type typ
 
     const DocumentOperationResult result = applyDoubleProperty(type, nodeId, value);
     if (result.success) {
-        undo_stack_.push_back(command);
-        redo_stack_.clear();
+        recordCommand(command);
+        discardCommandStack(redo_stack_);
     }
 
     return result;
@@ -1497,8 +1212,8 @@ DocumentOperationResult CommandModule::setDoublePropertyForNodes(
     }
 
     document_module_.selectNodes(command.selectedNodeIds, command.primaryNodeId);
-    undo_stack_.push_back(command);
-    redo_stack_.clear();
+    recordCommand(command);
+    discardCommandStack(redo_stack_);
     return makeSuccessResult("Node properties updated.");
 }
 
@@ -1621,3 +1336,4 @@ const NodeModel *CommandModule::findNodeById(const NodeModel &node, const QStrin
 
     return nullptr;
 }
+

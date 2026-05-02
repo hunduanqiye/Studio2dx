@@ -9,7 +9,8 @@
 ## 基础约定
 
 - `formatVersion` 固定为 `1`
-- 顶层只包含 `formatVersion`、`designResolution`、`animations`、`rootNode`
+- Scene/UI 文档顶层包含 `formatVersion`、`designResolution`、`animations`、`rootNode`
+- Prefab 资产顶层包含 `formatVersion`、`type = "Prefab"`、`name`、`animations`、`rootNode`
 - 所有节点字段默认平铺在节点对象上，不额外嵌套 `props` 或 `data`
 - 资源路径统一使用相对项目资源根目录的相对路径
 - 节点坐标统一相对父节点
@@ -39,6 +40,20 @@
 | `designResolution` | `object` | 是 | 无 | 设计分辨率 |
 | `animations` | `array` | 否 | `[]` | 动画时间轴剪辑 |
 | `rootNode` | `object` | 是 | 无 | 根节点定义 |
+
+### Prefab 顶层结构
+
+```json
+{
+  "formatVersion": 1,
+  "type": "Prefab",
+  "name": "ButtonPrefab",
+  "animations": [],
+  "rootNode": {}
+}
+```
+
+Prefab 的 `animations` 含义与文档级 `animations` 完全一致，但归属 prefab 资产自身。将 prefab 插入 Scene/UI 时，不会自动并入宿主文档的 `animations`。
 
 ### `designResolution`
 
@@ -155,19 +170,19 @@
 
 ### `customData.templateInstance`
 
-模板、预制体或复用节点片段插入文档后，编辑器可在节点 `customData` 中写入模板实例绑定信息：
+Prefab 插入文档后，编辑器可在节点 `customData` 中写入实例绑定信息：
 
 ```json
 {
   "templateInstance": {
-    "sourcePath": ".cocoseditor/templates/ButtonTemplate.component.json",
-    "templateType": "ComponentTemplate",
+    "sourcePath": ".cocoseditor/templates/ButtonPrefab.prefab.json",
+    "templateType": "Prefab",
     "nodeIndex": 0
   }
 }
 ```
 
-该字段属于编辑器复用能力的扩展数据。运行时可以忽略；编辑器用于从模板文件重新同步实例内容。
+该字段属于编辑器 prefab 复用能力的扩展数据。运行时可以忽略；编辑器用于从 prefab 文件重新同步实例内容。
 
 自定义控件节点会在 `customData` 中记录注册来源：
 
@@ -671,7 +686,7 @@
 
 ## 本版不包含
 
-- 动画轨道
+- 动画播放系统和运行时 Action 系统
 - 运行时组件化行为
 - 自定义控件注册
 

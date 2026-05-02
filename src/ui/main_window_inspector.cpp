@@ -39,11 +39,25 @@
 
 void MainWindow::updateInspectorPanel()
 {
-    if (inspector_panel_->sectionsLayout() == nullptr || inspector_panel_->sectionsContainer() == nullptr) {
+    if (inspector_panel_ == nullptr) {
         return;
     }
 
-    clearLayoutItems(inspector_panel_->sectionsLayout());
+    if (inspector_panel_updating_) {
+        return;
+    }
+
+    inspector_panel_updating_ = true;
+    struct InspectorUpdateGuard
+    {
+        bool &flag;
+        ~InspectorUpdateGuard()
+        {
+            flag = false;
+        }
+    } guard{inspector_panel_updating_};
+
+    inspector_panel_->resetSections();
 
     const auto favoritesSection = createInspectorSection(inspector_panel_, tr("Favorites"), "favorites", true);
     const auto basicSection = createInspectorSection(inspector_panel_, tr("Basic"), "basic", true);

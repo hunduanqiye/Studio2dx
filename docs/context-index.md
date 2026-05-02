@@ -36,7 +36,8 @@ Second-phase items currently implemented:
 - Keyframe curve editing
 - Animation event track editing
 - Canvas animation frame preview
-- Prefab save and insert
+- Prefab save, insert, and sync
+- Prefab asset standalone open/save and animation editing
 
 Workspace tooling entries currently available:
 
