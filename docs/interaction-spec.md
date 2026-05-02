@@ -363,6 +363,12 @@
   - Drop on blank area: save to the current browsed directory, fallback to project root when unavailable.
 - Prefab drag-save naming uses sanitized node name as base; conflicts auto-increment (`Name_1.prefab.json`, `Name_2.prefab.json`, ...).
 - Multi-selection prefab drag-save only exports the primary selected node.
+- Dragging `*.prefab.json` from `Project` to `Hierarchy` instantiates prefab nodes.
+- Prefab drag-import drop resolution in `Hierarchy`:
+  - `OnItem`: insert as child at the end of target item.
+  - `Above/Below`: insert as sibling at the corresponding index.
+  - Blank area: insert under `root` at the end.
+- Hierarchy drag-import accepts only `*.prefab.json`; legacy `*.component.json` and `*.fragment.json` are not accepted by drag-import.
 
 ## Hierarchy Right-Click Create
 

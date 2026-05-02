@@ -16,13 +16,16 @@
 #include <QListWidgetItem>
 #include <QMessageBox>
 #include <QMenu>
+#include <QMimeData>
 #include <QPushButton>
 #include <QStatusBar>
+#include <QUrl>
 
 #include "app/application_context.h"
 #include "modules/document/document_node_factory.h"
 #include "modules/document/node_model.h"
 #include "ui/component_panel.h"
+#include "ui/dnd_constants.h"
 #include "ui/main_window_helpers.h"
 
 void MainWindow::setupComponentDock()
@@ -121,6 +124,180 @@ QString MainWindow::createPrefabFromNodeIdAtDirectory(
     return filePath;
 }
 
+QString MainWindow::prefabFilePathFromMimeData(const QMimeData *mimeData) const
+{
+    if (mimeData == nullptr || !context_.projectModule().hasOpenProject()) {
+        return QString();
+    }
+
+    QStringList candidates;
+    if (mimeData->hasFormat(kPrefabImportMimeType)) {
+        const QString encoded = QString::fromUtf8(mimeData->data(kPrefabImportMimeType));
+        const QStringList lines = encoded.split('\n', Qt::SkipEmptyParts);
+        for (QString line : lines) {
+            line = line.trimmed();
+            if (!line.isEmpty()) {
+                candidates.push_back(line);
+            }
+        }
+    }
+
+    if (mimeData->hasUrls()) {
+        for (const QUrl &url : mimeData->urls()) {
+            if (url.isLocalFile()) {
+                candidates.push_back(url.toLocalFile());
+            }
+        }
+    }
+
+    if (mimeData->hasText()) {
+        const QStringList lines = mimeData->text().split('\n', Qt::SkipEmptyParts);
+        for (QString line : lines) {
+            line = line.trimmed();
+            if (line.isEmpty()) {
+                continue;
+            }
+            const QUrl url(line);
+            if (url.isValid() && url.isLocalFile()) {
+                candidates.push_back(url.toLocalFile());
+            } else {
+                candidates.push_back(line);
+            }
+        }
+    }
+
+    const QString projectRootPath = context_.projectModule().projectRootPath();
+    for (const QString &candidate : candidates) {
+        if (candidate.trimmed().isEmpty()) {
+            continue;
+        }
+
+        QString absolutePath = candidate;
+        if (!QDir::isAbsolutePath(absolutePath)) {
+            absolutePath = QDir(projectRootPath).filePath(absolutePath);
+        }
+        absolutePath = QFileInfo(absolutePath).absoluteFilePath();
+        if (!absolutePath.endsWith(".prefab.json", Qt::CaseInsensitive)) {
+            continue;
+        }
+        if (!isPathInsideDirectory(absolutePath, projectRootPath)) {
+            continue;
+        }
+        const QFileInfo fileInfo(absolutePath);
+        if (!fileInfo.exists() || !fileInfo.isFile()) {
+            continue;
+        }
+        return absolutePath;
+    }
+
+    return QString();
+}
+
+DocumentOperationResult MainWindow::insertPrefabTemplateFromFile(
+    const QString &filePath,
+    const QString &targetParentNodeId,
+    int targetIndex,
+    int *insertedCount)
+{
+    if (insertedCount != nullptr) {
+        *insertedCount = 0;
+    }
+
+    if (!context_.projectModule().hasOpenProject() ||
+        !context_.documentModule().hasOpenDocument() ||
+        !context_.documentModule().isSceneDocument()) {
+        DocumentOperationResult result;
+        result.success = false;
+        result.message = tr("Prefab insertion is only available while editing a Scene/UI document.");
+        return result;
+    }
+
+    QFile file(filePath);
+    if (!file.open(QIODevice::ReadOnly)) {
+        DocumentOperationResult result;
+        result.success = false;
+        result.message = tr("Could not read prefab file.");
+        return result;
+    }
+
+    QJsonParseError parseError;
+    const QJsonDocument document = QJsonDocument::fromJson(file.readAll(), &parseError);
+    file.close();
+    if (parseError.error != QJsonParseError::NoError || !document.isObject()) {
+        DocumentOperationResult result;
+        result.success = false;
+        result.message = tr("Prefab file must contain one node object.");
+        return result;
+    }
+
+    const QJsonObject templateObject = document.object();
+    const QString relativeTemplatePath =
+        normalizedProjectRelativePath(context_.projectModule().projectRootPath(), filePath);
+    const QString templateType = templateObject.value("type").toString("RawNode");
+    QJsonArray nodes = templateObject.value("nodes").toArray();
+    if (nodes.isEmpty()) {
+        const QJsonObject nodeObject =
+            templateObject.value("rootNode").isObject() ? templateObject.value("rootNode").toObject() : templateObject;
+        if (!nodeObject.value("type").isString()) {
+            DocumentOperationResult result;
+            result.success = false;
+            result.message = tr("Prefab rootNode must contain a node type.");
+            return result;
+        }
+        nodes.append(nodeObject);
+    }
+
+    int insertedCountLocal = 0;
+    const QString resolvedParentNodeId = targetParentNodeId.trimmed().isEmpty()
+                                             ? hierarchyParentNodeId(context_.documentModule())
+                                             : targetParentNodeId.trimmed();
+    for (int nodeIndex = 0; nodeIndex < nodes.size(); ++nodeIndex) {
+        const QJsonValue value = nodes.at(nodeIndex);
+        if (!value.isObject()) {
+            continue;
+        }
+
+        QJsonObject nodeObject = value.toObject();
+        if (!nodeObject.value("type").isString()) {
+            DocumentOperationResult result;
+            result.success = false;
+            result.message = tr("Every prefab node must contain a node type.");
+            return result;
+        }
+        nodeObject = nodeObjectWithTemplateInstance(nodeObject, relativeTemplatePath, templateType, nodeIndex);
+
+        DocumentOperationResult result;
+        if (targetIndex == 999999999) {
+            result = context_.commandModule().insertChildNode(resolvedParentNodeId, nodeObject);
+        } else {
+            result = context_.commandModule().insertChildNodeAt(
+                resolvedParentNodeId,
+                targetIndex + insertedCountLocal,
+                nodeObject);
+        }
+        if (!result.success) {
+            return result;
+        }
+        ++insertedCountLocal;
+    }
+
+    if (insertedCountLocal == 0) {
+        DocumentOperationResult result;
+        result.success = false;
+        result.message = tr("Prefab file does not contain valid node objects.");
+        return result;
+    }
+
+    if (insertedCount != nullptr) {
+        *insertedCount = insertedCountLocal;
+    }
+
+    DocumentOperationResult result;
+    result.success = true;
+    result.message = tr("Inserted %1 node(s) from prefab.").arg(insertedCountLocal);
+    return result;
+}
+
 void MainWindow::exportTeamSharedTemplate()
 {
     const NodeModel *selectedNode = context_.documentModule().selectedNode();
@@ -173,63 +350,19 @@ void MainWindow::insertPrefabTemplate()
         return;
     }
 
-    QFile file(filePath);
-    if (!file.open(QIODevice::ReadOnly)) {
-        QMessageBox::warning(this, tr("Insert Prefab Failed"), tr("Could not read prefab file."));
-        return;
-    }
-
-    QJsonParseError parseError;
-    const QJsonDocument document = QJsonDocument::fromJson(file.readAll(), &parseError);
-    file.close();
-    if (parseError.error != QJsonParseError::NoError || !document.isObject()) {
-        QMessageBox::warning(this, tr("Insert Prefab Failed"), tr("Prefab file must contain one node object."));
-        return;
-    }
-
-    const QJsonObject templateObject = document.object();
-    const QString relativeTemplatePath =
-        normalizedProjectRelativePath(context_.projectModule().projectRootPath(), filePath);
-    const QString templateType = templateObject.value("type").toString("RawNode");
-    DocumentModule &documentModule = context_.documentModule();
-    const QString targetParentNodeId = hierarchyParentNodeId(documentModule);
-    QJsonArray nodes = templateObject.value("nodes").toArray();
-    if (nodes.isEmpty()) {
-        const QJsonObject nodeObject =
-            templateObject.value("rootNode").isObject() ? templateObject.value("rootNode").toObject() : templateObject;
-        if (!nodeObject.value("type").isString()) {
-            QMessageBox::warning(this, tr("Insert Prefab Failed"), tr("Prefab rootNode must contain a node type."));
-            return;
-        }
-        nodes.append(nodeObject);
-    }
-
     int insertedCount = 0;
-    for (int nodeIndex = 0; nodeIndex < nodes.size(); ++nodeIndex) {
-        const QJsonValue value = nodes.at(nodeIndex);
-        if (!value.isObject()) {
-            continue;
-        }
-
-        QJsonObject nodeObject = value.toObject();
-        if (!nodeObject.value("type").isString()) {
-            QMessageBox::warning(this, tr("Insert Prefab Failed"), tr("Every prefab node must contain a node type."));
-            refreshUiState();
-            return;
-        }
-        nodeObject = nodeObjectWithTemplateInstance(nodeObject, relativeTemplatePath, templateType, nodeIndex);
-
-        const DocumentOperationResult result =
-            context_.commandModule().insertChildNode(targetParentNodeId, nodeObject);
-        if (!result.success) {
-            QMessageBox::warning(this, tr("Insert Prefab Failed"), result.message);
-            refreshUiState();
-            return;
-        }
-        ++insertedCount;
+    const DocumentOperationResult result = insertPrefabTemplateFromFile(
+        filePath,
+        hierarchyParentNodeId(context_.documentModule()),
+        999999999,
+        &insertedCount);
+    if (!result.success) {
+        QMessageBox::warning(this, tr("Insert Prefab Failed"), result.message);
+        refreshUiState();
+        return;
     }
 
-    statusBar()->showMessage(tr("Inserted %1 node(s) from prefab.").arg(insertedCount), 5000);
+    statusBar()->showMessage(result.message, 5000);
     refreshUiState();
 }
 

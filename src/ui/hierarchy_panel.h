@@ -7,6 +7,7 @@
 class QAction;
 class QCheckBox;
 class QLineEdit;
+class QMimeData;
 class QString;
 class QToolButton;
 class QTreeWidget;
@@ -30,6 +31,8 @@ public:
     QToolButton *deleteButton() const;
     void setMoveNodeHandler(
         std::function<void(const QString &sourceNodeId, const QString &targetParentNodeId, int targetIndex)> handler);
+    void setPrefabDropHandler(
+        std::function<void(const QMimeData *mimeData, const QString &targetParentNodeId, int targetIndex)> handler);
 
 private:
     QTreeWidget *tree_ = nullptr;

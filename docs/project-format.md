@@ -103,7 +103,7 @@ Prefab 文件结构：
 - `rootNode` 为符合编辑器 JSON 节点结构的根节点对象
 - `animations` 为 prefab 自带动画数据，结构与文档级 `animations` 一致
 
-插入 prefab 时，编辑器读取 `rootNode` 并通过命令层插入到当前选中节点下；没有选中节点时插入到文档根节点下。插入后的根节点会在 `customData.templateInstance` 中记录 prefab 来源：
+插入 prefab 时，编辑器读取 `rootNode` 并通过命令层插入到目标层级位置。`Insert Prefab` 按钮入口默认插到当前选中节点下；`Project -> Hierarchy` 拖拽入口按落点决定父子/同级位置。插入后的根节点会在 `customData.templateInstance` 中记录 prefab 来源：
 
 ```json
 {
@@ -122,7 +122,8 @@ Prefab 实例同步会根据 `sourcePath` 重新读取 prefab 文件，并用对
 - 画布、层级、检查器和动画面板都绑定到该 prefab 的 `rootNode` 与 `animations`
 - 动画编辑直接读写 prefab 文件自身的 `animations`
 - 保存 prefab 时不做 scene 到 prefab 的节点 ID 重映射
-- 在 Scene 中执行 `Hierarchy -> Project` 拖拽保存、`Insert Prefab`、`Sync Prefab` 的语义保持不变
+- 在 Scene 中执行 `Hierarchy -> Project` 拖拽保存、`Insert Prefab`、`Project -> Hierarchy` 拖拽插入、`Sync Prefab` 的语义保持不变
+- `Project -> Hierarchy` 拖拽插入仅接受 `*.prefab.json`
 - `Sync Prefab` 仅同步实例节点树和 prefab 绑定信息，不会把 prefab 动画复制进宿主 Scene/UI 文档
 
 兼容性：

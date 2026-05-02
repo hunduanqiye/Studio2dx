@@ -29,6 +29,7 @@ public:
         const QString &resource,
         double x,
         double y);
+    DocumentOperationResult insertChildNodeAt(const QString &parentNodeId, int targetIndex, const QJsonObject &nodeObject);
     DocumentOperationResult insertChildNode(const QString &parentNodeId, const QJsonObject &nodeObject);
     DocumentOperationResult replaceNodeObject(const QString &nodeId, const QJsonObject &nodeObject);
     DocumentOperationResult deleteNode(const QString &nodeId);

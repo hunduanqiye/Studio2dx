@@ -18,6 +18,7 @@ class QComboBox;
 class QLineEdit;
 class QListView;
 class QListWidget;
+class QMimeData;
 class QPushButton;
 class QLabel;
 class QTextEdit;
@@ -241,6 +242,12 @@ private:
     void refreshAnimationPlaybackControls();
     void insertPrefabTemplate();
     void syncPrefabInstances();
+    QString prefabFilePathFromMimeData(const QMimeData *mimeData) const;
+    DocumentOperationResult insertPrefabTemplateFromFile(
+        const QString &filePath,
+        const QString &targetParentNodeId,
+        int targetIndex,
+        int *insertedCount = nullptr);
     void exportTeamSharedTemplate();
     void refreshComponentTemplates();
     QString createPrefabFromNodeIdAtDirectory(

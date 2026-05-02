@@ -309,6 +309,7 @@ private:
     {
         QList<QUrl> urls;
         QStringList textLines;
+        QStringList prefabAbsolutePaths;
         for (const QModelIndex &index : indexes) {
             if (!index.isValid()) {
                 continue;
@@ -351,6 +352,9 @@ private:
                 }
             }
             urls.push_back(QUrl::fromLocalFile(absolutePath));
+            if (absolutePath.endsWith(".prefab.json", Qt::CaseInsensitive)) {
+                prefabAbsolutePaths.push_back(absolutePath);
+            }
             if (!resource_root_path_.trimmed().isEmpty()) {
                 QString relativePath = QDir(resource_root_path_).relativeFilePath(absolutePath);
                 relativePath = QDir::cleanPath(relativePath);
@@ -369,6 +373,9 @@ private:
         auto *mimeData = new QMimeData();
         mimeData->setUrls(urls);
         mimeData->setText(textLines.join('\n'));
+        if (!prefabAbsolutePaths.isEmpty()) {
+            mimeData->setData(kPrefabImportMimeType, prefabAbsolutePaths.join('\n').toUtf8());
+        }
 
         auto *drag = new QDrag(this);
         drag->setMimeData(mimeData);

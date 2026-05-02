@@ -143,3 +143,11 @@ void HierarchyPanel::setMoveNodeHandler(
         hierarchyTree->setMoveNodeHandler(std::move(handler));
     }
 }
+
+void HierarchyPanel::setPrefabDropHandler(
+    std::function<void(const QMimeData *mimeData, const QString &targetParentNodeId, int targetIndex)> handler)
+{
+    if (auto *hierarchyTree = static_cast<HierarchyTreeWidget *>(tree_)) {
+        hierarchyTree->setPrefabDropHandler(std::move(handler));
+    }
+}

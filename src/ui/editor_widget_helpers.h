@@ -4,6 +4,8 @@
 #include <QAbstractSpinBox>
 #include <QApplication>
 #include <QChildEvent>
+#include <QDragEnterEvent>
+#include <QDragMoveEvent>
 #include <QDropEvent>
 #include <QEvent>
 #include <QMimeData>
@@ -34,7 +36,41 @@ public:
         move_node_handler_ = std::move(handler);
     }
 
+    void setPrefabDropHandler(
+        std::function<void(const QMimeData *mimeData, const QString &targetParentNodeId, int targetIndex)> handler)
+    {
+        prefab_drop_handler_ = std::move(handler);
+    }
+
 protected:
+    void dragEnterEvent(QDragEnterEvent *event) override
+    {
+        if (event != nullptr &&
+            event->source() != this &&
+            event->mimeData() != nullptr &&
+            (event->mimeData()->hasFormat(kPrefabImportMimeType) || event->mimeData()->hasUrls())) {
+            event->setDropAction(Qt::CopyAction);
+            event->accept();
+            return;
+        }
+
+        QTreeWidget::dragEnterEvent(event);
+    }
+
+    void dragMoveEvent(QDragMoveEvent *event) override
+    {
+        if (event != nullptr &&
+            event->source() != this &&
+            event->mimeData() != nullptr &&
+            (event->mimeData()->hasFormat(kPrefabImportMimeType) || event->mimeData()->hasUrls())) {
+            event->setDropAction(Qt::CopyAction);
+            event->accept();
+            return;
+        }
+
+        QTreeWidget::dragMoveEvent(event);
+    }
+
     QMimeData *mimeData(const QList<QTreeWidgetItem *> &items) const override
     {
         QMimeData *mimeData = QTreeWidget::mimeData(items);
@@ -67,6 +103,34 @@ protected:
 
     void dropEvent(QDropEvent *event) override
     {
+        if (event != nullptr &&
+            event->source() != this &&
+            prefab_drop_handler_ &&
+            event->mimeData() != nullptr &&
+            (event->mimeData()->hasFormat(kPrefabImportMimeType) || event->mimeData()->hasUrls())) {
+            QTreeWidgetItem *targetItem = itemAt(event->position().toPoint());
+            QString targetParentNodeId = QStringLiteral("root");
+            int targetIndex = 999999999;
+            const auto position = dropIndicatorPosition();
+            if (targetItem != nullptr && position == QAbstractItemView::OnItem) {
+                targetParentNodeId = targetItem->data(0, Qt::UserRole).toString();
+                targetIndex = targetItem->childCount();
+            } else if (targetItem != nullptr) {
+                QTreeWidgetItem *parentItem = targetItem->parent();
+                targetParentNodeId =
+                    parentItem != nullptr ? parentItem->data(0, Qt::UserRole).toString() : QStringLiteral("root");
+                targetIndex = parentItem != nullptr ? parentItem->indexOfChild(targetItem) : indexOfTopLevelItem(targetItem);
+                if (position == QAbstractItemView::BelowItem) {
+                    ++targetIndex;
+                }
+            }
+
+            prefab_drop_handler_(event->mimeData(), targetParentNodeId, targetIndex);
+            event->setDropAction(Qt::CopyAction);
+            event->accept();
+            return;
+        }
+
         if (!move_node_handler_) {
             event->ignore();
             return;
@@ -108,6 +172,8 @@ protected:
 
 private:
     std::function<void(const QString &sourceNodeId, const QString &targetParentNodeId, int targetIndex)> move_node_handler_;
+    std::function<void(const QMimeData *mimeData, const QString &targetParentNodeId, int targetIndex)>
+        prefab_drop_handler_;
 };
 
 class InspectorSpinWheelGuard : public QObject

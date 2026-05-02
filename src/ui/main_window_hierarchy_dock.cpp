@@ -3,7 +3,11 @@
 #include <QCheckBox>
 #include <QDockWidget>
 #include <QLineEdit>
+#include <QMimeData>
 #include <QMenu>
+#include <QMessageBox>
+#include <QStatusBar>
+#include <QTimer>
 #include <QTreeWidget>
 #include <QTreeWidgetItem>
 
@@ -24,6 +28,31 @@ void MainWindow::setupHierarchyDock()
         hierarchy_dock_);
     hierarchy_panel_->setMoveNodeHandler([this](const QString &sourceNodeId, const QString &targetParentNodeId, int targetIndex) {
         moveHierarchyNode(sourceNodeId, targetParentNodeId, targetIndex);
+    });
+    hierarchy_panel_->setPrefabDropHandler([this](const QMimeData *mimeData, const QString &targetParentNodeId, int targetIndex) {
+        if (mimeData == nullptr) {
+            return;
+        }
+
+        const QString filePath = prefabFilePathFromMimeData(mimeData);
+        if (filePath.isEmpty()) {
+            QMessageBox::warning(this, tr("Insert Prefab Failed"), tr("Only .prefab.json files can be dragged into Hierarchy."));
+            return;
+        }
+
+        QTimer::singleShot(0, this, [this, filePath, targetParentNodeId, targetIndex]() {
+            int insertedCount = 0;
+            const DocumentOperationResult result =
+                insertPrefabTemplateFromFile(filePath, targetParentNodeId, targetIndex, &insertedCount);
+            if (!result.success) {
+                QMessageBox::warning(this, tr("Insert Prefab Failed"), result.message);
+                refreshUiState();
+                return;
+            }
+
+            statusBar()->showMessage(tr("Inserted %1 node(s) from prefab.").arg(insertedCount), 5000);
+            refreshUiState();
+        });
     });
     connect(hierarchy_panel_->searchEdit(), &QLineEdit::textChanged, this, &MainWindow::applyHierarchyFilter);
     connect(hierarchy_panel_->selectedBranchOnlyCheck(), &QCheckBox::toggled, this, &MainWindow::applyHierarchyFilter);

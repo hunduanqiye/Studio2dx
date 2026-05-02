@@ -108,7 +108,15 @@ DocumentOperationResult CommandModule::addSpriteNode(
 
 DocumentOperationResult CommandModule::insertChildNode(const QString &parentNodeId, const QJsonObject &nodeObject)
 {
-    DocumentOperationResult result = document_module_.insertChildNode(parentNodeId, 999999999, nodeObject);
+    return insertChildNodeAt(parentNodeId, 999999999, nodeObject);
+}
+
+DocumentOperationResult CommandModule::insertChildNodeAt(
+    const QString &parentNodeId,
+    int targetIndex,
+    const QJsonObject &nodeObject)
+{
+    DocumentOperationResult result = document_module_.insertChildNode(parentNodeId, targetIndex, nodeObject);
     if (!result.success) {
         return result;
     }
