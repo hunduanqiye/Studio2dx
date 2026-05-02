@@ -90,7 +90,7 @@ HierarchyPanel::HierarchyPanel(
     tree_->setAcceptDrops(true);
     tree_->setDropIndicatorShown(true);
     tree_->setDragDropMode(QAbstractItemView::DragDrop);
-    tree_->setDefaultDropAction(Qt::MoveAction);
+    tree_->setDefaultDropAction(Qt::CopyAction);
     tree_->setContextMenuPolicy(Qt::CustomContextMenu);
     tree_->header()->setStretchLastSection(false);
     tree_->header()->setSectionResizeMode(0, QHeaderView::Stretch);
