@@ -17,9 +17,17 @@ Use this file first to locate implementation context. Read the relevant headers 
 - `src/ui/editor_widget_helpers.h`: small reusable Qt widget helpers for editor UI construction.
 - `src/ui/resource_panel_helpers.h`: resource panel path, icon, preview, and metadata helpers.
 
-Relevant docs:
+### UI Refactor Status
 
-- `docs/ui-split-plan.md` for the staged `MainWindow`/UI refactoring plan.
+- The staged `MainWindow` split has been completed; no separate plan document is maintained now.
+- `MainWindow` keeps shell-level coordination (menus, docks, toolbar, status bar, cross-panel wiring).
+- Domain surfaces are already split into dedicated files:
+- Animation UI: `src/ui/animation_panel.*`, `src/ui/animation_editor_controller.*`
+- Component/prefab UI: `src/ui/component_panel.*`
+- History/output UI: `src/ui/history_panel.*`, `src/ui/output_panel.*`
+- Resource UI and helpers: `src/ui/resource_panel.*`, `src/ui/resource_panel_helpers.h`
+- Inspector UI and property builders: `src/ui/inspector_panel.*`, `src/ui/inspector_property_builders.*`, `src/ui/main_window_inspector_*.cpp`
+- Runtime preview flow: `src/ui/runtime_preview_controller.*`
 
 ## Project Module
 
