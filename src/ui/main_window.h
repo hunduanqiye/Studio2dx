@@ -287,6 +287,7 @@ private:
     void alignSelectedNodes(const QString &mode);
     void updateWindowTitle();
     void onHierarchySelectionChanged();
+    void commitInspectorFocusEdits();
     void handleDocumentResult(const DocumentOperationResult &result, const QString &failureTitle);
     void handleProjectResult(const ProjectOperationResult &result, const QString &failureTitle);
     void addRecentProjectPath(const QString &projectRootPath);

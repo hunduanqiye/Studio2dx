@@ -462,9 +462,17 @@ private:
 class ResourceDropLineEdit : public QLineEdit
 {
 public:
-    explicit ResourceDropLineEdit(QWidget *parent = nullptr)
+    explicit ResourceDropLineEdit(
+        QWidget *parent = nullptr,
+        std::function<bool(const QString &resourcePath)> resourceValidator = {},
+        QString supportedResourceDescription = QString())
         : QLineEdit(parent)
+        , resource_validator_(std::move(resourceValidator))
+        , supported_resource_description_(std::move(supportedResourceDescription))
     {
+        if (supported_resource_description_.trimmed().isEmpty()) {
+            supported_resource_description_ = QObject::tr("image resource");
+        }
         setAcceptDrops(true);
     }
 
@@ -553,8 +561,8 @@ private:
         QStringList candidatePaths;
         const QDir resourceRoot(resource_root_path_);
         bool hasCandidatePath = false;
-        bool hasImageFile = false;
-        bool hasInResourceRootImage = false;
+        bool hasAcceptedFile = false;
+        bool hasInResourceRootAcceptedFile = false;
 
         if (mimeData->hasUrls()) {
             for (const QUrl &url : mimeData->urls()) {
@@ -609,17 +617,17 @@ private:
 
             hasCandidatePath = true;
             const QString absolutePath = fileInfo.absoluteFilePath();
-            if (!isSupportedImageResourcePath(absolutePath)) {
+            if (!isResourcePathAccepted(absolutePath)) {
                 continue;
             }
-            hasImageFile = true;
+            hasAcceptedFile = true;
 
             const QString relativePath = resourceRoot.relativeFilePath(absolutePath);
             if (relativePath.startsWith("../") || relativePath == "..") {
                 continue;
             }
 
-            hasInResourceRootImage = true;
+            hasInResourceRootAcceptedFile = true;
             QString normalizedPath = QDir::cleanPath(relativePath);
             normalizedPath.replace('\\', '/');
             return normalizedPath;
@@ -627,11 +635,11 @@ private:
 
         if (errorMessage != nullptr) {
             if (!hasCandidatePath) {
-                *errorMessage = QObject::tr("Drop a local image file.");
-            } else if (!hasImageFile) {
-                *errorMessage = QObject::tr("Only image resources are supported.");
-            } else if (!hasInResourceRootImage) {
-                *errorMessage = QObject::tr("Dropped image must be inside resourceRoot.");
+                *errorMessage = QObject::tr("Drop a local resource file.");
+            } else if (!hasAcceptedFile) {
+                *errorMessage = QObject::tr("Only %1 files are supported.").arg(supported_resource_description_);
+            } else if (!hasInResourceRootAcceptedFile) {
+                *errorMessage = QObject::tr("Dropped resource must be inside resourceRoot.");
             } else {
                 *errorMessage = QObject::tr("Invalid dropped resource.");
             }
@@ -640,8 +648,19 @@ private:
     }
 
     QString resource_root_path_;
+    std::function<bool(const QString &resourcePath)> resource_validator_;
+    QString supported_resource_description_;
     std::function<void(const QString &resourcePath)> drop_handler_;
     std::function<void(const QString &message)> drop_error_handler_;
+
+    bool isResourcePathAccepted(const QString &resourcePath) const
+    {
+        if (resource_validator_) {
+            return resource_validator_(resourcePath);
+        }
+
+        return isSupportedImageResourcePath(resourcePath);
+    }
 };
 } // namespace resource_panel_helpers
 

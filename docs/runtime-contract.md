@@ -397,6 +397,11 @@ cocos2d::Node* loadFromJson(const std::string& path);
 - `plistResource` 缺失时保留空粒子节点并记录错误
 - `textureResource` 非空时尝试加载为粒子贴图
 - `autoRemoveOnFinish` 映射到自动移除开关
+- 粒子创建后应触发一次重置发射，确保预览重载后立即重新发射
+- 若 `plistResource` 可读取但粒子纹理仍缺失，运行时应诊断 plist 内 `textureFileName`：
+  - 按 plist 文件相对路径规则解析纹理路径
+  - 纹理缺失或不可解析时输出结构化错误日志
+  - 节点保留，不因该错误中断页面加载
 
 ## 资源加载规则
 
@@ -476,6 +481,12 @@ cocos2d::Node* loadFromJson(const std::string& path);
 ```text
 [UIJsonLoader][Error] file=ui/home.json node=StartButton type=Button field=normalResource value=ui/button/start.png message=resource not found
 ```
+
+运行时预览宿主会将标准输出与错误输出追加写入：
+
+- `.cocoseditor/preview/runtime_preview.log`
+
+用于排查 `[UIJsonLoader][Error]` 与 `[RuntimePreview]` 日志。
 
 ## 与编辑器的契约边界
 

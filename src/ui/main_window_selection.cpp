@@ -32,6 +32,8 @@ void MainWindow::updateWindowTitle()
 
 void MainWindow::onHierarchySelectionChanged()
 {
+    commitInspectorFocusEdits();
+
     QTreeWidget *tree = hierarchy_panel_->tree();
     const QList<QTreeWidgetItem *> selectedItems = tree->selectedItems();
     if (selectedItems.isEmpty()) {

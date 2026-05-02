@@ -261,6 +261,7 @@ bool RuntimePreviewController::preparePreviewPaths(QString *errorMessage)
 
     preview_snapshot_path_ = QDir(previewDirectoryPath).filePath("runtime_preview.scene.json");
     preview_control_file_path_ = QDir(previewDirectoryPath).filePath("runtime_preview.control.json");
+    preview_log_file_path_ = QDir(previewDirectoryPath).filePath("runtime_preview.log");
     return true;
 }
 
@@ -337,6 +338,10 @@ bool RuntimePreviewController::ensurePreviewProcessRunning(bool *startedNow, boo
 
     const QString programPath = runtimePreviewProgramPath();
     preview_process_->setWorkingDirectory(QFileInfo(programPath).absolutePath());
+    if (!preview_log_file_path_.isEmpty()) {
+        preview_process_->setStandardOutputFile(preview_log_file_path_, QIODevice::Append);
+        preview_process_->setStandardErrorFile(preview_log_file_path_, QIODevice::Append);
+    }
     const QSize previewFrameSize = frameSize();
     QStringList arguments;
     arguments << "--json" << QFileInfo(preview_snapshot_path_).absoluteFilePath();

@@ -1,6 +1,7 @@
 #include "ui/main_window.h"
 #include "ui/main_window_helpers.h"
 
+#include <QApplication>
 #include <QAbstractSpinBox>
 #include <QBrush>
 #include <QCheckBox>
@@ -460,5 +461,17 @@ void MainWindow::updateInspectorPanel()
 
     addInspectorRow(
         tr("Children"), new QLabel(QString::number(selectedNode->children.size()), inspector_panel_->contentWidget()));
+}
+
+void MainWindow::commitInspectorFocusEdits()
+{
+    QWidget *focusWidget = QApplication::focusWidget();
+    if (focusWidget == nullptr) {
+        return;
+    }
+
+    if (inspector_panel_ != nullptr && inspector_panel_->isAncestorOf(focusWidget)) {
+        focusWidget->clearFocus();
+    }
 }
 

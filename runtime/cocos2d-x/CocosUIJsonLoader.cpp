@@ -40,6 +40,24 @@ void logError(
         message.c_str());
 }
 
+void logInfo(
+    const std::string &file,
+    const std::string &nodeName,
+    const std::string &type,
+    const std::string &field,
+    const std::string &value,
+    const std::string &message)
+{
+    CCLOG(
+        "[UIJsonLoader][Info] file=%s node=%s type=%s field=%s value=%s message=%s",
+        file.c_str(),
+        nodeName.c_str(),
+        type.c_str(),
+        field.c_str(),
+        value.c_str(),
+        message.c_str());
+}
+
 std::string stringValue(const JsonValue &object, const char *field, const std::string &fallback = {})
 {
     if (!object.IsObject() || !object.HasMember(field) || !object[field].IsString()) {
@@ -191,6 +209,84 @@ void logMissingResource(
     if (!resourceExists(resource)) {
         logError(file, nodeName, type, field, resource, "resource not found");
     }
+}
+
+void diagnoseParticlePlistTexture(
+    const std::string &file,
+    const std::string &nodeName,
+    const std::string &type,
+    const std::string &plistResource,
+    const std::string &resolvedPlistResource)
+{
+    if (resolvedPlistResource.empty()) {
+        logError(
+            file,
+            nodeName,
+            type,
+            "plistResource",
+            plistResource,
+            "plist path could not be resolved for textureFileName diagnosis");
+        return;
+    }
+
+    const cocos2d::ValueMap plistDictionary =
+        cocos2d::FileUtils::getInstance()->getValueMapFromFile(resolvedPlistResource);
+    if (plistDictionary.empty()) {
+        logError(
+            file,
+            nodeName,
+            type,
+            "plistResource",
+            plistResource,
+            "plist dictionary is empty, cannot inspect textureFileName");
+        return;
+    }
+
+    const auto textureFileNameIt = plistDictionary.find("textureFileName");
+    if (textureFileNameIt == plistDictionary.end() ||
+        textureFileNameIt->second.getType() != cocos2d::Value::Type::STRING) {
+        logError(
+            file,
+            nodeName,
+            type,
+            "textureFileName",
+            "",
+            "plist has no valid textureFileName");
+        return;
+    }
+
+    const std::string textureFileName = textureFileNameIt->second.asString();
+    if (textureFileName.empty()) {
+        logError(
+            file,
+            nodeName,
+            type,
+            "textureFileName",
+            "",
+            "plist textureFileName is empty");
+        return;
+    }
+
+    const std::string resolvedTexturePath =
+        cocos2d::FileUtils::getInstance()->fullPathFromRelativeFile(textureFileName, resolvedPlistResource);
+    if (resolvedTexturePath.empty() || !cocos2d::FileUtils::getInstance()->isFileExist(resolvedTexturePath)) {
+        logError(
+            file,
+            nodeName,
+            type,
+            "textureFileName",
+            textureFileName,
+            "plist textureFileName could not be resolved relative to plist file");
+        return;
+    }
+
+    logInfo(
+        file,
+        nodeName,
+        type,
+        "textureFileName",
+        textureFileName,
+        "plist textureFileName resolved, but runtime particle texture is still missing");
 }
 
 cocos2d::ui::Layout::Type layoutTypeValue(const std::string &layoutType)
@@ -531,20 +627,69 @@ cocos2d::Node *createNodeForType(const JsonValue &nodeObject, const std::string 
     if (type == "ParticleSystem") {
         const std::string plistResource = stringValue(nodeObject, "plistResource", "");
         const std::string textureResource = stringValue(nodeObject, "textureResource", "");
-        logMissingResource(file, name, type, "plistResource", plistResource);
+        if (plistResource.empty()) {
+            logError(file, name, type, "plistResource", "", "plistResource is empty");
+        } else {
+            logMissingResource(file, name, type, "plistResource", plistResource);
+        }
         logMissingResource(file, name, type, "textureResource", textureResource);
-        cocos2d::ParticleSystemQuad *particle =
-            plistResource.empty() ? cocos2d::ParticleSystemQuad::create() : cocos2d::ParticleSystemQuad::create(plistResource);
+
+        std::string resolvedPlistResource;
+        if (!plistResource.empty()) {
+            resolvedPlistResource = cocos2d::FileUtils::getInstance()->fullPathForFilename(plistResource);
+            if (resolvedPlistResource.empty()) {
+                logError(
+                    file,
+                    name,
+                    type,
+                    "plistResource",
+                    plistResource,
+                    "plist path could not be resolved from search paths");
+            }
+        }
+
+        cocos2d::ParticleSystemQuad *particle = nullptr;
+        if (plistResource.empty()) {
+            particle = cocos2d::ParticleSystemQuad::create();
+        } else {
+            const std::string particlePlistPath =
+                resolvedPlistResource.empty() ? plistResource : resolvedPlistResource;
+            particle = cocos2d::ParticleSystemQuad::create(particlePlistPath);
+            if (particle == nullptr) {
+                logError(
+                    file,
+                    name,
+                    type,
+                    "plistResource",
+                    plistResource,
+                    "failed to create particle from plistResource");
+            }
+        }
         if (particle == nullptr) {
             particle = cocos2d::ParticleSystemQuad::create();
         }
+
         if (!textureResource.empty()) {
             auto *texture = cocos2d::Director::getInstance()->getTextureCache()->addImage(textureResource);
             if (texture != nullptr) {
                 particle->setTexture(texture);
+            } else {
+                logError(
+                    file,
+                    name,
+                    type,
+                    "textureResource",
+                    textureResource,
+                    "failed to load override particle texture");
             }
         }
+
+        if (!plistResource.empty() && particle->getTexture() == nullptr) {
+            diagnoseParticlePlistTexture(file, name, type, plistResource, resolvedPlistResource);
+        }
+
         particle->setAutoRemoveOnFinish(boolValue(nodeObject, "autoRemoveOnFinish", false));
+        particle->resetSystem();
         return particle;
     }
 

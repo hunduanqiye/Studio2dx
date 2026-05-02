@@ -160,6 +160,7 @@ void MainWindow::refreshUiState()
     hierarchy_panel_->deleteButton()->setToolTip(delete_action_->text());
     populateHierarchyTree();
     syncHierarchySelection();
+    commitInspectorFocusEdits();
     updateInspectorPanel();
     updateHistoryPanel();
     updateAnimationPanel();

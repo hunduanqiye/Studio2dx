@@ -62,6 +62,7 @@ private:
     QProcess *preview_process_ = nullptr;
     QString preview_snapshot_path_;
     QString preview_control_file_path_;
+    QString preview_log_file_path_;
     QString preview_process_control_file_path_;
     qint64 preview_reload_sequence_ = 0;
     ResolutionMode resolution_mode_ = ResolutionMode::DocumentDesign;

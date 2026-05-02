@@ -23,6 +23,7 @@ void MainWindow::setupCentralCanvas()
     canvas_view_->setDocumentModule(&context_.documentModule());
     canvas_view_->setSelectionHandlers(
         [this](const QString &nodeId, bool toggleSelection) {
+            commitInspectorFocusEdits();
             const bool selected = toggleSelection
                                       ? context_.documentModule().toggleNodeSelection(nodeId)
                                       : context_.documentModule().selectSingleNode(nodeId);
@@ -31,11 +32,13 @@ void MainWindow::setupCentralCanvas()
             }
         },
         [this](const QStringList &nodeIds, const QString &primaryNodeId) {
+            commitInspectorFocusEdits();
             if (context_.documentModule().selectNodes(nodeIds, primaryNodeId)) {
                 refreshUiState();
             }
         },
         [this]() {
+            commitInspectorFocusEdits();
             context_.documentModule().clearSelection();
             refreshUiState();
         });
