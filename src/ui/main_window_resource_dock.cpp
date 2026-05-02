@@ -22,6 +22,7 @@
 #include <QSortFilterProxyModel>
 #include <QStatusBar>
 #include <QToolButton>
+#include <QTimer>
 #include <QTreeView>
 #include <QUrl>
 
@@ -140,10 +141,9 @@ void MainWindow::setupResourceDock()
         return targetInfo.absolutePath();
     };
 
-    auto handlePrefabDropToDirectory = [this, ensureProjectMutationAllowed, prefabNodeIdFromMimeData](
-                                           const QMimeData *data,
+    auto handlePrefabDropToDirectory = [this, ensureProjectMutationAllowed](
+                                           const QString &nodeId,
                                            const QString &targetDirectoryPath) -> bool {
-        const QString nodeId = prefabNodeIdFromMimeData(data);
         if (nodeId.isEmpty()) {
             return false;
         }
@@ -233,7 +233,7 @@ void MainWindow::setupResourceDock()
                 }
 
                 if (!prefabNodeIdFromMimeData(data).isEmpty()) {
-                    handlePrefabDropToDirectory(data, targetParentPath);
+                    handlePrefabDropToDirectory(prefabNodeIdFromMimeData(data), targetParentPath);
                     return false;
                 }
 
@@ -296,10 +296,15 @@ void MainWindow::setupResourceDock()
     if (resourceListView != nullptr) {
         resourceListView->setResourceRootPath(context_.projectModule().resourceRootPath());
         resourceListView->setPrefabDropHandler(
-            [this, handlePrefabDropToDirectory, resolveDropDirectoryFromSourceIndex](const QMimeData *data,
-                                                                                      const QModelIndex &targetIndex,
-                                                                                      bool droppedOnViewport) {
+            [this, handlePrefabDropToDirectory, resolveDropDirectoryFromSourceIndex, prefabNodeIdFromMimeData](
+                const QMimeData *data,
+                const QModelIndex &targetIndex,
+                bool droppedOnViewport) {
                 if (resource_filter_model_ == nullptr || resource_list_ == nullptr) {
+                    return;
+                }
+                const QString nodeId = prefabNodeIdFromMimeData(data);
+                if (nodeId.isEmpty()) {
                     return;
                 }
 
@@ -310,15 +315,22 @@ void MainWindow::setupResourceDock()
                     sourceIndex = resource_filter_model_->mapToSource(targetIndex);
                 }
                 const QString targetDirectoryPath = resolveDropDirectoryFromSourceIndex(sourceIndex);
-                handlePrefabDropToDirectory(data, targetDirectoryPath);
+                QTimer::singleShot(0, this, [this, handlePrefabDropToDirectory, nodeId, targetDirectoryPath]() {
+                    handlePrefabDropToDirectory(nodeId, targetDirectoryPath);
+                });
             });
     }
     if (resourceDirectoryTreeView != nullptr) {
         resourceDirectoryTreeView->setPrefabDropHandler(
-            [this, handlePrefabDropToDirectory, resolveDropDirectoryFromSourceIndex](const QMimeData *data,
-                                                                                      const QModelIndex &targetIndex,
-                                                                                      bool droppedOnViewport) {
+            [this, handlePrefabDropToDirectory, resolveDropDirectoryFromSourceIndex, prefabNodeIdFromMimeData](
+                const QMimeData *data,
+                const QModelIndex &targetIndex,
+                bool droppedOnViewport) {
                 if (resource_directory_filter_model_ == nullptr || resource_directory_tree_ == nullptr) {
+                    return;
+                }
+                const QString nodeId = prefabNodeIdFromMimeData(data);
+                if (nodeId.isEmpty()) {
                     return;
                 }
 
@@ -329,7 +341,9 @@ void MainWindow::setupResourceDock()
                     sourceIndex = resource_directory_filter_model_->mapToSource(targetIndex);
                 }
                 const QString targetDirectoryPath = resolveDropDirectoryFromSourceIndex(sourceIndex);
-                handlePrefabDropToDirectory(data, targetDirectoryPath);
+                QTimer::singleShot(0, this, [this, handlePrefabDropToDirectory, nodeId, targetDirectoryPath]() {
+                    handlePrefabDropToDirectory(nodeId, targetDirectoryPath);
+                });
             });
     }
     connect(resource_view_icon_button_, &QToolButton::clicked, this, [this]() {

@@ -209,7 +209,8 @@ protected:
     {
         if (prefab_drop_handler_ && event != nullptr && event->mimeData() != nullptr &&
             event->mimeData()->hasFormat(kPrefabExportMimeType)) {
-            event->acceptProposedAction();
+            event->setDropAction(Qt::CopyAction);
+            event->accept();
             return;
         }
 
@@ -220,7 +221,8 @@ protected:
     {
         if (prefab_drop_handler_ && event != nullptr && event->mimeData() != nullptr &&
             event->mimeData()->hasFormat(kPrefabExportMimeType)) {
-            event->acceptProposedAction();
+            event->setDropAction(Qt::CopyAction);
+            event->accept();
             return;
         }
 
@@ -233,7 +235,8 @@ protected:
             event->mimeData()->hasFormat(kPrefabExportMimeType)) {
             const QModelIndex targetIndex = indexAt(event->position().toPoint());
             prefab_drop_handler_(event->mimeData(), targetIndex, !targetIndex.isValid());
-            event->acceptProposedAction();
+            event->setDropAction(Qt::CopyAction);
+            event->accept();
             return;
         }
 
@@ -410,7 +413,8 @@ protected:
     {
         if (prefab_drop_handler_ && event != nullptr && event->mimeData() != nullptr &&
             event->mimeData()->hasFormat(kPrefabExportMimeType)) {
-            event->acceptProposedAction();
+            event->setDropAction(Qt::CopyAction);
+            event->accept();
             return;
         }
 
@@ -421,7 +425,8 @@ protected:
     {
         if (prefab_drop_handler_ && event != nullptr && event->mimeData() != nullptr &&
             event->mimeData()->hasFormat(kPrefabExportMimeType)) {
-            event->acceptProposedAction();
+            event->setDropAction(Qt::CopyAction);
+            event->accept();
             return;
         }
 
@@ -434,7 +439,8 @@ protected:
             event->mimeData()->hasFormat(kPrefabExportMimeType)) {
             const QModelIndex targetIndex = indexAt(event->position().toPoint());
             prefab_drop_handler_(event->mimeData(), targetIndex, !targetIndex.isValid());
-            event->acceptProposedAction();
+            event->setDropAction(Qt::CopyAction);
+            event->accept();
             return;
         }
 
