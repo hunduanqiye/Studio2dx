@@ -12,12 +12,14 @@
 
 ```cpp
 cocos2d::Node* loadFromJson(const std::string& path);
+cocos2d::Node* instantiatePrefab(const std::string& path);
 ```
 
 ### 接口职责
 
 - 读取指定路径的 JSON 文件
 - 解析顶层结构并校验 `formatVersion`
+- 自动兼容 Scene/UI 文档与 Prefab 资产顶层
 - 保留 `animations` 为编辑器导出数据；静态 `loadFromJson(path)` 不播放动画
 - 递归创建节点树
 - 应用通用属性与控件专有属性
@@ -28,10 +30,18 @@ cocos2d::Node* loadFromJson(const std::string& path);
 - 成功时返回根节点指针
 - 失败时返回 `nullptr`
 - 错误通过日志输出
-- `path` 指向编辑器导出的 UI/场景 JSON 文件
+- `loadFromJson(path)` 的 `path` 可指向编辑器导出的 Scene/UI JSON 或 Prefab JSON
+- `instantiatePrefab(path)` 的 `path` 必须指向顶层 `type = "Prefab"` 的 Prefab JSON
 - 调用方必须在调用前配置好 `cocos2d::FileUtils` 搜索路径，使其包含项目资源根目录
 
 `requirements.md` 中的 `loadFromJson(path)` 在本文件中视为正式运行时入口，不再额外扩展参数。
+
+### Prefab 实例化接口约定
+
+- `instantiatePrefab(path)` 只接受 Prefab 顶层结构（`type = "Prefab"`）
+- 成功时返回 `rootNode` 对应的实例根节点
+- 失败时返回 `nullptr` 并输出结构化错误日志
+- Prefab 的 `animations` 不自动播放；如需播放，调用方可结合 `createAnimationPlayer(rootNode, path)` 显式驱动
 
 ## 输入前提
 
@@ -46,19 +56,23 @@ cocos2d::Node* loadFromJson(const std::string& path);
 
 1. 读取 JSON 文件内容
 2. 解析 JSON
-3. 校验顶层字段 `formatVersion`、`designResolution`、`rootNode`
+3. 校验顶层字段 `formatVersion` 与 `rootNode`
 4. 校验 `formatVersion == 1`
-5. 读取 `designResolution`，忽略可选 `animations`
-6. 递归解析 `rootNode`
-7. 按 `type` 创建具体节点实例
-8. 应用通用属性
-9. 应用控件专有属性
-10. 递归挂接 `children`
-11. 返回根节点
+5. 判定顶层资产类型（Scene/UI 或 Prefab）
+6. Scene/UI 校验 `designResolution`；Prefab 不强制要求 `designResolution`
+7. 忽略可选 `animations`
+8. 递归解析 `rootNode`
+9. 按 `type` 创建具体节点实例
+10. 应用通用属性
+11. 应用控件专有属性
+12. 递归挂接 `children`
+13. 返回根节点
 
 ### `designResolution` 处理规则
 
 - 首版运行时只读取和校验 `designResolution`
+- Scene/UI 文档必须提供合法 `designResolution`
+- Prefab 顶层不要求 `designResolution`，存在时可忽略
 - 是否切换 `Director` 的设计分辨率由上层宿主决定
 - `loadFromJson(path)` 不直接修改全局分辨率状态
 
@@ -559,6 +573,12 @@ cocoseditor::UIAnimationPlayer* createAnimationPlayer(
 
 - `id` 缺失或存在都不影响页面显示
 - `Layout.padding` 存在时不导致加载失败
+
+### 场景 7：Prefab 加载与实例化
+
+- `loadFromJson("*.prefab.json")` 可直接还原 `rootNode` 节点树
+- `instantiatePrefab("*.prefab.json")` 可返回实例根节点
+- 对非 Prefab 文件调用 `instantiatePrefab(path)` 时返回 `nullptr` 并输出错误日志
 
 ## 本版不包含
 

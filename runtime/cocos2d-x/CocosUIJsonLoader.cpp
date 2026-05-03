@@ -16,6 +16,18 @@ using JsonValue = rapidjson::Value;
 
 constexpr int kSupportedFormatVersion = 1;
 
+enum class RootAssetType
+{
+    SceneOrUi,
+    Prefab,
+};
+
+struct ParsedRootDocument
+{
+    rapidjson::Document document;
+    RootAssetType assetType = RootAssetType::SceneOrUi;
+};
+
 template <typename T>
 T clampValue(T value, T minValue, T maxValue)
 {
@@ -799,48 +811,93 @@ cocos2d::Node *buildNodeTree(const JsonValue &nodeObject, const std::string &fil
 
     return node;
 }
-}
 
-cocos2d::Node *loadFromJson(const std::string &path)
+bool parseRootDocument(const std::string &path, bool requirePrefabType, ParsedRootDocument *parsed)
 {
+    if (parsed == nullptr) {
+        return false;
+    }
+
     const std::string jsonText = cocos2d::FileUtils::getInstance()->getStringFromFile(path);
     if (jsonText.empty()) {
         logError(path, "", "", "file", path, "file is empty or cannot be read");
-        return nullptr;
+        return false;
     }
 
-    rapidjson::Document document;
-    document.Parse(jsonText.c_str());
-    if (document.HasParseError() || !document.IsObject()) {
+    ParsedRootDocument localParsed;
+    localParsed.document.Parse(jsonText.c_str());
+    if (localParsed.document.HasParseError() || !localParsed.document.IsObject()) {
         logError(path, "", "", "json", "", "JSON parse failed");
-        return nullptr;
+        return false;
     }
 
+    const JsonValue &document = localParsed.document;
     if (!document.HasMember("formatVersion") || !document["formatVersion"].IsInt()) {
         logError(path, "", "", "formatVersion", "", "missing or invalid formatVersion");
-        return nullptr;
+        return false;
     }
 
     if (document["formatVersion"].GetInt() != kSupportedFormatVersion) {
-        logError(path, "", "", "formatVersion", std::to_string(document["formatVersion"].GetInt()), "unsupported formatVersion");
-        return nullptr;
+        logError(
+            path,
+            "",
+            "",
+            "formatVersion",
+            std::to_string(document["formatVersion"].GetInt()),
+            "unsupported formatVersion");
+        return false;
     }
 
-    if (!document.HasMember("designResolution") || !document["designResolution"].IsObject()) {
+    const std::string rootType = stringValue(document, "type", "");
+    localParsed.assetType = rootType == "Prefab" ? RootAssetType::Prefab : RootAssetType::SceneOrUi;
+    if (requirePrefabType && localParsed.assetType != RootAssetType::Prefab) {
+        logError(path, "", "", "type", rootType, "instantiatePrefab requires top-level type=Prefab");
+        return false;
+    }
+
+    if (localParsed.assetType == RootAssetType::SceneOrUi &&
+        (!document.HasMember("designResolution") || !document["designResolution"].IsObject())) {
         logError(path, "", "", "designResolution", "", "missing or invalid designResolution");
-        return nullptr;
+        return false;
     }
 
     if (!document.HasMember("rootNode") || !document["rootNode"].IsObject()) {
         logError(path, "", "", "rootNode", "", "missing or invalid rootNode");
+        return false;
+    }
+
+    *parsed = std::move(localParsed);
+    return true;
+}
+}
+
+cocos2d::Node *loadFromJson(const std::string &path)
+{
+    ParsedRootDocument parsed;
+    if (!parseRootDocument(path, false, &parsed)) {
         return nullptr;
     }
 
-    return buildNodeTree(document["rootNode"], path);
+    return buildNodeTree(parsed.document["rootNode"], path);
+}
+
+cocos2d::Node *instantiatePrefab(const std::string &path)
+{
+    ParsedRootDocument parsed;
+    if (!parseRootDocument(path, true, &parsed)) {
+        return nullptr;
+    }
+
+    return buildNodeTree(parsed.document["rootNode"], path);
 }
 }
 
 cocos2d::Node *loadFromJson(const std::string &path)
 {
     return cocoseditor::loadFromJson(path);
+}
+
+cocos2d::Node *instantiatePrefab(const std::string &path)
+{
+    return cocoseditor::instantiatePrefab(path);
 }
