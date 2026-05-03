@@ -36,6 +36,7 @@ Second-phase items currently implemented:
 - Keyframe curve editing
 - Animation event track editing
 - Canvas animation frame preview
+- Runtime animation player API (explicit play/pause/seek; `loadFromJson(path)` remains static)
 - Prefab save, insert, and sync
 - Prefab asset standalone open/save and animation editing
 
@@ -48,7 +49,7 @@ Workspace tooling entries currently available:
 
 Out of scope unless explicitly requested:
 
-- animation playback/runtime action system beyond static timeline data
+- animation runtime extensions beyond current keyframe/event playback API
 - plugin system
 - team collaboration
 - custom control registration

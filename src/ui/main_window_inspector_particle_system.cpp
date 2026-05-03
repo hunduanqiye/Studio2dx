@@ -30,12 +30,13 @@ bool MainWindow::appendInspectorParticleSystemRows(
             [fieldName = row.first](const QString &resourcePath) {
                 return isCompatibleParticleResourceField(fieldName, resourcePath);
             },
-            row.first == "plistResource" ? tr("plist resource") : tr("image resource"));
+            row.first == "plistResource" ? tr("plist resource") : tr("image resource"),
+            {},
+            [this](const QString &message) {
+                QMessageBox::warning(this, tr("Drop Resource Failed"), message);
+            });
         resourceEdit->setText(initialValue);
         resourceEdit->setResourceRootPath(context_.projectModule().resourceRootPath());
-        resourceEdit->setDropErrorHandler([this](const QString &message) {
-            QMessageBox::warning(this, tr("Drop Resource Failed"), message);
-        });
         resourceEdit->setDropHandler([this, resourceEdit, nodeId = selectedNode->nodeId, fieldName = row.first, initialValue](const QString &resourcePath) mutable {
             if (!isCompatibleParticleResourceField(fieldName, resourcePath)) {
                 const QString errorMessage = fieldName == "plistResource"

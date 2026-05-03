@@ -257,12 +257,16 @@ void MainWindow::updateInspectorPanel()
             const QString &initialValue,
             const QString &failureTitle,
             const std::function<DocumentOperationResult(const QString &)> &submitResource) -> QLineEdit * {
-        auto *resourceEdit = new ResourceDropLineEdit(inspector_panel_->contentWidget());
+        auto *resourceEdit = new ResourceDropLineEdit(
+            inspector_panel_->contentWidget(),
+            {},
+            tr("image resource"),
+            {},
+            [this](const QString &message) {
+                QMessageBox::warning(this, tr("Drop Resource Failed"), message);
+            });
         resourceEdit->setText(initialValue);
         resourceEdit->setResourceRootPath(context_.projectModule().resourceRootPath());
-        resourceEdit->setDropErrorHandler([this](const QString &message) {
-            QMessageBox::warning(this, tr("Drop Resource Failed"), message);
-        });
         resourceEdit->setDropHandler([this, resourceEdit, submitResource, handleResourceEditResult, failureTitle](const QString &resourcePath) {
             const DocumentOperationResult result = submitResource(resourcePath);
             if (result.success) {

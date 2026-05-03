@@ -178,6 +178,8 @@ if (COCOSEDITOR_ENABLE_RUNTIME_PREVIEW)
 
         add_executable(CocosRuntimePreview
             runtime/preview/main.cpp
+            runtime/cocos2d-x/CocosUIAnimationRuntime.h
+            runtime/cocos2d-x/CocosUIAnimationRuntime.cpp
             runtime/cocos2d-x/CocosUIJsonLoader.h
             runtime/cocos2d-x/CocosUIJsonLoader.cpp
         )

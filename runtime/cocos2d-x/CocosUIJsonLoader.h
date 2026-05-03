@@ -1,5 +1,7 @@
 #pragma once
 
+#include "CocosUIAnimationRuntime.h"
+
 #include <string>
 
 namespace cocos2d

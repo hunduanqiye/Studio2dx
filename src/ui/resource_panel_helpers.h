@@ -465,10 +465,14 @@ public:
     explicit ResourceDropLineEdit(
         QWidget *parent = nullptr,
         std::function<bool(const QString &resourcePath)> resourceValidator = {},
-        QString supportedResourceDescription = QString())
+        QString supportedResourceDescription = QString(),
+        std::function<void(const QString &resourcePath)> dropHandler = {},
+        std::function<void(const QString &message)> dropErrorHandler = {})
         : QLineEdit(parent)
         , resource_validator_(std::move(resourceValidator))
         , supported_resource_description_(std::move(supportedResourceDescription))
+        , drop_handler_(std::move(dropHandler))
+        , drop_error_handler_(std::move(dropErrorHandler))
     {
         if (supported_resource_description_.trimmed().isEmpty()) {
             supported_resource_description_ = QObject::tr("image resource");

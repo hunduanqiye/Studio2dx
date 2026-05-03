@@ -69,6 +69,36 @@ cocos2d::Node* loadFromJson(const std::string& path);
 - 运行时遇到 `animations` 字段必须忽略并继续加载根节点
 - 后续动画运行时接入应基于同一字段扩展，不改变 `loadFromJson(path)` 的单参数入口
 
+### 动画运行时播放器（新增）
+
+在保持 `loadFromJson(path)` 单参数静态加载契约不变的前提下，运行时提供独立动画播放器 API：
+
+```cpp
+cocoseditor::UIAnimationPlayer* createAnimationPlayer(
+    cocos2d::Node* rootNode,
+    const std::string& jsonPath);
+```
+
+播放器行为：
+
+- 不自动播放；由宿主显式调用 `play(...)`
+- 支持 `play/pause/resume/stop/seek`
+- 支持按 `clipIndex` 或 `clipName` 播放
+- 支持 `setEventCallback` 接收 `events` 轨道事件
+- `seek(frame)` 仅采样属性，不触发事件回调
+- 事件回调在播放跨入对应帧时触发
+- `stop(true)` 恢复 base state；`stop(false)` 保留当前采样状态
+
+首版播放属性范围：
+
+- `x`
+- `y`
+- `scaleX`
+- `scaleY`
+- `rotation`
+- `opacity`
+- `visible`
+
 ## 类型映射第一版
 
 | JSON `type` | 运行时类型 | 说明 |
@@ -532,7 +562,6 @@ cocos2d::Node* loadFromJson(const std::string& path);
 
 ## 本版不包含
 
-- 动画轨道和时间轴
 - 自定义控件注册
 - 动态数据注入
 - 面向脚本层的错误对象返回
@@ -550,3 +579,4 @@ cocos2d::Node* loadFromJson(const std::string& path);
 - Runtime preview may set a frame/window size (`frameWidth`/`frameHeight`) that differs from JSON `designResolution` to simulate different device resolutions. This frame size is preview-host configuration only and is not persisted into editor JSON.
 - Runtime preview host may sample and play editor `animations` data after `loadFromJson(path)` returns, for preview-only validation. This playback behavior belongs to the preview host, not the runtime loader contract.
 - `loadFromJson(path)` remains the runtime loading entry point and keeps the single-argument API contract in preview mode.
+- Runtime preview host may create and drive `UIAnimationPlayer` after `loadFromJson(path)` returns. Loader contract remains static and single-argument.
