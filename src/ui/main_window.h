@@ -10,6 +10,7 @@
 
 class QAction;
 class QActionGroup;
+class QAbstractListModel;
 class QCloseEvent;
 class QDockWidget;
 class QCheckBox;
@@ -56,6 +57,12 @@ private:
     {
         IconGrid,
         List
+    };
+
+    enum class ResourceListContentMode
+    {
+        Filesystem,
+        AtlasFrames
     };
 
     void createDocument();
@@ -157,15 +164,30 @@ private:
     bool appendInspectorCheckBoxRows(
         const struct NodeModel *selectedNode,
         const std::function<void(const QString &, QWidget *)> &addInspectorRow,
+        const std::function<QLineEdit *(
+            const QString &initialValue,
+            const QString &failureTitle,
+            const std::function<DocumentOperationResult(const QString &)> &submitResource)> &makeImageResourceEdit,
+        const std::function<void(const QString &, const QString &, const QString &)> &addAtlasFrameRows,
         const std::function<QWidget *(const QStringList &fieldNames)> &makeInspectorResourcePreview);
     bool appendInspectorSliderRows(
         const struct NodeModel *selectedNode,
         const std::function<void(const QString &, QWidget *)> &addInspectorRow,
+        const std::function<QLineEdit *(
+            const QString &initialValue,
+            const QString &failureTitle,
+            const std::function<DocumentOperationResult(const QString &)> &submitResource)> &makeImageResourceEdit,
+        const std::function<void(const QString &, const QString &, const QString &)> &addAtlasFrameRows,
         const std::function<QWidget *(const QString &fieldName, const QString &failureTitle)> &makeInsetsEditorForField,
         const std::function<QWidget *(const QStringList &fieldNames)> &makeInspectorResourcePreview);
     bool appendInspectorLoadingBarRows(
         const struct NodeModel *selectedNode,
         const std::function<void(const QString &, QWidget *)> &addInspectorRow,
+        const std::function<QLineEdit *(
+            const QString &initialValue,
+            const QString &failureTitle,
+            const std::function<DocumentOperationResult(const QString &)> &submitResource)> &makeImageResourceEdit,
+        const std::function<void(const QString &, const QString &, const QString &)> &addAtlasFrameRows,
         const std::function<QWidget *(const QString &fieldName, const QString &failureTitle)> &makeInsetsEditorForField,
         const std::function<QWidget *(const QString &fieldName)> &makeColorEditorForField,
         const std::function<QWidget *(const QStringList &fieldNames)> &makeInspectorResourcePreview);
@@ -178,11 +200,21 @@ private:
     bool appendInspectorScrollViewRows(
         const struct NodeModel *selectedNode,
         const std::function<void(const QString &, QWidget *)> &addInspectorRow,
+        const std::function<QLineEdit *(
+            const QString &initialValue,
+            const QString &failureTitle,
+            const std::function<DocumentOperationResult(const QString &)> &submitResource)> &makeImageResourceEdit,
+        const std::function<void(const QString &, const QString &, const QString &)> &addAtlasFrameRows,
         const std::function<QWidget *(const QString &fieldName, const QString &failureTitle)> &makeSizeObjectEditorForField,
         const std::function<QWidget *(const QStringList &fieldNames)> &makeInspectorResourcePreview);
     bool appendInspectorLayoutRows(
         const struct NodeModel *selectedNode,
         const std::function<void(const QString &, QWidget *)> &addInspectorRow,
+        const std::function<QLineEdit *(
+            const QString &initialValue,
+            const QString &failureTitle,
+            const std::function<DocumentOperationResult(const QString &)> &submitResource)> &makeImageResourceEdit,
+        const std::function<void(const QString &, const QString &, const QString &)> &addAtlasFrameRows,
         const std::function<QWidget *(const QString &fieldName, const QString &failureTitle)> &makeInsetsEditorForField,
         const std::function<QWidget *(const QStringList &fieldNames)> &makeInspectorResourcePreview);
     bool appendInspectorLabelRows(
@@ -196,6 +228,7 @@ private:
             const QString &initialValue,
             const QString &failureTitle,
             const std::function<DocumentOperationResult(const QString &)> &submitResource)> &makeImageResourceEdit,
+        const std::function<void(const QString &, const QString &, const QString &)> &addAtlasFrameRows,
         const std::function<QWidget *(const QString &fieldName, const QString &failureTitle)> &makeInsetsEditorForField,
         const std::function<QWidget *(const QString &fieldName)> &makeColorEditorForField,
         const std::function<QWidget *(const QStringList &fieldNames)> &makeInspectorResourcePreview);
@@ -206,6 +239,7 @@ private:
             const QString &initialValue,
             const QString &failureTitle,
             const std::function<DocumentOperationResult(const QString &)> &submitResource)> &makeImageResourceEdit,
+        const std::function<void(const QString &, const QString &, const QString &)> &addAtlasFrameRows,
         const std::function<QWidget *(const QString &fieldName)> &makeColorEditorForField,
         const std::function<QWidget *(const QString &fieldName, const QString &failureTitle)> &makeInsetsEditorForField,
         const std::function<QWidget *(const QStringList &fieldNames)> &makeInspectorResourcePreview);
@@ -257,6 +291,12 @@ private:
     QString createUniquePrefabFilePath(const QString &targetDirectoryPath, const QString &nodeName) const;
     void updateResourcePanel();
     void updateResourcePreview();
+    void rebindResourceListSelectionPreview();
+    void applyResourceSearchFilter(const QString &text);
+    void enterAtlasFrameListMode(const QString &atlasAbsolutePath);
+    void leaveAtlasFrameListMode();
+    bool resourceListInAtlasFrameMode() const;
+    bool selectedAtlasFrame(QString *atlasPath, QString *frameName) const;
     void applyResourceRightViewMode(ResourceRightViewMode mode, bool persist);
     ResourceRightViewMode loadResourceRightViewMode() const;
     void saveResourceRightViewMode(ResourceRightViewMode mode) const;
@@ -264,6 +304,17 @@ private:
     bool isPathInsideResourceRoot(const QString &path) const;
     QString selectedResourceRelativePath(const QString &absolutePath) const;
     QSize resolveImagePixelSizeForResource(const QString &resourcePath) const;
+    QSize resolveAtlasFramePixelSizeForResource(const QString &atlasPath, const QString &frameName) const;
+    DocumentOperationResult applyAtlasFrameToNodeResource(
+        const QString &nodeId,
+        const QString &resourceFieldName,
+        const QString &atlasPath,
+        const QString &frameName);
+    QString defaultResourceFieldForNode(const QString &nodeId) const;
+    DocumentOperationResult applyAtlasFrameToNodeWithDefaultField(
+        const QString &nodeId,
+        const QString &atlasPath,
+        const QString &frameName);
     DocumentOperationResult applyResourceToNodeWithSpriteAutoSize(
         const QString &nodeId,
         const QString &resourcePath);
@@ -322,6 +373,7 @@ private:
     QPointer<QFileSystemModel> resource_model_;
     QPointer<QSortFilterProxyModel> resource_directory_filter_model_;
     QPointer<QSortFilterProxyModel> resource_filter_model_;
+    QPointer<QAbstractListModel> resource_atlas_frame_model_;
     QPointer<QLineEdit> resource_search_edit_;
     QPointer<QToolButton> resource_view_icon_button_;
     QPointer<QToolButton> resource_view_list_button_;
@@ -433,4 +485,9 @@ private:
     bool ui_refresh_scheduled_ = false;
     bool inspector_panel_updating_ = false;
     ResourceRightViewMode resource_right_view_mode_ = ResourceRightViewMode::IconGrid;
+    ResourceListContentMode resource_list_content_mode_ = ResourceListContentMode::Filesystem;
+    QString resource_search_text_;
+    QString atlas_list_source_absolute_path_;
+    QString atlas_list_source_relative_path_;
+    QString atlas_list_source_directory_absolute_path_;
 };

@@ -18,6 +18,7 @@ bool MainWindow::appendInspectorSpriteOrImageViewRows(
         const QString &initialValue,
         const QString &failureTitle,
         const std::function<DocumentOperationResult(const QString &)> &submitResource)> &makeImageResourceEdit,
+    const std::function<void(const QString &, const QString &, const QString &)> &addAtlasFrameRows,
     const std::function<QWidget *(const QString &fieldName)> &makeColorEditorForField,
     const std::function<QWidget *(const QString &fieldName, const QString &failureTitle)> &makeInsetsEditorForField,
     const std::function<QWidget *(const QStringList &fieldNames)> &makeInspectorResourcePreview)
@@ -35,23 +36,29 @@ bool MainWindow::appendInspectorSpriteOrImageViewRows(
                 return applyResourceToNodeWithSpriteAutoSize(nodeId, resourcePath);
             });
     } else {
-        resourceEdit = new QLineEdit(selectedNode->rawObject.value("resource").toString(), inspector_panel_->contentWidget());
-        connect(resourceEdit, &QLineEdit::editingFinished, this, [this, resourceEdit, nodeId = selectedNode->nodeId]() {
-            const DocumentOperationResult result = context_.commandModule().setNodeResource(nodeId, resourceEdit->text());
-            handleDocumentResult(result, tr("Update Resource Failed"));
-            if (result.success) {
-                updateInspectorPanel();
-            }
-        });
+        resourceEdit = makeImageResourceEdit(
+            selectedNode->rawObject.value("resource").toString(),
+            tr("Update Resource Failed"),
+            [this, nodeId = selectedNode->nodeId](const QString &resourcePath) {
+                return context_.commandModule().setNodeResource(nodeId, resourcePath);
+            });
     }
     addInspectorRow(tr("Resource"), resourceEdit);
+    resourceEdit->setProperty("resourceFieldName", "resource");
+    addAtlasFrameRows("resource", tr("Resource"), tr("Update Atlas Resource Failed"));
 
     if (selectedNode->type == "Sprite") {
         auto *resetSizeButton = new QPushButton(tr("Reset To Image Size"), inspector_panel_->contentWidget());
-        const QSize imageSize = resolveImagePixelSizeForResource(selectedNode->rawObject.value("resource").toString());
+        QSize imageSize = resolveImagePixelSizeForResource(selectedNode->rawObject.value("resource").toString());
+        if (imageSize.isEmpty()) {
+            imageSize = resolveAtlasFramePixelSizeForResource(
+                selectedNode->rawObject.value("resourceAtlas").toString(),
+                selectedNode->rawObject.value("resourceFrame").toString());
+        }
         if (imageSize.isEmpty()) {
             resetSizeButton->setEnabled(false);
-            resetSizeButton->setToolTip(tr("Current resource is unavailable or not a decodable image under resourceRoot."));
+            resetSizeButton->setToolTip(
+                tr("Current resource/frame is unavailable or not decodable under resourceRoot."));
         } else {
             resetSizeButton->setToolTip(tr("Set size to %1 x %2").arg(imageSize.width()).arg(imageSize.height()));
             connect(resetSizeButton, &QPushButton::clicked, this, [this, nodeId = selectedNode->nodeId, imageSize]() {
