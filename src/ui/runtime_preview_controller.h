@@ -24,6 +24,7 @@ public:
     };
 
     explicit RuntimePreviewController(ApplicationContext &context, QObject *parent = nullptr);
+    ~RuntimePreviewController() override;
 
     void setAnimationPanel(AnimationPanel *panel);
     void setResolutionActions(QMenu *menu, QAction *documentAction, QAction *customAction);

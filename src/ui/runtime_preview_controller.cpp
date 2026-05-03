@@ -29,6 +29,11 @@ RuntimePreviewController::RuntimePreviewController(ApplicationContext &context, 
 {
 }
 
+RuntimePreviewController::~RuntimePreviewController()
+{
+    stopPreviewProcess();
+}
+
 void RuntimePreviewController::setAnimationPanel(AnimationPanel *panel)
 {
     animation_panel_ = panel;
@@ -385,7 +390,7 @@ void RuntimePreviewController::stopPreviewProcess()
         }
     }
 
-    preview_process_->deleteLater();
+    delete preview_process_;
     preview_process_ = nullptr;
     preview_process_control_file_path_.clear();
 }
