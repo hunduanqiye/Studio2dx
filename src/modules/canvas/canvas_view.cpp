@@ -1,10 +1,12 @@
 #include "modules/canvas/canvas_view.h"
 
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QFont>
 #include <QFontDatabase>
 #include <QFontInfo>
+#include <QImage>
 #include <QJsonObject>
 #include <QJsonValue>
 #include <QLineF>
@@ -13,8 +15,13 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <QPixmap>
+#include <QRegularExpression>
+#include <QStandardPaths>
+#include <QTextStream>
 #include <QTextBoundaryFinder>
 #include <QStringList>
+#include <QVariant>
+#include <QXmlStreamReader>
 #include <QWheelEvent>
 
 #include <algorithm>
@@ -25,6 +32,8 @@
 #include "modules/document/document_module.h"
 #include "modules/document/node_model.h"
 #include "modules/document/selection_state.h"
+#include "ui/atlas_frame_dnd.h"
+#include "ui/main_window_helpers.h"
 
 namespace
 {
@@ -36,6 +45,25 @@ constexpr double kSnapThresholdScreen = 8.0;
 constexpr double kFitViewportMargin = 48.0;
 constexpr double kMaximumNodeCoordinate = 999999.0;
 constexpr double kRuntimeTextMetricCompensation = 1.0;
+
+void appendAtlasDebugLog(const QString &line)
+{
+#if defined(QT_DEBUG)
+    const QString tempDirectory = QStandardPaths::writableLocation(QStandardPaths::TempLocation);
+    if (tempDirectory.trimmed().isEmpty()) {
+        return;
+    }
+
+    QFile file(QDir(tempDirectory).filePath("cocoseditor_atlas_debug.log"));
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Append | QIODevice::Text)) {
+        return;
+    }
+    QTextStream stream(&file);
+    stream << line << '\n';
+#else
+    Q_UNUSED(line);
+#endif
+}
 
 QColor colorFromObject(const QJsonObject &object, const QString &fieldName, const QColor &fallback)
 {
@@ -217,6 +245,439 @@ QPixmap colorMultipliedPixmap(const QPixmap &pixmap, const QColor &tint)
     painter.fillRect(image.rect(), QColor(tint.red(), tint.green(), tint.blue(), 255));
     painter.end();
     return QPixmap::fromImage(image);
+}
+
+double plistNumber(const QVariant &value, double fallback = 0.0)
+{
+    bool ok = false;
+    const double number = value.toDouble(&ok);
+    if (ok) {
+        return number;
+    }
+
+    const QString text = value.toString().trimmed();
+    if (text.isEmpty()) {
+        return fallback;
+    }
+
+    const double parsedNumber = text.toDouble(&ok);
+    return ok ? parsedNumber : fallback;
+}
+
+QRect rectFromVariant(const QVariant &value)
+{
+    if (value.typeId() == QMetaType::QVariantMap) {
+        const QVariantMap map = value.toMap();
+        if (map.contains("x") && map.contains("y") && map.contains("width") && map.contains("height")) {
+            return QRect(
+                static_cast<int>(std::round(plistNumber(map.value("x")))),
+                static_cast<int>(std::round(plistNumber(map.value("y")))),
+                static_cast<int>(std::round(plistNumber(map.value("width")))),
+                static_cast<int>(std::round(plistNumber(map.value("height")))));
+        }
+    }
+
+    if (value.typeId() == QMetaType::QVariantList) {
+        const QVariantList list = value.toList();
+        if (list.size() >= 4) {
+            return QRect(
+                static_cast<int>(std::round(plistNumber(list.at(0)))),
+                static_cast<int>(std::round(plistNumber(list.at(1)))),
+                static_cast<int>(std::round(plistNumber(list.at(2)))),
+                static_cast<int>(std::round(plistNumber(list.at(3)))));
+        }
+    }
+
+    const QString text = value.toString().trimmed();
+    if (text.isEmpty()) {
+        return QRect();
+    }
+
+    QRegularExpression numberPattern(R"((-?\d+(?:\.\d+)?))");
+    QRegularExpressionMatchIterator iterator = numberPattern.globalMatch(text);
+    QVector<double> numbers;
+    while (iterator.hasNext()) {
+        const QRegularExpressionMatch match = iterator.next();
+        numbers.push_back(match.captured(1).toDouble());
+    }
+    if (numbers.size() < 4) {
+        return QRect();
+    }
+
+    return QRect(
+        static_cast<int>(std::round(numbers.at(0))),
+        static_cast<int>(std::round(numbers.at(1))),
+        static_cast<int>(std::round(numbers.at(2))),
+        static_cast<int>(std::round(numbers.at(3))));
+}
+
+QVariant parsePlistValue(QXmlStreamReader *xml);
+
+QVariantMap parsePlistDict(QXmlStreamReader *xml)
+{
+    QVariantMap result;
+    QString currentKey;
+    while (!xml->atEnd()) {
+        xml->readNext();
+        if (xml->isEndElement() && xml->name() == "dict") {
+            break;
+        }
+        if (!xml->isStartElement()) {
+            continue;
+        }
+
+        if (xml->name() == "key") {
+            currentKey = xml->readElementText().trimmed();
+            continue;
+        }
+
+        if (currentKey.isEmpty()) {
+            xml->skipCurrentElement();
+            continue;
+        }
+
+        result.insert(currentKey, parsePlistValue(xml));
+        currentKey.clear();
+    }
+    return result;
+}
+
+QVariantList parsePlistArray(QXmlStreamReader *xml)
+{
+    QVariantList result;
+    while (!xml->atEnd()) {
+        xml->readNext();
+        if (xml->isEndElement() && xml->name() == "array") {
+            break;
+        }
+        if (!xml->isStartElement()) {
+            continue;
+        }
+        result.push_back(parsePlistValue(xml));
+    }
+    return result;
+}
+
+QVariant parsePlistValue(QXmlStreamReader *xml)
+{
+    const QString tag = xml->name().toString();
+    if (tag == "dict") {
+        return parsePlistDict(xml);
+    }
+    if (tag == "array") {
+        return parsePlistArray(xml);
+    }
+    if (tag == "string" || tag == "key") {
+        return xml->readElementText();
+    }
+    if (tag == "integer" || tag == "real") {
+        bool ok = false;
+        const double number = xml->readElementText().toDouble(&ok);
+        return ok ? QVariant(number) : QVariant(0.0);
+    }
+    if (tag == "true") {
+        xml->skipCurrentElement();
+        return true;
+    }
+    if (tag == "false") {
+        xml->skipCurrentElement();
+        return false;
+    }
+    xml->skipCurrentElement();
+    return QVariant();
+}
+
+QVariantMap parsePlistRootObject(const QString &plistAbsolutePath, QString *errorMessage)
+{
+    if (errorMessage != nullptr) {
+        errorMessage->clear();
+    }
+
+    QFile file(plistAbsolutePath);
+    if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        if (errorMessage != nullptr) {
+            *errorMessage = QObject::tr("Could not open plist file.");
+        }
+        return {};
+    }
+
+    QXmlStreamReader xml(&file);
+    while (!xml.atEnd()) {
+        xml.readNext();
+        if (!xml.isStartElement()) {
+            continue;
+        }
+        if (xml.name() == "dict") {
+            const QVariantMap root = parsePlistDict(&xml);
+            if (xml.hasError() && errorMessage != nullptr) {
+                *errorMessage = xml.errorString();
+            }
+            return root;
+        }
+    }
+
+    if (errorMessage != nullptr) {
+        *errorMessage = xml.hasError() ? xml.errorString() : QObject::tr("Invalid plist structure.");
+    }
+    return {};
+}
+
+bool plistBool(const QVariant &value, bool fallback = false)
+{
+    if (value.typeId() == QMetaType::Bool) {
+        return value.toBool();
+    }
+    if (value.canConvert<double>()) {
+        return std::abs(value.toDouble()) > 1e-6;
+    }
+    const QString normalized = value.toString().trimmed().toLower();
+    if (normalized == "true" || normalized == "1" || normalized == "yes" || normalized == "on") {
+        return true;
+    }
+    if (normalized == "false" || normalized == "0" || normalized == "no" || normalized == "off") {
+        return false;
+    }
+    return fallback;
+}
+
+QVariantMap frameInfoForName(const QVariantMap &frames, const QString &frameName)
+{
+    const QString trimmedFrameName = frameName.trimmed();
+    QVariantMap frameInfo = frames.value(trimmedFrameName).toMap();
+    if (!frameInfo.isEmpty()) {
+        return frameInfo;
+    }
+
+    const QString normalizedFrameName = normalizeResourcePath(trimmedFrameName);
+    frameInfo = frames.value(normalizedFrameName).toMap();
+    if (!frameInfo.isEmpty()) {
+        return frameInfo;
+    }
+
+    for (auto it = frames.begin(); it != frames.end(); ++it) {
+        if (normalizeResourcePath(it.key().trimmed()) == normalizedFrameName) {
+            return it.value().toMap();
+        }
+    }
+    return {};
+}
+
+QString textureFileNameFromPlistRoot(const QVariantMap &root)
+{
+    const QVariantMap metadata = root.value("metadata").toMap();
+    QString textureFileName = metadata.value("textureFileName").toString().trimmed();
+    if (textureFileName.isEmpty()) {
+        textureFileName = root.value("textureFileName").toString().trimmed();
+    }
+    return QDir::cleanPath(textureFileName);
+}
+
+QString textureResourcePathFromAbsolutePath(const QString &resourceRootPath, const QString &absoluteTexturePath)
+{
+    if (resourceRootPath.trimmed().isEmpty()) {
+        return QString();
+    }
+
+    QString relativePath = QDir(resourceRootPath).relativeFilePath(QFileInfo(absoluteTexturePath).absoluteFilePath());
+    relativePath = normalizeResourcePath(relativePath);
+    if (relativePath.isEmpty() || QDir::isAbsolutePath(relativePath) || isPathOutsideResourceRoot(relativePath)) {
+        return QString();
+    }
+    return relativePath;
+}
+
+QString resolveAtlasAbsolutePath(
+    const QString &resourceRootPath,
+    const QString &atlasResourcePath,
+    const QString &documentFilePath)
+{
+    const QString normalizedAtlasPath = normalizeResourcePath(atlasResourcePath);
+    if (normalizedAtlasPath.isEmpty()) {
+        return QString();
+    }
+
+    if (QDir::isAbsolutePath(normalizedAtlasPath) && QFileInfo::exists(normalizedAtlasPath)) {
+        return QFileInfo(normalizedAtlasPath).absoluteFilePath();
+    }
+
+    if (!resourceRootPath.trimmed().isEmpty()) {
+        const QString fromResourceRoot = QFileInfo(QDir(resourceRootPath).filePath(normalizedAtlasPath)).absoluteFilePath();
+        if (QFileInfo::exists(fromResourceRoot)) {
+            return fromResourceRoot;
+        }
+    }
+
+    const QString normalizedDocumentPath = documentFilePath.trimmed();
+    if (!normalizedDocumentPath.isEmpty()) {
+        QDir cursorDir(QFileInfo(normalizedDocumentPath).absolutePath());
+        for (int depth = 0; depth < 8; ++depth) {
+            const QString candidate = QFileInfo(cursorDir.filePath(normalizedAtlasPath)).absoluteFilePath();
+            if (QFileInfo::exists(candidate)) {
+                return candidate;
+            }
+            if (!cursorDir.cdUp()) {
+                break;
+            }
+        }
+    }
+
+    return QString();
+}
+
+QString resolveAtlasTextureAbsolutePath(
+    const QString &resourceRootPath,
+    const QString &atlasResourcePath,
+    const QString &absoluteAtlasPath,
+    const QVariantMap &root)
+{
+    if (!resourceRootPath.trimmed().isEmpty()) {
+        const QString helperPath = atlasTextureResourcePath(resourceRootPath, atlasResourcePath);
+        if (!helperPath.isEmpty()) {
+            const QString helperAbsolutePath = QFileInfo(QDir(resourceRootPath).filePath(helperPath)).absoluteFilePath();
+            if (QFileInfo::exists(helperAbsolutePath)) {
+                return helperAbsolutePath;
+            }
+        }
+    }
+
+    const QDir atlasDirectory(QFileInfo(absoluteAtlasPath).absolutePath());
+    const QString textureFileName = textureFileNameFromPlistRoot(root);
+    if (!textureFileName.isEmpty()) {
+        const QString metadataTextureAbsolutePath = QFileInfo(atlasDirectory.filePath(textureFileName)).absoluteFilePath();
+        if (QFileInfo::exists(metadataTextureAbsolutePath)) {
+            return metadataTextureAbsolutePath;
+        }
+
+        const QString metadataTexturePath =
+            textureResourcePathFromAbsolutePath(resourceRootPath, metadataTextureAbsolutePath);
+        if (!metadataTexturePath.isEmpty()) {
+            const QString absolutePath = QFileInfo(QDir(resourceRootPath).filePath(metadataTexturePath)).absoluteFilePath();
+            if (QFileInfo::exists(absolutePath)) {
+                return absolutePath;
+            }
+        }
+    }
+
+    const QString sameBaseTextureAbsolutePath =
+        QFileInfo(atlasDirectory.filePath(QFileInfo(atlasResourcePath).completeBaseName() + ".png")).absoluteFilePath();
+    if (QFileInfo::exists(sameBaseTextureAbsolutePath)) {
+        return sameBaseTextureAbsolutePath;
+    }
+
+    const QString sameBaseTexturePath = textureResourcePathFromAbsolutePath(
+        resourceRootPath,
+        sameBaseTextureAbsolutePath);
+    if (!sameBaseTexturePath.isEmpty()) {
+        const QString absolutePath = QFileInfo(QDir(resourceRootPath).filePath(sameBaseTexturePath)).absoluteFilePath();
+        if (QFileInfo::exists(absolutePath)) {
+            return absolutePath;
+        }
+    }
+
+    return QString();
+}
+
+QPixmap atlasFramePixmap(
+    const QString &resourceRootPath,
+    const QString &atlasResourcePath,
+    const QString &frameName,
+    const QString &documentFilePath)
+{
+    const QString normalizedAtlasPath = normalizeResourcePath(atlasResourcePath);
+    if (normalizedAtlasPath.isEmpty() || frameName.trimmed().isEmpty()) {
+        appendAtlasDebugLog(
+            QString("atlas fail: empty input atlas=%1 frame=%2").arg(atlasResourcePath, frameName));
+        return QPixmap();
+    }
+
+    const QString absoluteAtlasPath =
+        resolveAtlasAbsolutePath(resourceRootPath, normalizedAtlasPath, documentFilePath);
+    if (absoluteAtlasPath.isEmpty()) {
+        appendAtlasDebugLog(
+            QString("atlas fail: atlas not found root=%1 atlas=%2 doc=%3")
+                .arg(resourceRootPath, normalizedAtlasPath, documentFilePath));
+        return QPixmap();
+    }
+
+    QString parseError;
+    const QVariantMap root = parsePlistRootObject(absoluteAtlasPath, &parseError);
+    const QVariantMap frames = root.value("frames").toMap();
+    const QVariantMap frameInfo = frameInfoForName(frames, frameName);
+    if (frameInfo.isEmpty()) {
+        appendAtlasDebugLog(
+            QString("atlas fail: frame missing plist=%1 frame=%2 frames=%3 parseErr=%4")
+                .arg(absoluteAtlasPath, frameName)
+                .arg(frames.size())
+                .arg(parseError));
+        return QPixmap();
+    }
+
+    QRect frameRect = rectFromVariant(frameInfo.value("frame"));
+    if (frameRect.isEmpty()) {
+        frameRect = rectFromVariant(frameInfo.value("textureRect"));
+    }
+    if (frameRect.isEmpty()) {
+        frameRect = rectFromVariant(frameInfo.value("sourceColorRect"));
+    }
+    if (frameRect.isEmpty() &&
+        frameInfo.contains("x") &&
+        frameInfo.contains("y") &&
+        frameInfo.contains("width") &&
+        frameInfo.contains("height")) {
+        frameRect = QRect(
+            static_cast<int>(std::round(plistNumber(frameInfo.value("x")))),
+            static_cast<int>(std::round(plistNumber(frameInfo.value("y")))),
+            static_cast<int>(std::round(plistNumber(frameInfo.value("width")))),
+            static_cast<int>(std::round(plistNumber(frameInfo.value("height")))));
+    }
+
+    const QString textureAbsolutePath =
+        resolveAtlasTextureAbsolutePath(resourceRootPath, normalizedAtlasPath, absoluteAtlasPath, root);
+    if (textureAbsolutePath.isEmpty() || frameRect.isEmpty()) {
+        appendAtlasDebugLog(
+            QString("atlas fail: texture/rect invalid plist=%1 tex=%2 rect=%3,%4,%5,%6")
+                .arg(absoluteAtlasPath, textureAbsolutePath)
+                .arg(frameRect.x())
+                .arg(frameRect.y())
+                .arg(frameRect.width())
+                .arg(frameRect.height()));
+        return QPixmap();
+    }
+
+    const QPixmap texturePixmap(textureAbsolutePath);
+    if (texturePixmap.isNull()) {
+        appendAtlasDebugLog(
+            QString("atlas fail: texture pixmap null tex=%1").arg(textureAbsolutePath));
+        return QPixmap();
+    }
+
+    QRect sourceRect = frameRect.normalized().intersected(texturePixmap.rect());
+    if (sourceRect.isEmpty()) {
+        appendAtlasDebugLog(
+            QString("atlas fail: source empty tex=%1 texSize=%2x%3 rect=%4,%5,%6,%7")
+                .arg(textureAbsolutePath)
+                .arg(texturePixmap.width())
+                .arg(texturePixmap.height())
+                .arg(frameRect.x())
+                .arg(frameRect.y())
+                .arg(frameRect.width())
+                .arg(frameRect.height()));
+        return QPixmap();
+    }
+
+    QPixmap framePixmap = texturePixmap.copy(sourceRect);
+    const bool rotated = plistBool(frameInfo.value("rotated"), plistBool(frameInfo.value("textureRotated"), false));
+    if (rotated) {
+        QTransform rotation;
+        rotation.rotate(90.0);
+        framePixmap = framePixmap.transformed(rotation);
+    }
+    appendAtlasDebugLog(
+        QString("atlas ok: plist=%1 frame=%2 tex=%3 out=%4x%5")
+            .arg(absoluteAtlasPath, frameName, textureAbsolutePath)
+            .arg(framePixmap.width())
+            .arg(framePixmap.height()));
+    return framePixmap;
 }
 
 void drawPixmapWithOptionalFlip(
@@ -593,6 +1054,13 @@ void CanvasView::setReplaceResourceHandler(
     replace_resource_handler_ = std::move(replaceResourceHandler);
 }
 
+void CanvasView::setReplaceAtlasFrameHandler(
+    std::function<void(const QString &nodeId, const QString &atlasPath, const QString &frameName)>
+        replaceAtlasFrameHandler)
+{
+    replace_atlas_frame_handler_ = std::move(replaceAtlasFrameHandler);
+}
+
 void CanvasView::setAnimationPreviewOverrides(const QHash<QString, QJsonObject> &overrides, const QString &label)
 {
     animation_preview_overrides_ = overrides;
@@ -612,8 +1080,23 @@ void CanvasView::refresh()
     update();
 }
 
+QPixmap CanvasView::debugAtlasFrameForTest(
+    const QString &resourceRootPath,
+    const QString &atlasPath,
+    const QString &frameName,
+    const QString &documentFilePath) const
+{
+    return atlasFramePixmap(resourceRootPath, atlasPath, frameName, documentFilePath);
+}
+
 void CanvasView::dragEnterEvent(QDragEnterEvent *event)
 {
+    AtlasFrameMimePayload atlasPayload;
+    if (atlasFrameFromDrop(*event, &atlasPayload)) {
+        event->acceptProposedAction();
+        return;
+    }
+
     if (!resourcePathFromDrop(*event).isEmpty()) {
         event->acceptProposedAction();
         return;
@@ -624,6 +1107,16 @@ void CanvasView::dragEnterEvent(QDragEnterEvent *event)
 
 void CanvasView::dropEvent(QDropEvent *event)
 {
+    AtlasFrameMimePayload atlasPayload;
+    if (atlasFrameFromDrop(*event, &atlasPayload)) {
+        const QString targetNodeId = hitTest(event->position().toPoint());
+        if (!targetNodeId.isEmpty() && replace_atlas_frame_handler_) {
+            replace_atlas_frame_handler_(targetNodeId, atlasPayload.atlasPath, atlasPayload.frameName);
+            event->acceptProposedAction();
+            return;
+        }
+    }
+
     const QString resourcePath = resourcePathFromDrop(*event);
     if (resourcePath.isEmpty()) {
         QWidget::dropEvent(event);
@@ -1346,6 +1839,17 @@ void CanvasView::drawNodeBody(QPainter *painter, const NodeModel &node, const QP
     const auto loadPixmap = [&](const QString &resourcePath) -> QPixmap {
         return QPixmap(absoluteResourcePath(resourcePath));
     };
+    const auto loadTexturePixmap = [&](const QString &resourcePath, const QString &atlasPath = QString(),
+                                       const QString &frameName = QString()) -> QPixmap {
+        if (!atlasPath.trimmed().isEmpty() && !frameName.trimmed().isEmpty()) {
+            const QString documentFilePath = document_module_ != nullptr ? document_module_->currentFilePath() : QString();
+            const QPixmap atlasPixmap = atlasFramePixmap(resource_root_path_, atlasPath, frameName, documentFilePath);
+            if (!atlasPixmap.isNull()) {
+                return atlasPixmap;
+            }
+        }
+        return loadPixmap(resourcePath);
+    };
     const auto drawFallbackBody = [&]() {
         painter->setBrush(fill);
         painter->setPen(QPen(outline, 1.2));
@@ -1376,6 +1880,8 @@ void CanvasView::drawNodeBody(QPainter *painter, const NodeModel &node, const QP
     };
 
     const auto drawTexturedRect = [&](const QString &resourcePath,
+                                      const QString &atlasPath,
+                                      const QString &frameName,
                                       const QRectF &targetRect,
                                       bool useScale9,
                                       const QJsonObject &capInsets,
@@ -1386,7 +1892,7 @@ void CanvasView::drawNodeBody(QPainter *painter, const NodeModel &node, const QP
                                       const QPolygonF *targetPolygonOverride,
                                       double scale9EdgeScaleX,
                                       double scale9EdgeScaleY) -> bool {
-        const QPixmap sourcePixmap = loadPixmap(resourcePath);
+        const QPixmap sourcePixmap = loadTexturePixmap(resourcePath, atlasPath, frameName);
         if (sourcePixmap.isNull() || targetRect.width() <= 0.0 || targetRect.height() <= 0.0) {
             return false;
         }
@@ -1410,11 +1916,29 @@ void CanvasView::drawNodeBody(QPainter *painter, const NodeModel &node, const QP
             const QRectF sourceRect = sourceRectOverride == nullptr
                                           ? QRectF(drawPixmap.rect())
                                           : sourceRectOverride->intersected(QRectF(drawPixmap.rect()));
-            if (targetPolygonOverride != nullptr && !flipX && !flipY) {
+            const bool atlasFrameTexture = !atlasPath.trimmed().isEmpty() && !frameName.trimmed().isEmpty();
+            if (targetPolygonOverride != nullptr && !flipX && !flipY && !atlasFrameTexture) {
                 drew = drawPixmapToPolygon(painter, drawPixmap, sourceRect, *targetPolygonOverride);
             }
             if (!drew) {
-                drawPixmapWithOptionalFlip(painter, targetRect, drawPixmap, sourceRect, flipX, flipY);
+                if (atlasFrameTexture) {
+                    painter->save();
+                    painter->setOpacity(alpha / 255.0);
+                    if (flipX || flipY) {
+                        painter->translate(targetRect.center());
+                        painter->scale(flipX ? -1.0 : 1.0, flipY ? -1.0 : 1.0);
+                        painter->translate(-targetRect.width() * 0.5, -targetRect.height() * 0.5);
+                        painter->drawPixmap(
+                            QRectF(0.0, 0.0, targetRect.width(), targetRect.height()),
+                            drawPixmap,
+                            QRectF(drawPixmap.rect()));
+                    } else {
+                        painter->drawPixmap(targetRect, drawPixmap, QRectF(drawPixmap.rect()));
+                    }
+                    painter->restore();
+                } else {
+                    drawPixmapWithOptionalFlip(painter, targetRect, drawPixmap, sourceRect, flipX, flipY);
+                }
                 drew = true;
             }
         }
@@ -1424,6 +1948,8 @@ void CanvasView::drawNodeBody(QPainter *painter, const NodeModel &node, const QP
 
     if (node.type == "LoadingBar") {
         const QString resourcePath = node.rawObject.value("resource").toString();
+        const QString atlasPath = node.rawObject.value("resourceAtlas").toString();
+        const QString frameName = node.rawObject.value("resourceFrame").toString();
         const double percent = clampedPercentValue(node.rawObject, "percent", 100.0) / 100.0;
         const bool fillFromRight =
             node.rawObject.value("direction").toString("leftToRight").toLower() == "righttoleft";
@@ -1443,6 +1969,8 @@ void CanvasView::drawNodeBody(QPainter *painter, const NodeModel &node, const QP
         if (scale9Enabled) {
             drew = drawTexturedRect(
                 resourcePath,
+                atlasPath,
+                frameName,
                 fillRect,
                 true,
                 node.rawObject.value("capInsets").toObject(),
@@ -1454,7 +1982,7 @@ void CanvasView::drawNodeBody(QPainter *painter, const NodeModel &node, const QP
                 scale9EdgeScaleX,
                 scale9EdgeScaleY);
         } else {
-            const QPixmap pixmap = loadPixmap(resourcePath);
+            const QPixmap pixmap = loadTexturePixmap(resourcePath, atlasPath, frameName);
             if (!pixmap.isNull() && fillRect.width() > 0.0 && fillRect.height() > 0.0) {
                 const QPixmap tinted = colorMultipliedPixmap(pixmap, tint);
                 const QRectF sourceRect(0.0, 0.0, tinted.width() * percent, tinted.height());
@@ -1468,7 +1996,7 @@ void CanvasView::drawNodeBody(QPainter *painter, const NodeModel &node, const QP
         if (!drew) {
             drawFallbackBody();
         }
-        if (!resourcePath.trimmed().isEmpty() && loadPixmap(resourcePath).isNull()) {
+        if (!resourcePath.trimmed().isEmpty() && loadTexturePixmap(resourcePath, atlasPath, frameName).isNull()) {
             drawMissingResourceLabel(resourcePath);
         }
         return;
@@ -1476,8 +2004,14 @@ void CanvasView::drawNodeBody(QPainter *painter, const NodeModel &node, const QP
 
     if (node.type == "Slider") {
         const QString barResource = node.rawObject.value("barResource").toString();
+        const QString barAtlas = node.rawObject.value("barResourceAtlas").toString();
+        const QString barFrame = node.rawObject.value("barResourceFrame").toString();
         const QString progressResource = node.rawObject.value("progressResource").toString();
+        const QString progressAtlas = node.rawObject.value("progressResourceAtlas").toString();
+        const QString progressFrame = node.rawObject.value("progressResourceFrame").toString();
         const QString thumbResource = node.rawObject.value("thumbResource").toString();
+        const QString thumbAtlas = node.rawObject.value("thumbResourceAtlas").toString();
+        const QString thumbFrame = node.rawObject.value("thumbResourceFrame").toString();
         const double percent = clampedPercentValue(node.rawObject, "percent", 50.0) / 100.0;
         const bool scale9Enabled = boolLikeValue(node.rawObject, "scale9Enabled", false);
         const QJsonObject capInsets = node.rawObject.value("capInsets").toObject();
@@ -1488,6 +2022,8 @@ void CanvasView::drawNodeBody(QPainter *painter, const NodeModel &node, const QP
         bool drewAny = false;
         if (drawTexturedRect(
                 barResource,
+                barAtlas,
+                barFrame,
                 bounds,
                 scale9Enabled,
                 capInsets,
@@ -1506,6 +2042,8 @@ void CanvasView::drawNodeBody(QPainter *painter, const NodeModel &node, const QP
             if (scale9Enabled) {
                 if (drawTexturedRect(
                         progressResource,
+                        progressAtlas,
+                        progressFrame,
                         progressRect,
                         true,
                         capInsets,
@@ -1519,7 +2057,7 @@ void CanvasView::drawNodeBody(QPainter *painter, const NodeModel &node, const QP
                     drewAny = true;
                 }
             } else {
-                const QPixmap progressPixmap = loadPixmap(progressResource);
+                const QPixmap progressPixmap = loadTexturePixmap(progressResource, progressAtlas, progressFrame);
                 if (!progressPixmap.isNull()) {
                     const QRectF sourceRect(
                         0.0,
@@ -1535,7 +2073,7 @@ void CanvasView::drawNodeBody(QPainter *painter, const NodeModel &node, const QP
         }
 
         if (!thumbResource.trimmed().isEmpty()) {
-            const QPixmap thumbPixmap = loadPixmap(thumbResource);
+            const QPixmap thumbPixmap = loadTexturePixmap(thumbResource, thumbAtlas, thumbFrame);
             if (!thumbPixmap.isNull()) {
                 double screenScaleX = 1.0;
                 double screenScaleY = 1.0;
@@ -1565,11 +2103,12 @@ void CanvasView::drawNodeBody(QPainter *painter, const NodeModel &node, const QP
             drawFallbackBody();
         }
 
-        if (!barResource.trimmed().isEmpty() && loadPixmap(barResource).isNull()) {
+        if (!barResource.trimmed().isEmpty() && loadTexturePixmap(barResource, barAtlas, barFrame).isNull()) {
             drawMissingResourceLabel(barResource);
-        } else if (!progressResource.trimmed().isEmpty() && loadPixmap(progressResource).isNull()) {
+        } else if (!progressResource.trimmed().isEmpty() &&
+                   loadTexturePixmap(progressResource, progressAtlas, progressFrame).isNull()) {
             drawMissingResourceLabel(progressResource);
-        } else if (!thumbResource.trimmed().isEmpty() && loadPixmap(thumbResource).isNull()) {
+        } else if (!thumbResource.trimmed().isEmpty() && loadTexturePixmap(thumbResource, thumbAtlas, thumbFrame).isNull()) {
             drawMissingResourceLabel(thumbResource);
         }
         return;
@@ -1577,11 +2116,17 @@ void CanvasView::drawNodeBody(QPainter *painter, const NodeModel &node, const QP
 
     if (node.type == "CheckBox") {
         const QString backgroundResource = node.rawObject.value("backgroundResource").toString();
+        const QString backgroundAtlas = node.rawObject.value("backgroundResourceAtlas").toString();
+        const QString backgroundFrame = node.rawObject.value("backgroundResourceFrame").toString();
         const QString crossResource = node.rawObject.value("crossResource").toString();
+        const QString crossAtlas = node.rawObject.value("crossResourceAtlas").toString();
+        const QString crossFrame = node.rawObject.value("crossResourceFrame").toString();
         const bool selected = boolLikeValue(node.rawObject, "selected", false);
 
         bool drew = drawTexturedRect(
             backgroundResource,
+            backgroundAtlas,
+            backgroundFrame,
             bounds,
             false,
             QJsonObject{},
@@ -1599,6 +2144,8 @@ void CanvasView::drawNodeBody(QPainter *painter, const NodeModel &node, const QP
         if (selected) {
             drawTexturedRect(
                 crossResource,
+                crossAtlas,
+                crossFrame,
                 bounds,
                 false,
                 QJsonObject{},
@@ -1611,15 +2158,21 @@ void CanvasView::drawNodeBody(QPainter *painter, const NodeModel &node, const QP
                 1.0);
         }
 
-        if (!backgroundResource.trimmed().isEmpty() && loadPixmap(backgroundResource).isNull()) {
+        if (!backgroundResource.trimmed().isEmpty() &&
+            loadTexturePixmap(backgroundResource, backgroundAtlas, backgroundFrame).isNull()) {
             drawMissingResourceLabel(backgroundResource);
-        } else if (selected && !crossResource.trimmed().isEmpty() && loadPixmap(crossResource).isNull()) {
+        } else if (selected && !crossResource.trimmed().isEmpty() &&
+                   loadTexturePixmap(crossResource, crossAtlas, crossFrame).isNull()) {
             drawMissingResourceLabel(crossResource);
         }
         return;
     }
 
     const QString resourcePath = resourcePathForNode(node);
+    const QString atlasPath = node.type == "Button" ? node.rawObject.value("normalResourceAtlas").toString()
+                                                     : node.rawObject.value("resourceAtlas").toString();
+    const QString frameName = node.type == "Button" ? node.rawObject.value("normalResourceFrame").toString()
+                                                     : node.rawObject.value("resourceFrame").toString();
     const bool flipX = node.type == "Sprite" && boolLikeValue(node.rawObject, "flipX", false);
     const bool flipY = node.type == "Sprite" && boolLikeValue(node.rawObject, "flipY", false);
     double nodeScale9EdgeScaleX = 1.0;
@@ -1633,7 +2186,8 @@ void CanvasView::drawNodeBody(QPainter *painter, const NodeModel &node, const QP
     bool drewNodeTexture = false;
     if ((node.type == "Layout" || node.type == "ScrollView") &&
         !boolLikeValue(node.rawObject, "backgroundScale9Enabled", false)) {
-        const QPixmap pixmap = loadPixmap(resourcePath);
+        const QPixmap pixmap = loadTexturePixmap(resourcePath, node.rawObject.value("backgroundResourceAtlas").toString(),
+                                                 node.rawObject.value("backgroundResourceFrame").toString());
         if (!pixmap.isNull() && bounds.width() > 2.0 && bounds.height() > 2.0) {
             const QPixmap tinted = colorMultipliedPixmap(pixmap, tint);
             double screenScaleX = 1.0;
@@ -1654,6 +2208,8 @@ void CanvasView::drawNodeBody(QPainter *painter, const NodeModel &node, const QP
     } else {
         drewNodeTexture = drawTexturedRect(
             resourcePath,
+            atlasPath,
+            frameName,
             bounds,
             usesScale9Preview(node),
             capInsetsForNode(node),
@@ -1677,7 +2233,7 @@ void CanvasView::drawNodeBody(QPainter *painter, const NodeModel &node, const QP
     }
 
     if ((node.type == "Sprite" || node.type == "ImageView" || node.type == "Button" || node.type == "Layout") &&
-        !resourcePath.trimmed().isEmpty() && loadPixmap(resourcePath).isNull()) {
+        !resourcePath.trimmed().isEmpty() && loadTexturePixmap(resourcePath, atlasPath, frameName).isNull()) {
         drawMissingResourceLabel(resourcePath);
     }
 
@@ -2656,6 +3212,23 @@ QString CanvasView::resourcePathFromDrop(const QDropEvent &event) const
     }
 
     return QString();
+}
+
+bool CanvasView::atlasFrameFromDrop(const QDropEvent &event, AtlasFrameMimePayload *payload) const
+{
+    if (payload == nullptr || event.mimeData() == nullptr || !event.mimeData()->hasFormat(kAtlasFrameMimeType)) {
+        return false;
+    }
+
+    AtlasFrameMimePayload parsedPayload;
+    if (!decodeAtlasFrameMimeData(event.mimeData()->data(kAtlasFrameMimeType), &parsedPayload)) {
+        return false;
+    }
+    if (parsedPayload.atlasPath.trimmed().isEmpty() || parsedPayload.frameName.trimmed().isEmpty()) {
+        return false;
+    }
+    *payload = parsedPayload;
+    return true;
 }
 
 bool CanvasView::isSupportedImageResource(const QString &path) const
