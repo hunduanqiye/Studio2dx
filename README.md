@@ -6,6 +6,13 @@
 
 当前仓库已经从规格整理进入早期实现阶段，已具备 Qt6/CMake 应用骨架、项目与编辑器文档管理、节点树/属性面板/画布基础联动、基础控件创建、Canvas 可视化、拖拽移动，以及部分属性的撤销/重做。
 
+## 开源协作
+
+- 许可证见 [LICENSE](./LICENSE)
+- 贡献流程见 [CONTRIBUTING.md](./CONTRIBUTING.md)
+- 第三方依赖与素材声明见 [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md)
+- 安全问题上报见 [SECURITY.md](./SECURITY.md)
+
 ## 当前范围
 
 本项目当前以 [requirements.md](./requirements.md) 中的 `P0` 和 `MVP` 为主，不提前承诺以下内容：
@@ -85,21 +92,19 @@
 .\package.ps1
 ```
 
-默认脚本使用本机 Qt 路径：
-
-- `D:/Qt/6.9.2/mingw_64`
+脚本不会再内置固定的本机 Qt 路径。
 
 如果你的 Qt 安装路径不同，可临时覆盖：
 
 ```powershell
-.\build.ps1 -QtRoot 'D:/Qt/6.9.2/mingw_64'
-.\run.ps1 -QtRoot 'D:/Qt/6.9.2/mingw_64'
+.\build.ps1 -QtRoot '<QT_ROOT>'
+.\run.ps1 -QtRoot '<QT_ROOT>'
 ```
 
 也可以设置环境变量后长期复用：
 
 ```powershell
-$env:COCOSEDITOR_QT_ROOT = 'D:/Qt/6.9.2/mingw_64'
+$env:COCOSEDITOR_QT_ROOT = '<QT_ROOT>'
 ```
 
 说明：
@@ -159,23 +164,26 @@ $env:COCOSEDITOR_QT_ROOT = 'D:/Qt/6.9.2/mingw_64'
 - `-Mode Mingw`: keep legacy MinGW + Ninja editor-only workflow.
 - `-Mode Msvc -Preset x64-debug`: build and run from CMake preset output (`out/build/x64-debug`), including `CocosRuntimePreview`.
 
-推荐在本仓库当前环境下使用以下构建命令（已验证可生成 `CocosEditor` 和 `CocosRuntimePreview`）：
+推荐先设置环境变量，再执行构建命令（可生成 `CocosEditor` 和 `CocosRuntimePreview`）：
 
 ```powershell
-.\build.ps1 -Mode Msvc -QtRoot "D:/Qt/6.9.2/msvc2022_64"
+$env:COCOSEDITOR_QT_ROOT = '<QT_MSVC_ROOT>'
+.\build.ps1 -Mode Msvc
 ```
 
-说明：默认 `QtRoot` 是 `mingw_64`，若自动切到 `Msvc` 模式会出现工具链混用；显式指定 `-Mode Msvc` 和 MSVC 版 Qt 路径更稳定。
+说明：`-Mode Msvc` 需要 `COCOSEDITOR_QT_ROOT` 指向 MSVC 版 Qt 套件（例如 `.../msvc2022_64`），以避免工具链混用。
 
 Quick start (one-click with F5 runtime preview support):
 
 ```powershell
-.\run.ps1 -Mode Auto -QtRoot 'D:/Qt/6.9.2/msvc2022_64'
+.\run.ps1 -Mode Auto
 ```
 
 Equivalent explicit MSVC build:
 
 ```powershell
 git submodule update --init --recursive
-cmd /c "call ""D:\Program Files\Microsoft Visual Studio\18\Community\Common7\Tools\VsDevCmd.bat"" -arch=x64 && cmake --preset x64-debug && cmake --build --preset x64-debug --target CocosRuntimePreview"
+cmd /c "call ""<VSDEVCMD_PATH>"" -arch=x64 && cmake --preset x64-debug && cmake --build --preset x64-debug --target CocosRuntimePreview"
 ```
+
+可将上面命令中的 `VsDevCmd.bat` 替换为你本机 VS 安装路径（例如 `<VSDEVCMD_PATH>`）；或通过设置 `COCOSEDITOR_VSDEVCMD` 让脚本自动使用。

@@ -1,6 +1,6 @@
 param(
     [string]$BuildDir = "build",
-    [string]$QtRoot = "D:/Qt/6.9.2/mingw_64",
+    [string]$QtRoot = "",
     [string]$Generator = "Ninja",
     [ValidateSet("Auto", "Mingw", "Msvc")]
     [string]$Mode = "Auto",
@@ -31,7 +31,42 @@ function Resolve-QtRoot {
         return $env:COCOSEDITOR_QT_ROOT
     }
 
-    return $ConfiguredQtRoot
+    if (-not [string]::IsNullOrWhiteSpace($ConfiguredQtRoot)) {
+        return $ConfiguredQtRoot
+    }
+
+    throw "Qt root is not configured. Pass -QtRoot or set COCOSEDITOR_QT_ROOT."
+}
+
+function Resolve-VsDevCmd {
+    if ($env:COCOSEDITOR_VSDEVCMD) {
+        return $env:COCOSEDITOR_VSDEVCMD
+    }
+
+    # Prefer vswhere for portable detection on public/open-source environments.
+    $vsWhere = "${env:ProgramFiles(x86)}/Microsoft Visual Studio/Installer/vswhere.exe"
+    if (Test-Path $vsWhere) {
+        $installPath = & $vsWhere -latest -products * -requires Microsoft.Component.MSBuild -property installationPath 2>$null
+        if ($LASTEXITCODE -eq 0 -and -not [string]::IsNullOrWhiteSpace($installPath)) {
+            $candidate = Join-Path $installPath "Common7/Tools/VsDevCmd.bat"
+            if (Test-Path $candidate) {
+                return $candidate
+            }
+        }
+    }
+
+    $legacyCandidates = @(
+        "C:/Program Files/Microsoft Visual Studio/2022/Community/Common7/Tools/VsDevCmd.bat",
+        "C:/Program Files/Microsoft Visual Studio/2022/Professional/Common7/Tools/VsDevCmd.bat",
+        "C:/Program Files/Microsoft Visual Studio/2022/Enterprise/Common7/Tools/VsDevCmd.bat"
+    )
+    foreach ($candidate in $legacyCandidates) {
+        if (Test-Path $candidate) {
+            return $candidate
+        }
+    }
+
+    return $null
 }
 
 function Resolve-QtBaseDir {
@@ -83,26 +118,6 @@ function Resolve-CMakeBin {
     $candidate = Join-Path $QtBaseDir "Tools/CMake_64/bin"
     if (Test-Path $candidate) {
         return $candidate
-    }
-
-    return $null
-}
-
-function Resolve-VsDevCmd {
-    if ($env:COCOSEDITOR_VSDEVCMD) {
-        return $env:COCOSEDITOR_VSDEVCMD
-    }
-
-    $candidates = @(
-        "D:/Program Files/Microsoft Visual Studio/18/Community/Common7/Tools/VsDevCmd.bat",
-        "D:/Program Files/Microsoft Visual Studio/17/Community/Common7/Tools/VsDevCmd.bat",
-        "C:/Program Files/Microsoft Visual Studio/2026/Community/Common7/Tools/VsDevCmd.bat",
-        "C:/Program Files/Microsoft Visual Studio/2022/Community/Common7/Tools/VsDevCmd.bat"
-    )
-    foreach ($candidate in $candidates) {
-        if (Test-Path $candidate) {
-            return $candidate
-        }
     }
 
     return $null

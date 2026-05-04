@@ -1,0 +1,10 @@
+* text=auto
+
+# Keep shell scripts and docs in LF for consistency.
+*.ps1 text eol=lf
+*.md text eol=lf
+
+# Windows project files
+*.sln text eol=crlf
+*.vcxproj text eol=crlf
+*.filters text eol=crlf

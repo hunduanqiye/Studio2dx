@@ -27,7 +27,7 @@ if (Test-Path $runtimePreviewPath) {
 
 $qtRoot = $env:COCOSEDITOR_QT_ROOT
 if ([string]::IsNullOrWhiteSpace($qtRoot)) {
-    $qtRoot = "D:/Qt/6.9.2/mingw_64"
+    throw "Qt root is not configured. Set COCOSEDITOR_QT_ROOT before packaging."
 }
 
 $deployTool = Join-Path $qtRoot "bin/windeployqt.exe"
