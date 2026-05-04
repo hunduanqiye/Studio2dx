@@ -21,3 +21,5 @@ compile_commands.json
 
 # Sample export artifacts (local/generated output)
 samples/ResolutionAdaptDemo/export/
+
+AGENTS.md
