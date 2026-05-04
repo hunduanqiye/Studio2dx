@@ -99,7 +99,6 @@ $env:COCOSEDITOR_QT_ROOT = '<QT_ROOT>'
 辅助文档：
 
 - [docs/architecture.md](./docs/architecture.md)
-- [docs/context-index.md](./docs/context-index.md)
 - [docs/code-map.md](./docs/code-map.md)
 
 ## 开源协作

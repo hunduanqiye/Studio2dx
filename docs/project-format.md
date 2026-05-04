@@ -56,13 +56,13 @@ MyGameUIProject/
 - `.cocoseditor/project.json`
   - 当前项目的项目配置文件
 - `.cocoseditor/custom_controls.json`
-  - 当前项目已注册的自定义控件类型列表（当前仅占位入口会写入）
+  - 当前项目已注册的自定义控件类型列表
 - `.cocoseditor/shared_templates/`
   - 团队共享模板导出目录
 - `.cocoseditor/plugins/`
-  - 插件目录和插件清单（当前仅占位入口会创建）
+  - 插件目录和插件清单
 - `.cocoseditor/exporters/`
-  - 自定义导出器配置目录（当前仅占位入口会创建）
+  - 自定义导出器配置目录
 - `.cocoseditor/templates/`
   - 预制体和组件模板目录
 - `export/`
@@ -74,6 +74,7 @@ MyGameUIProject/
 
 - `export/` 和 `res/` 是默认推荐目录，不是强制固定目录名
 - 资源根目录和导出目录都允许在项目配置中重新指定
+- 自定义控件注册、插件系统和自定义导出器目前为占位能力；相关文件/目录可由对应入口创建。
 
 ## 模板文件
 
@@ -133,7 +134,7 @@ Prefab 实例同步会根据 `sourcePath` 重新读取 prefab 文件，并用对
 
 ## 自定义控件注册
 
-当前编辑器只提供自定义控件注册的占位入口。项目打开时若执行注册动作，会写入：
+当前自定义控件注册仍为占位能力。项目打开时若执行注册动作，会写入：
 
 ```text
 .cocoseditor/custom_controls.json
@@ -188,7 +189,7 @@ res/ui/button/start.png.lock
 
 ## 工具扩展配置
 
-插件系统入口当前只创建并打开占位配置：
+插件系统当前为占位能力，会创建并打开配置：
 
 ```text
 .cocoseditor/plugins/plugins.json
@@ -203,13 +204,13 @@ res/ui/button/start.png.lock
 }
 ```
 
-自定义导出器入口当前只创建占位配置：
+自定义导出器当前为占位能力，会创建配置：
 
 ```text
 .cocoseditor/exporters/custom_exporter.json
 ```
 
-自定义面板扩展入口当前只创建一个可停靠占位面板，并加入视图菜单，供后续扩展内容挂载。
+自定义面板扩展当前为占位能力：创建一个可停靠面板并加入视图菜单，供后续扩展内容挂载。
 
 ## 项目配置文件
 
