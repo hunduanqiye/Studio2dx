@@ -198,7 +198,22 @@ std::string normalizedAnimationCurve(const std::string &curve)
         curve == "InOutQuart" ||
         curve == "InQuint" ||
         curve == "OutQuint" ||
-        curve == "InOutQuint") {
+        curve == "InOutQuint" ||
+        curve == "InExpo" ||
+        curve == "OutExpo" ||
+        curve == "InOutExpo" ||
+        curve == "InCirc" ||
+        curve == "OutCirc" ||
+        curve == "InOutCirc" ||
+        curve == "InBack" ||
+        curve == "OutBack" ||
+        curve == "InOutBack" ||
+        curve == "InBounce" ||
+        curve == "OutBounce" ||
+        curve == "InOutBounce" ||
+        curve == "InElastic" ||
+        curve == "OutElastic" ||
+        curve == "InOutElastic") {
         return curve;
     }
     return "Linear";
@@ -210,6 +225,26 @@ double curvedProgress(const std::string &curve, double t)
     const std::string normalizedCurve = normalizedAnimationCurve(curve);
 
     constexpr double kPi = 3.14159265358979323846;
+    constexpr double kBackC1 = 1.70158;
+    constexpr double kBackC2 = kBackC1 * 1.525;
+    constexpr double kBackC3 = kBackC1 + 1.0;
+    const auto outBounce = [](double value) {
+        constexpr double n1 = 7.5625;
+        constexpr double d1 = 2.75;
+        if (value < 1.0 / d1) {
+            return n1 * value * value;
+        }
+        if (value < 2.0 / d1) {
+            value -= 1.5 / d1;
+            return n1 * value * value + 0.75;
+        }
+        if (value < 2.5 / d1) {
+            value -= 2.25 / d1;
+            return n1 * value * value + 0.9375;
+        }
+        value -= 2.625 / d1;
+        return n1 * value * value + 0.984375;
+    };
     if (normalizedCurve == "InSine") {
         return 1.0 - std::cos((t * kPi) / 2.0);
     }
@@ -267,6 +302,91 @@ double curvedProgress(const std::string &curve, double t)
             return 16.0 * t * t * t * t * t;
         }
         return 1.0 - std::pow(-2.0 * t + 2.0, 5.0) / 2.0;
+    }
+    if (normalizedCurve == "InExpo") {
+        return t <= 0.0 ? 0.0 : std::pow(2.0, 10.0 * t - 10.0);
+    }
+    if (normalizedCurve == "OutExpo") {
+        return t >= 1.0 ? 1.0 : 1.0 - std::pow(2.0, -10.0 * t);
+    }
+    if (normalizedCurve == "InOutExpo") {
+        if (t <= 0.0) {
+            return 0.0;
+        }
+        if (t >= 1.0) {
+            return 1.0;
+        }
+        return t < 0.5
+                   ? std::pow(2.0, 20.0 * t - 10.0) / 2.0
+                   : (2.0 - std::pow(2.0, -20.0 * t + 10.0)) / 2.0;
+    }
+    if (normalizedCurve == "InCirc") {
+        return 1.0 - std::sqrt(1.0 - t * t);
+    }
+    if (normalizedCurve == "OutCirc") {
+        return std::sqrt(1.0 - std::pow(t - 1.0, 2.0));
+    }
+    if (normalizedCurve == "InOutCirc") {
+        return t < 0.5
+                   ? (1.0 - std::sqrt(1.0 - std::pow(2.0 * t, 2.0))) / 2.0
+                   : (std::sqrt(1.0 - std::pow(-2.0 * t + 2.0, 2.0)) + 1.0) / 2.0;
+    }
+    if (normalizedCurve == "InBack") {
+        return kBackC3 * t * t * t - kBackC1 * t * t;
+    }
+    if (normalizedCurve == "OutBack") {
+        return 1.0 + kBackC3 * std::pow(t - 1.0, 3.0) + kBackC1 * std::pow(t - 1.0, 2.0);
+    }
+    if (normalizedCurve == "InOutBack") {
+        return t < 0.5
+                   ? (std::pow(2.0 * t, 2.0) * ((kBackC2 + 1.0) * 2.0 * t - kBackC2)) / 2.0
+                   : (std::pow(2.0 * t - 2.0, 2.0) * ((kBackC2 + 1.0) * (2.0 * t - 2.0) + kBackC2) + 2.0) / 2.0;
+    }
+    if (normalizedCurve == "InBounce") {
+        return 1.0 - outBounce(1.0 - t);
+    }
+    if (normalizedCurve == "OutBounce") {
+        return outBounce(t);
+    }
+    if (normalizedCurve == "InOutBounce") {
+        return t < 0.5
+                   ? (1.0 - outBounce(1.0 - 2.0 * t)) / 2.0
+                   : (1.0 + outBounce(2.0 * t - 1.0)) / 2.0;
+    }
+    if (normalizedCurve == "InElastic") {
+        if (t <= 0.0) {
+            return 0.0;
+        }
+        if (t >= 1.0) {
+            return 1.0;
+        }
+        return -std::pow(2.0, 10.0 * t - 10.0) * std::sin((t * 10.0 - 10.75) * ((2.0 * kPi) / 3.0));
+    }
+    if (normalizedCurve == "OutElastic") {
+        if (t <= 0.0) {
+            return 0.0;
+        }
+        if (t >= 1.0) {
+            return 1.0;
+        }
+        return std::pow(2.0, -10.0 * t) * std::sin((t * 10.0 - 0.75) * ((2.0 * kPi) / 3.0)) + 1.0;
+    }
+    if (normalizedCurve == "InOutElastic") {
+        if (t <= 0.0) {
+            return 0.0;
+        }
+        if (t >= 1.0) {
+            return 1.0;
+        }
+        if (t < 0.5) {
+            return -(std::pow(2.0, 20.0 * t - 10.0) *
+                     std::sin((20.0 * t - 11.125) * ((2.0 * kPi) / 4.5))) /
+                   2.0;
+        }
+        return (std::pow(2.0, -20.0 * t + 10.0) *
+                    std::sin((20.0 * t - 11.125) * ((2.0 * kPi) / 4.5))) /
+                   2.0 +
+               1.0;
     }
     return t;
 }

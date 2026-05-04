@@ -93,7 +93,7 @@ Prefab 的 `animations` 含义与文档级 `animations` 完全一致，但归属
 | `frame` | `number` | 是 | `0` | 关键帧所在帧 |
 | `nodeId` | `string` | 是 | 无 | 绑定节点 ID |
 | `nodeName` | `string` | 否 | `nodeId` | 记录时的节点名，便于面板显示 |
-| `curve` | `string` | 否 | `"Linear"` | 到下一关键帧的插值曲线，允许 `"Linear"`、`"InSine"`、`"OutSine"`、`"InOutSine"`、`"InQuad"`、`"OutQuad"`、`"InOutQuad"`、`"InCubic"`、`"OutCubic"`、`"InOutCubic"`、`"InQuart"`、`"OutQuart"`、`"InOutQuart"`、`"InQuint"`、`"OutQuint"`、`"InOutQuint"` |
+| `curve` | `string` | 否 | `"Linear"` | 到下一关键帧的插值曲线，允许 `"Linear"`、`"InSine"`、`"OutSine"`、`"InOutSine"`、`"InQuad"`、`"OutQuad"`、`"InOutQuad"`、`"InCubic"`、`"OutCubic"`、`"InOutCubic"`、`"InQuart"`、`"OutQuart"`、`"InOutQuart"`、`"InQuint"`、`"OutQuint"`、`"InOutQuint"`、`"InExpo"`、`"OutExpo"`、`"InOutExpo"`、`"InCirc"`、`"OutCirc"`、`"InOutCirc"`、`"InBack"`、`"OutBack"`、`"InOutBack"`、`"InBounce"`、`"OutBounce"`、`"InOutBounce"`、`"InElastic"`、`"OutElastic"`、`"InOutElastic"` |
 
 `curve` 存储值统一使用 DoTween 风格英文枚举名（不带 `Ease.` 前缀）。读取到旧值（如 `"Ease In"`、`"Ease Out"`、`"Ease In Out"`）或未知字符串时，按 `"Linear"` 回退处理。
 | `properties` | `object` | 是 | 无 | 关键帧属性快照 |

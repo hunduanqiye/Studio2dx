@@ -116,29 +116,67 @@ void AnimationEditorController::wirePanelSignals()
         connect(playback_timer_, &QTimer::timeout, this, &AnimationEditorController::advancePlayback);
     }
 
-    connect(panel_->timelineList(), &QListWidget::currentItemChanged, this, [this](QListWidgetItem *current) {
-        if (current == nullptr || !current->data(kTimelineFrameRole).isValid()) {
+    const auto syncCurveForCurrentFrame = [this]() {
+        if (panel_ == nullptr ||
+            panel_->curveCombo() == nullptr ||
+            panel_->frameSpin() == nullptr ||
+            panel_->clipCombo() == nullptr ||
+            !context_.documentModule().hasOpenDocument()) {
             return;
         }
 
-        panel_->frameSpin()->setValue(current->data(kTimelineFrameRole).toInt());
-        if (current->data(kTimelineKindRole).toString() == "keyframe") {
-            panel_->curveCombo()->blockSignals(true);
-            const QJsonObject clip = animationClipAt(context_.documentModule().animations(), panel_->clipCombo()->currentIndex());
+        QString targetNodeId;
+        if (panel_->timelineList() != nullptr) {
+            QListWidgetItem *current = panel_->timelineList()->currentItem();
+            if (current != nullptr &&
+                current->data(kTimelineKindRole).toString() == "keyframe" &&
+                current->data(kTimelineFrameRole).toInt() == panel_->frameSpin()->value()) {
+                targetNodeId = current->data(kTimelineNodeIdRole).toString();
+            }
+        }
+
+        if (targetNodeId.isEmpty()) {
+            const NodeModel *selectedNode = context_.documentModule().selectedNode();
+            if (selectedNode != nullptr) {
+                targetNodeId = selectedNode->nodeId;
+            }
+        }
+
+        QString curve = QStringLiteral("Linear");
+        if (!targetNodeId.isEmpty()) {
+            const QJsonObject clip = animationClipAt(
+                context_.documentModule().animations(),
+                panel_->clipCombo()->currentIndex());
             for (const QJsonValue &value : clip.value("keyframes").toArray()) {
                 if (!value.isObject()) {
                     continue;
                 }
                 const QJsonObject keyframe = value.toObject();
-                if (keyframe.value("nodeId").toString() == current->data(kTimelineNodeIdRole).toString() &&
-                    keyframe.value("frame").toInt(0) == current->data(kTimelineFrameRole).toInt()) {
-                    const int curveIndex = panel_->curveCombo()->findText(keyframe.value("curve").toString("Linear"));
-                    panel_->curveCombo()->setCurrentIndex(curveIndex >= 0 ? curveIndex : 0);
+                if (keyframe.value("nodeId").toString() == targetNodeId &&
+                    keyframe.value("frame").toInt(0) == panel_->frameSpin()->value()) {
+                    curve = normalizedAnimationCurve(keyframe.value("curve").toString("Linear"));
                     break;
                 }
             }
-            panel_->curveCombo()->blockSignals(false);
         }
+
+        panel_->curveCombo()->blockSignals(true);
+        const int curveIndex = panel_->curveCombo()->findText(curve);
+        panel_->curveCombo()->setCurrentIndex(curveIndex >= 0 ? curveIndex : 0);
+        panel_->curveCombo()->blockSignals(false);
+    };
+
+    connect(panel_->timelineList(), &QListWidget::currentItemChanged, this, [this, syncCurveForCurrentFrame](QListWidgetItem *current) {
+        if (current == nullptr || !current->data(kTimelineFrameRole).isValid()) {
+            return;
+        }
+
+        panel_->frameSpin()->setValue(current->data(kTimelineFrameRole).toInt());
+        syncCurveForCurrentFrame();
+    });
+
+    connect(panel_->frameSpin(), &QSpinBox::valueChanged, this, [syncCurveForCurrentFrame](int) {
+        syncCurveForCurrentFrame();
     });
 
     connect(panel_->curveCombo(), &QComboBox::currentTextChanged, this, [this](const QString &curve) {

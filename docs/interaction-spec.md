@@ -291,7 +291,7 @@
 - 新增关键帧会记录当前选中节点的 transform、opacity 和 visible 快照
 - 同一剪辑中同一节点同一帧再次新增关键帧时替换旧关键帧
 - 选中时间轴关键帧后，曲线下拉框应显示并可修改该关键帧的插值曲线
-- 曲线下拉框提供基础 DoTween 曲线集合：`Linear`、`InSine`、`OutSine`、`InOutSine`、`InQuad`、`OutQuad`、`InOutQuad`、`InCubic`、`OutCubic`、`InOutCubic`、`InQuart`、`OutQuart`、`InOutQuart`、`InQuint`、`OutQuint`、`InOutQuint`
+- 曲线下拉框提供常用 DoTween 曲线集合：`Linear`、`InSine`、`OutSine`、`InOutSine`、`InQuad`、`OutQuad`、`InOutQuad`、`InCubic`、`OutCubic`、`InOutCubic`、`InQuart`、`OutQuart`、`InOutQuart`、`InQuint`、`OutQuint`、`InOutQuint`、`InExpo`、`OutExpo`、`InOutExpo`、`InCirc`、`OutCirc`、`InOutCirc`、`InBack`、`OutBack`、`InOutBack`、`InBounce`、`OutBounce`、`InOutBounce`、`InElastic`、`OutElastic`、`InOutElastic`
 - 关键帧 `curve` 读取到旧值（`Ease In`、`Ease Out`、`Ease In Out`）或未知字符串时，预览采样按 `Linear` 回退，不阻断编辑
 - 动画事件记录到当前剪辑的独立事件轨道，包含 `frame`、`name` 和可扩展 `payload`
 - 动画预览按当前帧采样关键帧并在画布显示临时结果，不修改文档节点数据

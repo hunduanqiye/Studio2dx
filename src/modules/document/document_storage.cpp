@@ -62,7 +62,22 @@ QJsonArray normalizedAnimations(const QJsonArray &source)
         QStringLiteral("InOutQuart"),
         QStringLiteral("InQuint"),
         QStringLiteral("OutQuint"),
-        QStringLiteral("InOutQuint")};
+        QStringLiteral("InOutQuint"),
+        QStringLiteral("InExpo"),
+        QStringLiteral("OutExpo"),
+        QStringLiteral("InOutExpo"),
+        QStringLiteral("InCirc"),
+        QStringLiteral("OutCirc"),
+        QStringLiteral("InOutCirc"),
+        QStringLiteral("InBack"),
+        QStringLiteral("OutBack"),
+        QStringLiteral("InOutBack"),
+        QStringLiteral("InBounce"),
+        QStringLiteral("OutBounce"),
+        QStringLiteral("InOutBounce"),
+        QStringLiteral("InElastic"),
+        QStringLiteral("OutElastic"),
+        QStringLiteral("InOutElastic")};
     const auto normalizeCurve = [](const QString &curve) {
         const QString trimmed = curve.trimmed();
         return kSupportedCurves.contains(trimmed) ? trimmed : QStringLiteral("Linear");

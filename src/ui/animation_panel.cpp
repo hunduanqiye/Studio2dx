@@ -57,7 +57,22 @@ AnimationPanel::AnimationPanel(QWidget *parent)
         tr("InOutQuart"),
         tr("InQuint"),
         tr("OutQuint"),
-        tr("InOutQuint")});
+        tr("InOutQuint"),
+        tr("InExpo"),
+        tr("OutExpo"),
+        tr("InOutExpo"),
+        tr("InCirc"),
+        tr("OutCirc"),
+        tr("InOutCirc"),
+        tr("InBack"),
+        tr("OutBack"),
+        tr("InOutBack"),
+        tr("InBounce"),
+        tr("OutBounce"),
+        tr("InOutBounce"),
+        tr("InElastic"),
+        tr("OutElastic"),
+        tr("InOutElastic")});
     timelineRow->addWidget(new QLabel(tr("Frame"), this));
     timelineRow->addWidget(frame_spin_);
     timelineRow->addWidget(curve_combo_);
