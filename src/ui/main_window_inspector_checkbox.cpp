@@ -12,6 +12,11 @@
 bool MainWindow::appendInspectorCheckBoxRows(
     const NodeModel *selectedNode,
     const std::function<void(const QString &, QWidget *)> &addInspectorRow,
+    const std::function<QLineEdit *(
+        const QString &initialValue,
+        const QString &failureTitle,
+        const std::function<DocumentOperationResult(const QString &)> &submitResource)> &makeImageResourceEdit,
+    const std::function<void(const QString &, const QString &, const QString &)> &addAtlasFrameRows,
     const std::function<QWidget *(const QStringList &fieldNames)> &makeInspectorResourcePreview)
 {
     if (selectedNode->type != "CheckBox") {
@@ -25,20 +30,15 @@ bool MainWindow::appendInspectorCheckBoxRows(
         {"backgroundDisabledResource", tr("Disabled Background")},
         {"crossDisabledResource", tr("Disabled Cross")}};
     for (const auto &row : resourceRows) {
-        auto *resourceEdit = new QLineEdit(selectedNode->rawObject.value(row.first).toString(), inspector_panel_->contentWidget());
-        connect(
-            resourceEdit,
-            &QLineEdit::editingFinished,
-            this,
-            [this, resourceEdit, nodeId = selectedNode->nodeId, fieldName = row.first]() {
-                const DocumentOperationResult result =
-                    context_.commandModule().setNodeStringField(nodeId, fieldName, resourceEdit->text());
-                handleDocumentResult(result, tr("Update CheckBox Resource Failed"));
-                if (result.success) {
-                    updateInspectorPanel();
-                }
+        auto *resourceEdit = makeImageResourceEdit(
+            selectedNode->rawObject.value(row.first).toString(),
+            tr("Update CheckBox Resource Failed"),
+            [this, nodeId = selectedNode->nodeId, fieldName = row.first](const QString &resourcePath) {
+                return context_.commandModule().setNodeStringField(nodeId, fieldName, resourcePath);
             });
+        resourceEdit->setProperty("resourceFieldName", row.first);
         addInspectorRow(row.second, resourceEdit);
+        addAtlasFrameRows(row.first, row.second, tr("Update CheckBox Atlas Resource Failed"));
     }
 
     auto *selectedCheck = new QCheckBox(inspector_panel_->contentWidget());

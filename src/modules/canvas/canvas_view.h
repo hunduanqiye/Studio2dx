@@ -21,10 +21,12 @@ class QPainter;
 class QPainterPath;
 class QPaintEvent;
 class QFont;
+class QPixmap;
 class QDragEnterEvent;
 class QDropEvent;
 class QWheelEvent;
 struct NodeModel;
+struct AtlasFrameMimePayload;
 
 class CanvasView : public QWidget
 {
@@ -66,9 +68,17 @@ public:
         std::function<void(const QString &resourcePath, double x, double y)> createSpriteFromResourceHandler);
     void setReplaceResourceHandler(
         std::function<void(const QString &nodeId, const QString &resourcePath)> replaceResourceHandler);
+    void setReplaceAtlasFrameHandler(
+        std::function<void(const QString &nodeId, const QString &atlasPath, const QString &frameName)>
+            replaceAtlasFrameHandler);
     void setAnimationPreviewOverrides(const QHash<QString, QJsonObject> &overrides, const QString &label);
     void clearAnimationPreviewOverrides();
     void refresh();
+    QPixmap debugAtlasFrameForTest(
+        const QString &resourceRootPath,
+        const QString &atlasPath,
+        const QString &frameName,
+        const QString &documentFilePath) const;
 
 protected:
     void dragEnterEvent(QDragEnterEvent *event) override;
@@ -183,6 +193,7 @@ private:
     QPointF snappedDragPreviewPosition(const QPointF &previewPosition);
     QPointF screenToDesignPosition(const QPointF &screenPosition) const;
     QString resourcePathFromDrop(const QDropEvent &event) const;
+    bool atlasFrameFromDrop(const QDropEvent &event, AtlasFrameMimePayload *payload) const;
     bool isSupportedImageResource(const QString &path) const;
     NodeModel nodeWithAnimationPreview(const NodeModel &node) const;
     bool shouldClipChildren(const NodeModel &node) const;
@@ -222,4 +233,6 @@ private:
     std::function<void(const QString &nodeId, const QPointF &position)> duplicate_node_handler_;
     std::function<void(const QString &resourcePath, double x, double y)> create_sprite_from_resource_handler_;
     std::function<void(const QString &nodeId, const QString &resourcePath)> replace_resource_handler_;
+    std::function<void(const QString &nodeId, const QString &atlasPath, const QString &frameName)>
+        replace_atlas_frame_handler_;
 };

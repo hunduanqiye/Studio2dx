@@ -19,6 +19,7 @@
 #include <QMimeData>
 #include <QModelIndex>
 #include <QPushButton>
+#include <QRegularExpression>
 #include <QSortFilterProxyModel>
 #include <QStatusBar>
 #include <QToolButton>
@@ -54,8 +55,10 @@ void MainWindow::setupResourceDock()
     resource_list_ = resource_panel_->resourceList();
     resource_preview_label_ = resource_panel_->previewLabel();
     resource_preview_info_label_ = resource_panel_->previewInfoLabel();
+    resource_atlas_frame_model_ = new AtlasFrameListModel(this);
 
     connect(resource_panel_->refreshButton(), &QPushButton::clicked, this, &MainWindow::updateResourcePanel);
+    connect(resource_search_edit_, &QLineEdit::textChanged, this, &MainWindow::applyResourceSearchFilter);
     connect(apply_resource_button_, &QPushButton::clicked, this, &MainWindow::applySelectedResourceToSelectedNode);
     connect(unused_resources_button_, &QPushButton::clicked, this, &MainWindow::checkUnusedResources);
     connect(locate_resource_button_, &QPushButton::clicked, this, &MainWindow::locateSelectedResourceReferences);
@@ -63,6 +66,9 @@ void MainWindow::setupResourceDock()
     connect(repair_resources_button_, &QPushButton::clicked, this, &MainWindow::repairMissingResources);
     connect(recent_resource_combo_, &QComboBox::textActivated, this, &MainWindow::applyRecentResourceToSelectedNode);
     auto projectPathFromListProxyIndex = [this](const QModelIndex &proxyIndex) -> QString {
+        if (resourceListInAtlasFrameMode()) {
+            return atlas_list_source_absolute_path_;
+        }
         if (!proxyIndex.isValid() || resource_filter_model_ == nullptr || resource_model_ == nullptr) {
             return QString();
         }
@@ -279,6 +285,11 @@ void MainWindow::setupResourceDock()
             return;
         }
 
+        if (resourceListInAtlasFrameMode()) {
+            leaveAtlasFrameListMode();
+            return;
+        }
+
         const QModelIndex directoryProxyIndex = resource_directory_tree_->currentIndex();
         if (!directoryProxyIndex.isValid()) {
             return;
@@ -301,6 +312,9 @@ void MainWindow::setupResourceDock()
                 const QModelIndex &targetIndex,
                 bool droppedOnViewport) {
                 if (resource_filter_model_ == nullptr || resource_list_ == nullptr) {
+                    return;
+                }
+                if (resourceListInAtlasFrameMode()) {
                     return;
                 }
                 const QString nodeId = prefabNodeIdFromMimeData(data);
@@ -329,6 +343,9 @@ void MainWindow::setupResourceDock()
                 if (resource_directory_filter_model_ == nullptr || resource_directory_tree_ == nullptr) {
                     return;
                 }
+                if (resourceListInAtlasFrameMode()) {
+                    return;
+                }
                 const QString nodeId = prefabNodeIdFromMimeData(data);
                 if (nodeId.isEmpty()) {
                     return;
@@ -353,52 +370,63 @@ void MainWindow::setupResourceDock()
         applyResourceRightViewMode(ResourceRightViewMode::List, true);
     });
     applyResourceRightViewMode(loadResourceRightViewMode(), false);
-    if (resourceListView != nullptr && resourceListView->selectionModel() != nullptr) {
-        connect(resourceListView->selectionModel(), &QItemSelectionModel::selectionChanged, this, [this]() {
-            updateResourcePreview();
-        });
-    }
+    rebindResourceListSelectionPreview();
     if (resourceListView != nullptr) {
         connect(resourceListView, &QListView::doubleClicked, this, [this](const QModelIndex &proxyIndex) {
-        if (!proxyIndex.isValid() ||
-            resource_filter_model_ == nullptr ||
-            resource_model_ == nullptr ||
-            resource_directory_filter_model_ == nullptr ||
-            resource_directory_tree_ == nullptr) {
-            return;
-        }
-
-        const QModelIndex sourceIndex = resource_filter_model_->mapToSource(proxyIndex);
-        if (!sourceIndex.isValid()) {
-            return;
-        }
-
-        if (resource_model_->isDir(sourceIndex)) {
-            const QModelIndex directoryProxyIndex = resource_directory_filter_model_->mapFromSource(sourceIndex);
-            if (directoryProxyIndex.isValid()) {
-                resource_directory_tree_->setCurrentIndex(directoryProxyIndex);
-                resource_directory_tree_->expand(directoryProxyIndex);
-                resource_directory_tree_->scrollTo(directoryProxyIndex, QAbstractItemView::PositionAtCenter);
+            if (!proxyIndex.isValid()) {
+                return;
             }
-            return;
-        }
 
-        const QString absolutePath = resource_model_->filePath(sourceIndex);
-        if (absolutePath.isEmpty()) {
-            return;
-        }
+            if (resourceListInAtlasFrameMode()) {
+                auto *atlasModel = dynamic_cast<AtlasFrameListModel *>(resource_atlas_frame_model_.data());
+                if (atlasModel != nullptr && atlasModel->isBackIndex(proxyIndex)) {
+                    leaveAtlasFrameListMode();
+                }
+                return;
+            }
 
-        if (isSceneUiFilePath(absolutePath) || isPrefabFilePath(absolutePath)) {
-            openEditorAsset(
-                absolutePath,
-                isPrefabFilePath(absolutePath) ? tr("Open Prefab Failed") : tr("Open Scene/UI Failed"));
-            return;
-        }
+            if (resource_filter_model_ == nullptr ||
+                resource_model_ == nullptr ||
+                resource_directory_filter_model_ == nullptr ||
+                resource_directory_tree_ == nullptr) {
+                return;
+            }
 
-        if (!QDesktopServices::openUrl(QUrl::fromLocalFile(absolutePath))) {
-            statusBar()->showMessage(tr("Could not open resource file."), 4000);
-        }
-    });
+            const QModelIndex sourceIndex = resource_filter_model_->mapToSource(proxyIndex);
+            if (!sourceIndex.isValid()) {
+                return;
+            }
+
+            if (resource_model_->isDir(sourceIndex)) {
+                const QModelIndex directoryProxyIndex = resource_directory_filter_model_->mapFromSource(sourceIndex);
+                if (directoryProxyIndex.isValid()) {
+                    resource_directory_tree_->setCurrentIndex(directoryProxyIndex);
+                    resource_directory_tree_->expand(directoryProxyIndex);
+                    resource_directory_tree_->scrollTo(directoryProxyIndex, QAbstractItemView::PositionAtCenter);
+                }
+                return;
+            }
+
+            const QString absolutePath = resource_model_->filePath(sourceIndex);
+            if (absolutePath.isEmpty()) {
+                return;
+            }
+            if (isPlistResourcePath(selectedResourceRelativePath(absolutePath))) {
+                enterAtlasFrameListMode(absolutePath);
+                return;
+            }
+
+            if (isSceneUiFilePath(absolutePath) || isPrefabFilePath(absolutePath)) {
+                openEditorAsset(
+                    absolutePath,
+                    isPrefabFilePath(absolutePath) ? tr("Open Prefab Failed") : tr("Open Scene/UI Failed"));
+                return;
+            }
+
+            if (!QDesktopServices::openUrl(QUrl::fromLocalFile(absolutePath))) {
+                statusBar()->showMessage(tr("Could not open resource file."), 4000);
+            }
+        });
         connect(
             resourceListView,
             &QListView::customContextMenuRequested,
@@ -413,6 +441,20 @@ void MainWindow::setupResourceDock()
         if (index.isValid()) {
             resourceListView->setCurrentIndex(index);
             updateResourcePreview();
+        }
+
+        if (resourceListInAtlasFrameMode()) {
+            QMenu menu(this);
+            QAction *backAction = menu.addAction(tr("Back To Filesystem"));
+            QAction *applyAction = menu.addAction(tr("Apply Selected Frame"));
+            applyAction->setEnabled(context_.documentModule().selectedNode() != nullptr);
+            QAction *selectedAction = menu.exec(resourceListView->viewport()->mapToGlobal(position));
+            if (selectedAction == backAction) {
+                leaveAtlasFrameListMode();
+            } else if (selectedAction == applyAction) {
+                applySelectedResourceToSelectedNode();
+            }
+            return;
         }
 
         const auto &project = context_.projectModule();

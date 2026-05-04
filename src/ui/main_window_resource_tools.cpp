@@ -24,6 +24,7 @@ void MainWindow::checkUnusedResources()
 
     QSet<QString> referencedResources;
     collectReferencedResourcePaths(*rootNode, &referencedResources);
+    appendAtlasTexturePathsForReferencedResources(project.resourceRootPath(), &referencedResources);
 
     QStringList unusedResources;
     const QDir resourceRoot(project.resourceRootPath());

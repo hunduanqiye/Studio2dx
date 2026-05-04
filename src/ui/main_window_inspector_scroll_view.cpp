@@ -14,6 +14,11 @@
 bool MainWindow::appendInspectorScrollViewRows(
     const NodeModel *selectedNode,
     const std::function<void(const QString &, QWidget *)> &addInspectorRow,
+    const std::function<QLineEdit *(
+        const QString &initialValue,
+        const QString &failureTitle,
+        const std::function<DocumentOperationResult(const QString &)> &submitResource)> &makeImageResourceEdit,
+    const std::function<void(const QString &, const QString &, const QString &)> &addAtlasFrameRows,
     const std::function<QWidget *(const QString &fieldName, const QString &failureTitle)> &makeSizeObjectEditorForField,
     const std::function<QWidget *(const QStringList &fieldNames)> &makeInspectorResourcePreview)
 {
@@ -21,17 +26,15 @@ bool MainWindow::appendInspectorScrollViewRows(
         return false;
     }
 
-    auto *backgroundResourceEdit =
-        new QLineEdit(selectedNode->rawObject.value("backgroundResource").toString(), inspector_panel_->contentWidget());
-    connect(backgroundResourceEdit, &QLineEdit::editingFinished, this, [this, backgroundResourceEdit, nodeId = selectedNode->nodeId]() {
-        const DocumentOperationResult result =
-            context_.commandModule().setLayoutBackgroundResource(nodeId, backgroundResourceEdit->text());
-        handleDocumentResult(result, tr("Update Background Resource Failed"));
-        if (result.success) {
-            updateInspectorPanel();
-        }
+    auto *backgroundResourceEdit = makeImageResourceEdit(
+        selectedNode->rawObject.value("backgroundResource").toString(),
+        tr("Update Background Resource Failed"),
+        [this, nodeId = selectedNode->nodeId](const QString &resourcePath) {
+            return context_.commandModule().setLayoutBackgroundResource(nodeId, resourcePath);
     });
+    backgroundResourceEdit->setProperty("resourceFieldName", "backgroundResource");
     addInspectorRow(tr("Background Resource"), backgroundResourceEdit);
+    addAtlasFrameRows("backgroundResource", tr("Background Resource"), tr("Update Background Atlas Resource Failed"));
 
     addInspectorRow(
         tr("Inner Size"),

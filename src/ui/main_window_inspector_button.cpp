@@ -17,6 +17,7 @@ bool MainWindow::appendInspectorButtonRows(
         const QString &initialValue,
         const QString &failureTitle,
         const std::function<DocumentOperationResult(const QString &)> &submitResource)> &makeImageResourceEdit,
+    const std::function<void(const QString &, const QString &, const QString &)> &addAtlasFrameRows,
     const std::function<QWidget *(const QString &fieldName, const QString &failureTitle)> &makeInsetsEditorForField,
     const std::function<QWidget *(const QString &fieldName)> &makeColorEditorForField,
     const std::function<QWidget *(const QStringList &fieldNames)> &makeInspectorResourcePreview)
@@ -31,7 +32,9 @@ bool MainWindow::appendInspectorButtonRows(
         [this, nodeId = selectedNode->nodeId](const QString &resourcePath) {
             return context_.commandModule().setButtonNormalResource(nodeId, resourcePath);
         });
+    normalResourceEdit->setProperty("resourceFieldName", "normalResource");
     addInspectorRow(tr("Normal Resource"), normalResourceEdit);
+    addAtlasFrameRows("normalResource", tr("Normal Resource"), tr("Update Normal Atlas Resource Failed"));
 
     auto *pressedResourceEdit = makeImageResourceEdit(
         selectedNode->rawObject.value("pressedResource").toString(),
@@ -39,7 +42,9 @@ bool MainWindow::appendInspectorButtonRows(
         [this, nodeId = selectedNode->nodeId](const QString &resourcePath) {
             return context_.commandModule().setButtonPressedResource(nodeId, resourcePath);
         });
+    pressedResourceEdit->setProperty("resourceFieldName", "pressedResource");
     addInspectorRow(tr("Pressed Resource"), pressedResourceEdit);
+    addAtlasFrameRows("pressedResource", tr("Pressed Resource"), tr("Update Pressed Atlas Resource Failed"));
 
     auto *disabledResourceEdit = makeImageResourceEdit(
         selectedNode->rawObject.value("disabledResource").toString(),
@@ -47,7 +52,9 @@ bool MainWindow::appendInspectorButtonRows(
         [this, nodeId = selectedNode->nodeId](const QString &resourcePath) {
             return context_.commandModule().setButtonDisabledResource(nodeId, resourcePath);
         });
+    disabledResourceEdit->setProperty("resourceFieldName", "disabledResource");
     addInspectorRow(tr("Disabled Resource"), disabledResourceEdit);
+    addAtlasFrameRows("disabledResource", tr("Disabled Resource"), tr("Update Disabled Atlas Resource Failed"));
 
     auto *titleTextEdit = new QLineEdit(selectedNode->rawObject.value("titleText").toString(), inspector_panel_->contentWidget());
     connect(titleTextEdit, &QLineEdit::editingFinished, this, [this, titleTextEdit, nodeId = selectedNode->nodeId]() {

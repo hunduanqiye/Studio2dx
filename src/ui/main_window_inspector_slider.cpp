@@ -13,6 +13,11 @@
 bool MainWindow::appendInspectorSliderRows(
     const NodeModel *selectedNode,
     const std::function<void(const QString &, QWidget *)> &addInspectorRow,
+    const std::function<QLineEdit *(
+        const QString &initialValue,
+        const QString &failureTitle,
+        const std::function<DocumentOperationResult(const QString &)> &submitResource)> &makeImageResourceEdit,
+    const std::function<void(const QString &, const QString &, const QString &)> &addAtlasFrameRows,
     const std::function<QWidget *(const QString &fieldName, const QString &failureTitle)> &makeInsetsEditorForField,
     const std::function<QWidget *(const QStringList &fieldNames)> &makeInspectorResourcePreview)
 {
@@ -25,20 +30,15 @@ bool MainWindow::appendInspectorSliderRows(
         {"progressResource", tr("Progress Resource")},
         {"thumbResource", tr("Thumb Resource")}};
     for (const auto &row : resourceRows) {
-        auto *resourceEdit = new QLineEdit(selectedNode->rawObject.value(row.first).toString(), inspector_panel_->contentWidget());
-        connect(
-            resourceEdit,
-            &QLineEdit::editingFinished,
-            this,
-            [this, resourceEdit, nodeId = selectedNode->nodeId, fieldName = row.first]() {
-                const DocumentOperationResult result =
-                    context_.commandModule().setNodeStringField(nodeId, fieldName, resourceEdit->text());
-                handleDocumentResult(result, tr("Update Slider Resource Failed"));
-                if (result.success) {
-                    updateInspectorPanel();
-                }
+        auto *resourceEdit = makeImageResourceEdit(
+            selectedNode->rawObject.value(row.first).toString(),
+            tr("Update Slider Resource Failed"),
+            [this, nodeId = selectedNode->nodeId, fieldName = row.first](const QString &resourcePath) {
+                return context_.commandModule().setNodeStringField(nodeId, fieldName, resourcePath);
             });
+        resourceEdit->setProperty("resourceFieldName", row.first);
         addInspectorRow(row.second, resourceEdit);
+        addAtlasFrameRows(row.first, row.second, tr("Update Slider Atlas Resource Failed"));
     }
 
     auto *percentSpin = new QSpinBox(inspector_panel_->contentWidget());

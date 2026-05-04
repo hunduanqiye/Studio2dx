@@ -87,6 +87,13 @@ void MainWindow::setupCentralCanvas()
         }
         handleDocumentResult(result, tr("Replace Resource Failed"));
     });
+    canvas_view_->setReplaceAtlasFrameHandler([this](const QString &nodeId, const QString &atlasPath, const QString &frameName) {
+        const DocumentOperationResult result = applyAtlasFrameToNodeWithDefaultField(nodeId, atlasPath, frameName);
+        if (result.success) {
+            addRecentResourcePath(atlasPath);
+        }
+        handleDocumentResult(result, tr("Replace Atlas Frame Failed"));
+    });
 
     layout->addWidget(canvas_view_, 1);
     setCentralWidget(central);

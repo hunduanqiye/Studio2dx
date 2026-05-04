@@ -223,6 +223,63 @@ void logMissingResource(
     }
 }
 
+struct TextureReference
+{
+    std::string resource;
+    cocos2d::ui::Widget::TextureResType resourceType = cocos2d::ui::Widget::TextureResType::LOCAL;
+    bool valid = false;
+};
+
+std::string atlasFieldNameFor(const std::string &resourceFieldName)
+{
+    return resourceFieldName + "Atlas";
+}
+
+std::string frameFieldNameFor(const std::string &resourceFieldName)
+{
+    return resourceFieldName + "Frame";
+}
+
+TextureReference resolveTextureReference(
+    const JsonValue &nodeObject,
+    const std::string &resourceFieldName,
+    const std::string &defaultResourceValue,
+    const std::string &file,
+    const std::string &nodeName,
+    const std::string &type)
+{
+    TextureReference resolved;
+
+    const std::string atlasField = atlasFieldNameFor(resourceFieldName);
+    const std::string frameField = frameFieldNameFor(resourceFieldName);
+    const std::string atlasResource = stringValue(nodeObject, atlasField.c_str(), "");
+    const std::string frameName = stringValue(nodeObject, frameField.c_str(), "");
+    if (!atlasResource.empty() && !frameName.empty()) {
+        logMissingResource(file, nodeName, type, atlasField, atlasResource);
+        if (resourceExists(atlasResource)) {
+            cocos2d::SpriteFrameCache::getInstance()->addSpriteFramesWithFile(atlasResource);
+            auto *spriteFrame = cocos2d::SpriteFrameCache::getInstance()->getSpriteFrameByName(frameName);
+            if (spriteFrame != nullptr) {
+                resolved.resource = frameName;
+                resolved.resourceType = cocos2d::ui::Widget::TextureResType::PLIST;
+                resolved.valid = true;
+                return resolved;
+            }
+
+            logError(file, nodeName, type, frameField, frameName, "atlas frame not found");
+        }
+    }
+
+    const std::string directResource = stringValue(nodeObject, resourceFieldName.c_str(), defaultResourceValue);
+    if (!directResource.empty()) {
+        logMissingResource(file, nodeName, type, resourceFieldName, directResource);
+        resolved.resource = directResource;
+        resolved.resourceType = cocos2d::ui::Widget::TextureResType::LOCAL;
+        resolved.valid = true;
+    }
+    return resolved;
+}
+
 void diagnoseParticlePlistTexture(
     const std::string &file,
     const std::string &nodeName,
@@ -398,9 +455,17 @@ cocos2d::Node *createNodeForType(const JsonValue &nodeObject, const std::string 
     }
 
     if (type == "Sprite") {
-        const std::string resource = stringValue(nodeObject, "resource", "");
-        logMissingResource(file, name, type, "resource", resource);
-        cocos2d::Sprite *sprite = resource.empty() ? cocos2d::Sprite::create() : cocos2d::Sprite::create(resource);
+        const TextureReference textureRef =
+            resolveTextureReference(nodeObject, "resource", "", file, name, type);
+        cocos2d::Sprite *sprite = nullptr;
+        if (textureRef.valid && textureRef.resourceType == cocos2d::ui::Widget::TextureResType::PLIST) {
+            auto *spriteFrame = cocos2d::SpriteFrameCache::getInstance()->getSpriteFrameByName(textureRef.resource);
+            if (spriteFrame != nullptr) {
+                sprite = cocos2d::Sprite::createWithSpriteFrame(spriteFrame);
+            }
+        } else if (textureRef.valid) {
+            sprite = cocos2d::Sprite::create(textureRef.resource);
+        }
         if (sprite == nullptr) {
             sprite = cocos2d::Sprite::create();
         }
@@ -411,9 +476,12 @@ cocos2d::Node *createNodeForType(const JsonValue &nodeObject, const std::string 
     }
 
     if (type == "ImageView") {
-        const std::string resource = stringValue(nodeObject, "resource", "");
-        logMissingResource(file, name, type, "resource", resource);
-        auto *imageView = cocos2d::ui::ImageView::create(resource);
+        const TextureReference textureRef =
+            resolveTextureReference(nodeObject, "resource", "", file, name, type);
+        auto *imageView = cocos2d::ui::ImageView::create();
+        if (textureRef.valid) {
+            imageView->loadTexture(textureRef.resource, textureRef.resourceType);
+        }
         imageView->setScale9Enabled(boolValue(nodeObject, "scale9Enabled", false));
         if (boolValue(nodeObject, "scale9Enabled", false)) {
             const EdgeInsets insets = edgeInsetsValue(nodeObject, "capInsets");
@@ -424,13 +492,44 @@ cocos2d::Node *createNodeForType(const JsonValue &nodeObject, const std::string 
     }
 
     if (type == "Button") {
-        const std::string normalResource = stringValue(nodeObject, "normalResource", "");
-        const std::string pressedResource = stringValue(nodeObject, "pressedResource", normalResource);
-        const std::string disabledResource = stringValue(nodeObject, "disabledResource", normalResource);
-        logMissingResource(file, name, type, "normalResource", normalResource);
-        logMissingResource(file, name, type, "pressedResource", pressedResource);
-        logMissingResource(file, name, type, "disabledResource", disabledResource);
-        auto *button = cocos2d::ui::Button::create(normalResource, pressedResource, disabledResource);
+        TextureReference normalRef = resolveTextureReference(
+            nodeObject,
+            "normalResource",
+            "",
+            file,
+            name,
+            type);
+        TextureReference pressedRef = resolveTextureReference(
+            nodeObject,
+            "pressedResource",
+            normalRef.resource,
+            file,
+            name,
+            type);
+        TextureReference disabledRef = resolveTextureReference(
+            nodeObject,
+            "disabledResource",
+            normalRef.resource,
+            file,
+            name,
+            type);
+        if (!pressedRef.valid && normalRef.valid) {
+            pressedRef = normalRef;
+        }
+        if (!disabledRef.valid && normalRef.valid) {
+            disabledRef = normalRef;
+        }
+
+        auto *button = cocos2d::ui::Button::create();
+        if (normalRef.valid) {
+            button->loadTextureNormal(normalRef.resource, normalRef.resourceType);
+        }
+        if (pressedRef.valid) {
+            button->loadTexturePressed(pressedRef.resource, pressedRef.resourceType);
+        }
+        if (disabledRef.valid) {
+            button->loadTextureDisabled(disabledRef.resource, disabledRef.resourceType);
+        }
         button->setScale9Enabled(boolValue(nodeObject, "scale9Enabled", false));
         if (boolValue(nodeObject, "scale9Enabled", false)) {
             const EdgeInsets insets = edgeInsetsValue(nodeObject, "capInsets");
@@ -483,10 +582,10 @@ cocos2d::Node *createNodeForType(const JsonValue &nodeObject, const std::string 
         auto *layout = cocos2d::ui::Layout::create();
         layout->setClippingEnabled(boolValue(nodeObject, "clippingEnabled", false));
         layout->setLayoutType(layoutTypeValue(stringValue(nodeObject, "layoutType", "absolute")));
-        const std::string backgroundResource = stringValue(nodeObject, "backgroundResource", "");
-        if (!backgroundResource.empty()) {
-            logMissingResource(file, name, type, "backgroundResource", backgroundResource);
-            layout->setBackGroundImage(backgroundResource);
+        const TextureReference backgroundRef =
+            resolveTextureReference(nodeObject, "backgroundResource", "", file, name, type);
+        if (backgroundRef.valid) {
+            layout->setBackGroundImage(backgroundRef.resource, backgroundRef.resourceType);
             layout->setBackGroundImageScale9Enabled(boolValue(nodeObject, "backgroundScale9Enabled", false));
             if (boolValue(nodeObject, "backgroundScale9Enabled", false)) {
                 const EdgeInsets insets = edgeInsetsValue(nodeObject, "backgroundCapInsets");
@@ -505,10 +604,10 @@ cocos2d::Node *createNodeForType(const JsonValue &nodeObject, const std::string 
         scrollView->setScrollBarEnabled(boolValue(nodeObject, "scrollBarEnabled", true));
         scrollView->setClippingEnabled(boolValue(nodeObject, "clippingEnabled", true));
 
-        const std::string backgroundResource = stringValue(nodeObject, "backgroundResource", "");
-        if (!backgroundResource.empty()) {
-            logMissingResource(file, name, type, "backgroundResource", backgroundResource);
-            scrollView->setBackGroundImage(backgroundResource);
+        const TextureReference backgroundRef =
+            resolveTextureReference(nodeObject, "backgroundResource", "", file, name, type);
+        if (backgroundRef.valid) {
+            scrollView->setBackGroundImage(backgroundRef.resource, backgroundRef.resourceType);
             const bool backgroundScale9Enabled = boolValue(nodeObject, "backgroundScale9Enabled", false);
             scrollView->setBackGroundImageScale9Enabled(backgroundScale9Enabled);
             if (backgroundScale9Enabled) {
@@ -541,9 +640,12 @@ cocos2d::Node *createNodeForType(const JsonValue &nodeObject, const std::string 
     }
 
     if (type == "LoadingBar") {
-        const std::string resource = stringValue(nodeObject, "resource", "");
-        logMissingResource(file, name, type, "resource", resource);
-        auto *loadingBar = cocos2d::ui::LoadingBar::create(resource);
+        const TextureReference textureRef =
+            resolveTextureReference(nodeObject, "resource", "", file, name, type);
+        auto *loadingBar = cocos2d::ui::LoadingBar::create();
+        if (textureRef.valid) {
+            loadingBar->loadTexture(textureRef.resource, textureRef.resourceType);
+        }
         loadingBar->setPercent(floatValue(nodeObject, "percent", 100.0F));
         loadingBar->setDirection(loadingBarDirectionValue(stringValue(nodeObject, "direction", "leftToRight")));
         loadingBar->setScale9Enabled(boolValue(nodeObject, "scale9Enabled", false));
@@ -557,20 +659,24 @@ cocos2d::Node *createNodeForType(const JsonValue &nodeObject, const std::string 
 
     if (type == "Slider") {
         auto *slider = cocos2d::ui::Slider::create();
-        const std::string barResource = stringValue(nodeObject, "barResource", "");
-        const std::string progressResource = stringValue(nodeObject, "progressResource", "");
-        const std::string thumbResource = stringValue(nodeObject, "thumbResource", "");
-        logMissingResource(file, name, type, "barResource", barResource);
-        logMissingResource(file, name, type, "progressResource", progressResource);
-        logMissingResource(file, name, type, "thumbResource", thumbResource);
-        if (!barResource.empty()) {
-            slider->loadBarTexture(barResource);
+        const TextureReference barRef =
+            resolveTextureReference(nodeObject, "barResource", "", file, name, type);
+        const TextureReference progressRef =
+            resolveTextureReference(nodeObject, "progressResource", "", file, name, type);
+        const TextureReference thumbRef =
+            resolveTextureReference(nodeObject, "thumbResource", "", file, name, type);
+        if (barRef.valid) {
+            slider->loadBarTexture(barRef.resource, barRef.resourceType);
         }
-        if (!progressResource.empty()) {
-            slider->loadProgressBarTexture(progressResource);
+        if (progressRef.valid) {
+            slider->loadProgressBarTexture(progressRef.resource, progressRef.resourceType);
         }
-        if (!thumbResource.empty()) {
-            slider->loadSlidBallTextures(thumbResource, thumbResource, thumbResource);
+        if (thumbRef.valid) {
+            slider->loadSlidBallTextures(
+                thumbRef.resource,
+                thumbRef.resource,
+                thumbRef.resource,
+                thumbRef.resourceType);
         }
         slider->setPercent(intValue(nodeObject, "percent", 50));
         slider->setScale9Enabled(boolValue(nodeObject, "scale9Enabled", false));
@@ -582,22 +688,33 @@ cocos2d::Node *createNodeForType(const JsonValue &nodeObject, const std::string 
     }
 
     if (type == "CheckBox") {
-        const std::string backgroundResource = stringValue(nodeObject, "backgroundResource", "");
-        const std::string backgroundSelectedResource = stringValue(nodeObject, "backgroundSelectedResource", "");
-        const std::string crossResource = stringValue(nodeObject, "crossResource", "");
-        const std::string backgroundDisabledResource = stringValue(nodeObject, "backgroundDisabledResource", "");
-        const std::string crossDisabledResource = stringValue(nodeObject, "crossDisabledResource", "");
-        logMissingResource(file, name, type, "backgroundResource", backgroundResource);
-        logMissingResource(file, name, type, "backgroundSelectedResource", backgroundSelectedResource);
-        logMissingResource(file, name, type, "crossResource", crossResource);
-        logMissingResource(file, name, type, "backgroundDisabledResource", backgroundDisabledResource);
-        logMissingResource(file, name, type, "crossDisabledResource", crossDisabledResource);
-        auto *checkBox = cocos2d::ui::CheckBox::create(
-            backgroundResource,
-            backgroundSelectedResource,
-            crossResource,
-            backgroundDisabledResource,
-            crossDisabledResource);
+        const TextureReference backgroundRef =
+            resolveTextureReference(nodeObject, "backgroundResource", "", file, name, type);
+        const TextureReference backgroundSelectedRef =
+            resolveTextureReference(nodeObject, "backgroundSelectedResource", "", file, name, type);
+        const TextureReference crossRef =
+            resolveTextureReference(nodeObject, "crossResource", "", file, name, type);
+        const TextureReference backgroundDisabledRef =
+            resolveTextureReference(nodeObject, "backgroundDisabledResource", "", file, name, type);
+        const TextureReference crossDisabledRef =
+            resolveTextureReference(nodeObject, "crossDisabledResource", "", file, name, type);
+
+        auto *checkBox = cocos2d::ui::CheckBox::create();
+        if (backgroundRef.valid) {
+            checkBox->loadTextureBackGround(backgroundRef.resource, backgroundRef.resourceType);
+        }
+        if (backgroundSelectedRef.valid) {
+            checkBox->loadTextureBackGroundSelected(backgroundSelectedRef.resource, backgroundSelectedRef.resourceType);
+        }
+        if (crossRef.valid) {
+            checkBox->loadTextureFrontCross(crossRef.resource, crossRef.resourceType);
+        }
+        if (backgroundDisabledRef.valid) {
+            checkBox->loadTextureBackGroundDisabled(backgroundDisabledRef.resource, backgroundDisabledRef.resourceType);
+        }
+        if (crossDisabledRef.valid) {
+            checkBox->loadTextureFrontCrossDisabled(crossDisabledRef.resource, crossDisabledRef.resourceType);
+        }
         checkBox->setSelected(boolValue(nodeObject, "selected", false));
         return checkBox;
     }

@@ -589,6 +589,18 @@
 - 图片资源拖到 `Layout` 背景字段上时，替换 `backgroundResource`
 - 不支持的替换行为必须拒绝并提示
 
+### 图集帧引用
+
+- 图片资源字段支持并行图集字段：`xxxAtlas`（plist）与 `xxxFrame`（frame 名）。
+- 当用户改写直接图片字段 `xxx` 时，编辑器应清空对应 `xxxAtlas/xxxFrame`，避免双源冲突。
+- 当用户通过图集 frame 赋值写入 `xxxAtlas/xxxFrame` 时，编辑器应同步清空直接图片字段 `xxx`，避免双源冲突。
+- 支持范围覆盖 `Sprite`、`ImageView`、`Button`、`Layout`、`ScrollView`、`LoadingBar`、`Slider`、`CheckBox` 的图片资源字段。
+- 节点级默认 frame 映射：
+- `Sprite/ImageView/LoadingBar -> resource`
+- `Button -> normalResource`
+- `Layout/ScrollView/CheckBox -> backgroundResource`
+- `Slider -> barResource`
+
 ## 首版默认值建议
 
 ### 新建 `Node`

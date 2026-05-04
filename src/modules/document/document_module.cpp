@@ -103,6 +103,46 @@ DocumentOperationResult normalizeRelativeResourcePath(const QString &value, QStr
 bool isResourcePathFieldName(const QString &fieldName)
 {
     return fieldName == "resource" ||
+           fieldName == "resourceAtlas" ||
+           fieldName == "normalResource" ||
+           fieldName == "normalResourceAtlas" ||
+           fieldName == "pressedResource" ||
+           fieldName == "pressedResourceAtlas" ||
+           fieldName == "disabledResource" ||
+           fieldName == "disabledResourceAtlas" ||
+           fieldName == "backgroundResource" ||
+           fieldName == "backgroundResourceAtlas" ||
+           fieldName == "backgroundSelectedResource" ||
+           fieldName == "backgroundSelectedResourceAtlas" ||
+           fieldName == "crossResource" ||
+           fieldName == "crossResourceAtlas" ||
+           fieldName == "backgroundDisabledResource" ||
+           fieldName == "backgroundDisabledResourceAtlas" ||
+           fieldName == "crossDisabledResource" ||
+           fieldName == "crossDisabledResourceAtlas" ||
+           fieldName == "barResource" ||
+           fieldName == "barResourceAtlas" ||
+           fieldName == "progressResource" ||
+           fieldName == "progressResourceAtlas" ||
+           fieldName == "thumbResource" ||
+           fieldName == "thumbResourceAtlas" ||
+           fieldName == "plistResource" ||
+           fieldName == "textureResource";
+}
+
+QString atlasFieldNameForResourceField(const QString &fieldName)
+{
+    return fieldName + "Atlas";
+}
+
+QString frameFieldNameForResourceField(const QString &fieldName)
+{
+    return fieldName + "Frame";
+}
+
+bool supportsAtlasForResourceField(const QString &fieldName)
+{
+    return fieldName == "resource" ||
            fieldName == "normalResource" ||
            fieldName == "pressedResource" ||
            fieldName == "disabledResource" ||
@@ -113,9 +153,7 @@ bool isResourcePathFieldName(const QString &fieldName)
            fieldName == "crossDisabledResource" ||
            fieldName == "barResource" ||
            fieldName == "progressResource" ||
-           fieldName == "thumbResource" ||
-           fieldName == "plistResource" ||
-           fieldName == "textureResource";
+           fieldName == "thumbResource";
 }
 
 void replaceNodeModelWithoutDestroying(NodeModel *target, NodeModel value)
@@ -636,9 +674,12 @@ DocumentOperationResult DocumentModule::setNodeResource(const QString &nodeId, c
         return makeSuccessResult("Node resource unchanged.");
     }
 
-    if (!setStringFieldInObject(&state_.rootNode, splitNodePath(nodeId), 0, "resource", normalizedResource)) {
+    const QStringList pathParts = splitNodePath(nodeId);
+    if (!setStringFieldInObject(&state_.rootNode, pathParts, 0, "resource", normalizedResource)) {
         return makeFailureResult(QString("Node not found: %1").arg(nodeId));
     }
+    setStringFieldInObject(&state_.rootNode, pathParts, 0, "resourceAtlas", "");
+    setStringFieldInObject(&state_.rootNode, pathParts, 0, "resourceFrame", "");
 
     state_.isDirty = true;
     rebuildDocumentTree(nodeId);
@@ -682,9 +723,12 @@ DocumentOperationResult DocumentModule::setButtonNormalResource(const QString &n
         return makeSuccessResult("Button normal resource unchanged.");
     }
 
-    if (!setStringFieldInObject(&state_.rootNode, splitNodePath(nodeId), 0, "normalResource", normalizedResource)) {
+    const QStringList pathParts = splitNodePath(nodeId);
+    if (!setStringFieldInObject(&state_.rootNode, pathParts, 0, "normalResource", normalizedResource)) {
         return makeFailureResult(QString("Node not found: %1").arg(nodeId));
     }
+    setStringFieldInObject(&state_.rootNode, pathParts, 0, "normalResourceAtlas", "");
+    setStringFieldInObject(&state_.rootNode, pathParts, 0, "normalResourceFrame", "");
 
     state_.isDirty = true;
     rebuildDocumentTree(nodeId);
@@ -708,9 +752,12 @@ DocumentOperationResult DocumentModule::setButtonPressedResource(const QString &
         return makeSuccessResult("Button pressed resource unchanged.");
     }
 
-    if (!setStringFieldInObject(&state_.rootNode, splitNodePath(nodeId), 0, "pressedResource", normalizedResource)) {
+    const QStringList pathParts = splitNodePath(nodeId);
+    if (!setStringFieldInObject(&state_.rootNode, pathParts, 0, "pressedResource", normalizedResource)) {
         return makeFailureResult(QString("Node not found: %1").arg(nodeId));
     }
+    setStringFieldInObject(&state_.rootNode, pathParts, 0, "pressedResourceAtlas", "");
+    setStringFieldInObject(&state_.rootNode, pathParts, 0, "pressedResourceFrame", "");
 
     state_.isDirty = true;
     rebuildDocumentTree(nodeId);
@@ -734,9 +781,12 @@ DocumentOperationResult DocumentModule::setButtonDisabledResource(const QString 
         return makeSuccessResult("Button disabled resource unchanged.");
     }
 
-    if (!setStringFieldInObject(&state_.rootNode, splitNodePath(nodeId), 0, "disabledResource", normalizedResource)) {
+    const QStringList pathParts = splitNodePath(nodeId);
+    if (!setStringFieldInObject(&state_.rootNode, pathParts, 0, "disabledResource", normalizedResource)) {
         return makeFailureResult(QString("Node not found: %1").arg(nodeId));
     }
+    setStringFieldInObject(&state_.rootNode, pathParts, 0, "disabledResourceAtlas", "");
+    setStringFieldInObject(&state_.rootNode, pathParts, 0, "disabledResourceFrame", "");
 
     state_.isDirty = true;
     rebuildDocumentTree(nodeId);
@@ -761,9 +811,12 @@ DocumentOperationResult DocumentModule::setLayoutBackgroundResource(const QStrin
         return makeSuccessResult("Layout background resource unchanged.");
     }
 
-    if (!setStringFieldInObject(&state_.rootNode, splitNodePath(nodeId), 0, "backgroundResource", normalizedResource)) {
+    const QStringList pathParts = splitNodePath(nodeId);
+    if (!setStringFieldInObject(&state_.rootNode, pathParts, 0, "backgroundResource", normalizedResource)) {
         return makeFailureResult(QString("Node not found: %1").arg(nodeId));
     }
+    setStringFieldInObject(&state_.rootNode, pathParts, 0, "backgroundResourceAtlas", "");
+    setStringFieldInObject(&state_.rootNode, pathParts, 0, "backgroundResourceFrame", "");
 
     state_.isDirty = true;
     rebuildDocumentTree(nodeId);
@@ -792,8 +845,14 @@ DocumentOperationResult DocumentModule::setNodeStringField(
         return makeSuccessResult(QString("Node %1 unchanged.").arg(fieldName));
     }
 
-    if (!setStringFieldInObject(&state_.rootNode, splitNodePath(nodeId), 0, fieldName, normalizedValue)) {
+    const QStringList pathParts = splitNodePath(nodeId);
+    if (!setStringFieldInObject(&state_.rootNode, pathParts, 0, fieldName, normalizedValue)) {
         return makeFailureResult(QString("Node not found: %1").arg(nodeId));
+    }
+
+    if (supportsAtlasForResourceField(fieldName)) {
+        setStringFieldInObject(&state_.rootNode, pathParts, 0, atlasFieldNameForResourceField(fieldName), "");
+        setStringFieldInObject(&state_.rootNode, pathParts, 0, frameFieldNameForResourceField(fieldName), "");
     }
 
     state_.isDirty = true;

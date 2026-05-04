@@ -14,6 +14,11 @@
 bool MainWindow::appendInspectorLoadingBarRows(
     const NodeModel *selectedNode,
     const std::function<void(const QString &, QWidget *)> &addInspectorRow,
+    const std::function<QLineEdit *(
+        const QString &initialValue,
+        const QString &failureTitle,
+        const std::function<DocumentOperationResult(const QString &)> &submitResource)> &makeImageResourceEdit,
+    const std::function<void(const QString &, const QString &, const QString &)> &addAtlasFrameRows,
     const std::function<QWidget *(const QString &fieldName, const QString &failureTitle)> &makeInsetsEditorForField,
     const std::function<QWidget *(const QString &fieldName)> &makeColorEditorForField,
     const std::function<QWidget *(const QStringList &fieldNames)> &makeInspectorResourcePreview)
@@ -22,15 +27,15 @@ bool MainWindow::appendInspectorLoadingBarRows(
         return false;
     }
 
-    auto *resourceEdit = new QLineEdit(selectedNode->rawObject.value("resource").toString(), inspector_panel_->contentWidget());
-    connect(resourceEdit, &QLineEdit::editingFinished, this, [this, resourceEdit, nodeId = selectedNode->nodeId]() {
-        const DocumentOperationResult result = context_.commandModule().setNodeResource(nodeId, resourceEdit->text());
-        handleDocumentResult(result, tr("Update Resource Failed"));
-        if (result.success) {
-            updateInspectorPanel();
-        }
+    auto *resourceEdit = makeImageResourceEdit(
+        selectedNode->rawObject.value("resource").toString(),
+        tr("Update Resource Failed"),
+        [this, nodeId = selectedNode->nodeId](const QString &resourcePath) {
+            return context_.commandModule().setNodeResource(nodeId, resourcePath);
     });
+    resourceEdit->setProperty("resourceFieldName", "resource");
     addInspectorRow(tr("Resource"), resourceEdit);
+    addAtlasFrameRows("resource", tr("Resource"), tr("Update Atlas Resource Failed"));
 
     auto *percentSpin = new QSpinBox(inspector_panel_->contentWidget());
     percentSpin->setRange(0, 100);

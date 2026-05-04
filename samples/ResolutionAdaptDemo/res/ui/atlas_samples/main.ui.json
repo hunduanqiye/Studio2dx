@@ -1,0 +1,254 @@
+{
+  "formatVersion": 1,
+  "designResolution": {
+    "width": 1280,
+    "height": 720
+  },
+  "rootNode": {
+    "type": "Layout",
+    "name": "RootLayout",
+    "id": "",
+    "tag": 0,
+    "transform": {
+      "x": 640,
+      "y": 360,
+      "scaleX": 1,
+      "scaleY": 1,
+      "rotation": 0
+    },
+    "size": {
+      "width": 1280,
+      "height": 720
+    },
+    "anchor": {
+      "x": 0.5,
+      "y": 0.5
+    },
+    "visible": true,
+    "locked": false,
+    "opacity": 255,
+    "zOrder": 0,
+    "children": [
+      {
+        "type": "Label",
+        "name": "TitleLabel",
+        "id": "",
+        "tag": 0,
+        "transform": {
+          "x": 640,
+          "y": 624,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotation": 0
+        },
+        "size": {
+          "width": 1100,
+          "height": 44
+        },
+        "anchor": {
+          "x": 0.5,
+          "y": 0.5
+        },
+        "visible": true,
+        "locked": false,
+        "opacity": 255,
+        "zOrder": 5,
+        "children": [],
+        "customData": {},
+        "text": "Atlas Frame Sample",
+        "fontName": "",
+        "fontSize": 30,
+        "horizontalAlign": "center",
+        "verticalAlign": "center",
+        "color": {
+          "r": 233,
+          "g": 244,
+          "b": 255
+        }
+      },
+      {
+        "type": "RichText",
+        "name": "HintLabel",
+        "id": "",
+        "tag": 0,
+        "transform": {
+          "x": 640,
+          "y": 588,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotation": 0
+        },
+        "size": {
+          "width": 1100,
+          "height": 28
+        },
+        "anchor": {
+          "x": 0.5,
+          "y": 0.5
+        },
+        "visible": true,
+        "locked": false,
+        "opacity": 255,
+        "zOrder": 5,
+        "children": [],
+        "customData": {},
+        "text": "Open the atlas in Project panel to browse frames, then drag them onto Sprite/ImageView/Button controls.",
+        "fontName": "",
+        "fontSize": 16,
+        "color": {
+          "r": 173,
+          "g": 206,
+          "b": 236
+        }
+      },
+      {
+        "type": "Sprite",
+        "name": "AtlasPreviewLeft",
+        "id": "",
+        "tag": 0,
+        "transform": {
+          "x": 390,
+          "y": 350,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotation": 0
+        },
+        "size": {
+          "width": 140,
+          "height": 140
+        },
+        "anchor": {
+          "x": 0.5,
+          "y": 0.5
+        },
+        "visible": true,
+        "locked": false,
+        "opacity": 255,
+        "zOrder": 5,
+        "children": [],
+        "customData": {},
+        "resourceAtlas": "ui/atlas_samples/crystals.plist",
+        "resourceFrame": "crystals/bomb-light.png",
+        "resource": "",
+        "color": {
+          "r": 255,
+          "g": 255,
+          "b": 255
+        },
+        "flipX": false,
+        "flipY": false
+      },
+      {
+        "type": "ImageView",
+        "name": "AtlasPreviewRight",
+        "id": "",
+        "tag": 0,
+        "transform": {
+          "x": 640,
+          "y": 350,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotation": 0
+        },
+        "size": {
+          "width": 140,
+          "height": 140
+        },
+        "anchor": {
+          "x": 0.5,
+          "y": 0.5
+        },
+        "visible": true,
+        "locked": false,
+        "opacity": 255,
+        "zOrder": 5,
+        "children": [],
+        "customData": {},
+        "resourceAtlas": "ui/atlas_samples/crystals.plist",
+        "resourceFrame": "crystals/bomb-explo.png",
+        "resource": "",
+        "scale9Enabled": false,
+        "capInsets": {
+          "left": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0
+        },
+        "color": {
+          "r": 255,
+          "g": 255,
+          "b": 255
+        }
+      },
+      {
+        "type": "Button",
+        "name": "AtlasButton",
+        "id": "",
+        "tag": 0,
+        "transform": {
+          "x": 890,
+          "y": 350,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotation": 0
+        },
+        "size": {
+          "width": 180,
+          "height": 70
+        },
+        "anchor": {
+          "x": 0.5,
+          "y": 0.5
+        },
+        "visible": true,
+        "locked": false,
+        "opacity": 255,
+        "zOrder": 5,
+        "children": [],
+        "customData": {},
+        "normalResourceAtlas": "ui/atlas_samples/crystals.plist",
+        "normalResourceFrame": "crystals/bomb-hi.png",
+        "normalResource": "",
+        "pressedResourceAtlas": "ui/atlas_samples/crystals.plist",
+        "pressedResourceFrame": "crystals/bomb-explo-inner.png",
+        "pressedResource": "",
+        "disabledResourceAtlas": "ui/atlas_samples/crystals.plist",
+        "disabledResourceFrame": "crystals/bomb-light.png",
+        "disabledResource": "",
+        "scale9Enabled": false,
+        "capInsets": {
+          "left": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0
+        },
+        "titleText": "Atlas Btn",
+        "titleFontName": "",
+        "titleFontSize": 20,
+        "titleColor": {
+          "r": 255,
+          "g": 255,
+          "b": 255
+        }
+      }
+    ],
+    "customData": {},
+    "clippingEnabled": false,
+    "backgroundResource": "ui/adaptive_demo/bg_space.png",
+    "backgroundScale9Enabled": false,
+    "backgroundCapInsets": {
+      "left": 0,
+      "top": 0,
+      "right": 0,
+      "bottom": 0
+    },
+    "layoutType": "absolute",
+    "padding": {
+      "left": 0,
+      "top": 0,
+      "right": 0,
+      "bottom": 0
+    }
+  },
+  "animations": []
+}

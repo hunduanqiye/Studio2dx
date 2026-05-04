@@ -18,6 +18,19 @@
 
 void MainWindow::refreshUiState()
 {
+    // Some signal callbacks can request a refresh while docks/panels are still being constructed.
+    // Guard against early refresh to avoid null-pointer crashes during startup.
+    if (hierarchy_dock_ == nullptr ||
+        inspector_dock_ == nullptr ||
+        history_dock_ == nullptr ||
+        animation_dock_ == nullptr ||
+        component_dock_ == nullptr ||
+        resource_dock_ == nullptr ||
+        hierarchy_panel_ == nullptr ||
+        resource_panel_ == nullptr) {
+        return;
+    }
+
     const bool hasProject = context_.projectModule().hasOpenProject();
     const bool hasDocument = context_.documentModule().hasOpenDocument();
     const bool isSceneDocument = hasDocument && context_.documentModule().isSceneDocument();
@@ -120,13 +133,27 @@ void MainWindow::refreshUiState()
     check_unused_resources_action_->setEnabled(isSceneDocument && hasResourceRoot);
     locate_resource_action_->setEnabled(isSceneDocument && hasResourceRoot);
     toggle_resource_lock_action_->setEnabled(hasResourceRoot);
-    apply_resource_button_->setEnabled(apply_resource_action_->isEnabled());
-    repair_resources_button_->setEnabled(repair_resources_action_->isEnabled());
-    unused_resources_button_->setEnabled(check_unused_resources_action_->isEnabled());
-    locate_resource_button_->setEnabled(locate_resource_action_->isEnabled());
-    lock_resource_button_->setEnabled(toggle_resource_lock_action_->isEnabled());
-    recent_resource_combo_->setEnabled(hasResourceRoot);
-    hierarchy_panel_->selectedBranchOnlyCheck()->setEnabled(hasDocument);
+    if (apply_resource_button_ != nullptr) {
+        apply_resource_button_->setEnabled(apply_resource_action_->isEnabled());
+    }
+    if (repair_resources_button_ != nullptr) {
+        repair_resources_button_->setEnabled(repair_resources_action_->isEnabled());
+    }
+    if (unused_resources_button_ != nullptr) {
+        unused_resources_button_->setEnabled(check_unused_resources_action_->isEnabled());
+    }
+    if (locate_resource_button_ != nullptr) {
+        locate_resource_button_->setEnabled(locate_resource_action_->isEnabled());
+    }
+    if (lock_resource_button_ != nullptr) {
+        lock_resource_button_->setEnabled(toggle_resource_lock_action_->isEnabled());
+    }
+    if (recent_resource_combo_ != nullptr) {
+        recent_resource_combo_->setEnabled(hasResourceRoot);
+    }
+    if (hierarchy_panel_->selectedBranchOnlyCheck() != nullptr) {
+        hierarchy_panel_->selectedBranchOnlyCheck()->setEnabled(hasDocument);
+    }
     if (animation_panel_ != nullptr) {
         animation_panel_->addKeyframeButton()->setEnabled(hasDocument && context_.documentModule().selectedNode() != nullptr);
         animation_panel_->addEventButton()->setEnabled(hasDocument);
@@ -136,28 +163,40 @@ void MainWindow::refreshUiState()
         component_panel_->insertButton()->setEnabled(hasProject && isSceneDocument);
         component_panel_->syncButton()->setEnabled(hasProject && isSceneDocument);
     }
-    hierarchy_panel_->renameButton()->setEnabled(rename_node_action_->isEnabled());
-    hierarchy_panel_->renameButton()->setIcon(style()->standardIcon(QStyle::SP_FileDialogDetailedView));
-    hierarchy_panel_->renameButton()->setToolTip(rename_node_action_->text());
-    hierarchy_panel_->toggleLockButton()->setEnabled(toggle_lock_action_->isEnabled());
+    if (hierarchy_panel_->renameButton() != nullptr) {
+        hierarchy_panel_->renameButton()->setEnabled(rename_node_action_->isEnabled());
+        hierarchy_panel_->renameButton()->setIcon(style()->standardIcon(QStyle::SP_FileDialogDetailedView));
+        hierarchy_panel_->renameButton()->setToolTip(rename_node_action_->text());
+    }
+    if (hierarchy_panel_->toggleLockButton() != nullptr) {
+        hierarchy_panel_->toggleLockButton()->setEnabled(toggle_lock_action_->isEnabled());
+    }
     if (context_.documentModule().selectedNode() != nullptr) {
         const QString lockText = context_.documentModule().selectedNode()->locked ? tr("Unlock") : tr("Lock");
         const bool locked = context_.documentModule().selectedNode()->locked;
-        hierarchy_panel_->toggleLockButton()->setIcon(style()->standardIcon(locked ? QStyle::SP_DialogApplyButton : QStyle::SP_MessageBoxWarning));
-        hierarchy_panel_->toggleLockButton()->setToolTip(lockText);
+        if (hierarchy_panel_->toggleLockButton() != nullptr) {
+            hierarchy_panel_->toggleLockButton()->setIcon(style()->standardIcon(locked ? QStyle::SP_DialogApplyButton : QStyle::SP_MessageBoxWarning));
+            hierarchy_panel_->toggleLockButton()->setToolTip(lockText);
+        }
         toggle_lock_action_->setText(lockText);
     }
-    hierarchy_panel_->toggleVisibilityButton()->setEnabled(toggle_visibility_action_->isEnabled());
+    if (hierarchy_panel_->toggleVisibilityButton() != nullptr) {
+        hierarchy_panel_->toggleVisibilityButton()->setEnabled(toggle_visibility_action_->isEnabled());
+    }
     if (context_.documentModule().selectedNode() != nullptr) {
         const QString visibilityText = context_.documentModule().selectedNode()->visible ? tr("Hide") : tr("Show");
         const bool visible = context_.documentModule().selectedNode()->visible;
-        hierarchy_panel_->toggleVisibilityButton()->setIcon(style()->standardIcon(visible ? QStyle::SP_DesktopIcon : QStyle::SP_DialogCancelButton));
-        hierarchy_panel_->toggleVisibilityButton()->setToolTip(visibilityText);
+        if (hierarchy_panel_->toggleVisibilityButton() != nullptr) {
+            hierarchy_panel_->toggleVisibilityButton()->setIcon(style()->standardIcon(visible ? QStyle::SP_DesktopIcon : QStyle::SP_DialogCancelButton));
+            hierarchy_panel_->toggleVisibilityButton()->setToolTip(visibilityText);
+        }
         toggle_visibility_action_->setText(visibilityText);
     }
-    hierarchy_panel_->deleteButton()->setEnabled(delete_action_->isEnabled());
-    hierarchy_panel_->deleteButton()->setIcon(style()->standardIcon(QStyle::SP_TrashIcon));
-    hierarchy_panel_->deleteButton()->setToolTip(delete_action_->text());
+    if (hierarchy_panel_->deleteButton() != nullptr) {
+        hierarchy_panel_->deleteButton()->setEnabled(delete_action_->isEnabled());
+        hierarchy_panel_->deleteButton()->setIcon(style()->standardIcon(QStyle::SP_TrashIcon));
+        hierarchy_panel_->deleteButton()->setToolTip(delete_action_->text());
+    }
     populateHierarchyTree();
     syncHierarchySelection();
     commitInspectorFocusEdits();

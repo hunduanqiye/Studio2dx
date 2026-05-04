@@ -248,7 +248,7 @@ void MainWindow::updateInspectorPanel()
     auto handleResourceEditResult = [this](const DocumentOperationResult &result, const QString &failureTitle) {
         handleDocumentResult(result, failureTitle);
         if (result.success) {
-            updateInspectorPanel();
+            scheduleUiRefresh();
         }
     };
 
@@ -275,6 +275,29 @@ void MainWindow::updateInspectorPanel()
             }
             handleResourceEditResult(result, failureTitle);
         });
+        resourceEdit->setAtlasFrameDropHandler([this, resourceEdit, handleResourceEditResult, failureTitle](const QString &atlasPath, const QString &frameName) {
+            if (atlasPath.trimmed().isEmpty() || frameName.trimmed().isEmpty()) {
+                return;
+            }
+
+            const QString resourceFieldName = resourceEdit->property("resourceFieldName").toString().trimmed();
+            if (!supportsAtlasForResourceField(resourceFieldName)) {
+                QMessageBox::warning(this, tr("Drop Resource Failed"), tr("Target field does not support atlas frames."));
+                return;
+            }
+
+            const NodeModel *selectedNode = context_.documentModule().selectedNode();
+            if (selectedNode == nullptr) {
+                return;
+            }
+            const DocumentOperationResult result =
+                applyAtlasFrameToNodeResource(selectedNode->nodeId, resourceFieldName, atlasPath, frameName);
+            if (result.success) {
+                resourceEdit->setText(QString());
+                addRecentResourcePath(atlasPath);
+            }
+            handleResourceEditResult(result, failureTitle);
+        });
         connect(resourceEdit, &QLineEdit::editingFinished, this, [resourceEdit, submitResource, handleResourceEditResult, failureTitle]() {
             const DocumentOperationResult result = submitResource(resourceEdit->text());
             handleResourceEditResult(result, failureTitle);
@@ -282,10 +305,111 @@ void MainWindow::updateInspectorPanel()
         return resourceEdit;
     };
 
+    auto addAtlasFrameRows =
+        [this, selectedNode, &addInspectorRow](
+            const QString &resourceFieldName,
+            const QString &labelPrefix,
+            const QString &failureTitle) {
+            if (!supportsAtlasForResourceField(resourceFieldName)) {
+                return;
+            }
+
+            const QString atlasFieldName = atlasFieldNameForResourceField(resourceFieldName);
+            const QString frameFieldName = frameFieldNameForResourceField(resourceFieldName);
+            auto currentAtlasAndFrame = [this, nodeId = selectedNode->nodeId, atlasFieldName, frameFieldName]() {
+                const NodeModel *rootNode = context_.documentModule().rootNodeModel();
+                const NodeModel *node = rootNode != nullptr ? findNodeById(*rootNode, nodeId) : nullptr;
+                if (node == nullptr) {
+                    return qMakePair(QString(), QString());
+                }
+                return qMakePair(
+                    node->rawObject.value(atlasFieldName).toString(),
+                    node->rawObject.value(frameFieldName).toString());
+            };
+
+            auto *atlasEdit = new ResourceDropLineEdit(
+                inspector_panel_->contentWidget(),
+                {},
+                tr("atlas frame"),
+                {},
+                [this](const QString &message) {
+                    QMessageBox::warning(this, tr("Drop Resource Failed"), message);
+                });
+            atlasEdit->setText(selectedNode->rawObject.value(atlasFieldName).toString());
+            atlasEdit->setResourceRootPath(context_.projectModule().resourceRootPath());
+            connect(atlasEdit, &QLineEdit::editingFinished, this, [this, atlasEdit, resourceFieldName, failureTitle, currentAtlasAndFrame, nodeId = selectedNode->nodeId]() {
+                const auto atlasAndFrame = currentAtlasAndFrame();
+                const DocumentOperationResult result =
+                    applyAtlasFrameToNodeResource(nodeId, resourceFieldName, atlasEdit->text(), atlasAndFrame.second);
+                handleDocumentResult(result, failureTitle);
+                if (result.success) {
+                    scheduleUiRefresh();
+                }
+            });
+            addInspectorRow(labelPrefix + tr(" Atlas"), atlasEdit);
+
+            auto *frameEdit = new ResourceDropLineEdit(
+                inspector_panel_->contentWidget(),
+                {},
+                tr("atlas frame"),
+                {},
+                [this](const QString &message) {
+                    QMessageBox::warning(this, tr("Drop Resource Failed"), message);
+                });
+            frameEdit->setText(selectedNode->rawObject.value(frameFieldName).toString());
+            frameEdit->setResourceRootPath(context_.projectModule().resourceRootPath());
+            connect(frameEdit, &QLineEdit::editingFinished, this, [this, frameEdit, resourceFieldName, failureTitle, currentAtlasAndFrame, nodeId = selectedNode->nodeId]() {
+                const auto atlasAndFrame = currentAtlasAndFrame();
+                const DocumentOperationResult result =
+                    applyAtlasFrameToNodeResource(nodeId, resourceFieldName, atlasAndFrame.first, frameEdit->text());
+                handleDocumentResult(result, failureTitle);
+                if (result.success) {
+                    scheduleUiRefresh();
+                }
+            });
+            addInspectorRow(labelPrefix + tr(" Frame"), frameEdit);
+
+            const auto applyDroppedAtlasFrame =
+                [this, atlasEdit, frameEdit, resourceFieldName, failureTitle, nodeId = selectedNode->nodeId](
+                    const QString &atlasPath,
+                    const QString &frameName) {
+                    if (atlasPath.trimmed().isEmpty() || frameName.trimmed().isEmpty()) {
+                        return;
+                    }
+
+                    const DocumentOperationResult result =
+                        applyAtlasFrameToNodeResource(nodeId, resourceFieldName, atlasPath, frameName);
+                    handleDocumentResult(result, failureTitle);
+                    if (result.success) {
+                        atlasEdit->setText(atlasPath);
+                        frameEdit->setText(frameName);
+                        scheduleUiRefresh();
+                    }
+                };
+            atlasEdit->setAtlasFrameDropHandler(applyDroppedAtlasFrame);
+            frameEdit->setAtlasFrameDropHandler(applyDroppedAtlasFrame);
+        };
+
     auto makeInspectorResourcePreview = [this, selectedNode](const QStringList &fieldNames) -> QWidget * {
         QString fieldName;
         QString resourcePath;
+        QString atlasPath;
+        QString frameName;
         for (const QString &candidate : fieldNames) {
+            const QString atlasFieldName = atlasFieldNameForResourceField(candidate);
+            const QString frameFieldName = frameFieldNameForResourceField(candidate);
+            const QString candidateAtlas = atlasFieldName.isEmpty()
+                                               ? QString()
+                                               : selectedNode->rawObject.value(atlasFieldName).toString().trimmed();
+            const QString candidateFrame = frameFieldName.isEmpty()
+                                               ? QString()
+                                               : selectedNode->rawObject.value(frameFieldName).toString().trimmed();
+            if (!candidateAtlas.isEmpty() && !candidateFrame.isEmpty()) {
+                fieldName = candidate;
+                atlasPath = candidateAtlas;
+                frameName = candidateFrame;
+                break;
+            }
             const QString value = selectedNode->rawObject.value(candidate).toString().trimmed();
             if (!value.isEmpty()) {
                 fieldName = candidate;
@@ -294,7 +418,7 @@ void MainWindow::updateInspectorPanel()
             }
         }
 
-        if (resourcePath.isEmpty()) {
+        if (resourcePath.isEmpty() && atlasPath.isEmpty()) {
             return nullptr;
         }
 
@@ -314,7 +438,17 @@ void MainWindow::updateInspectorPanel()
         infoLabel->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
 
         QStringList infoLines;
-        infoLines << QString("%1: %2").arg(fieldName, resourcePath);
+        QString previewResourcePath = resourcePath;
+        if (!atlasPath.isEmpty()) {
+            infoLines << QString("%1Atlas: %2").arg(fieldName, atlasPath);
+            infoLines << QString("%1Frame: %2").arg(fieldName, frameName);
+            previewResourcePath = atlasTextureResourcePath(context_.projectModule().resourceRootPath(), atlasPath);
+            if (previewResourcePath.isEmpty()) {
+                infoLines << tr("atlas textureFileName unavailable");
+            }
+        } else {
+            infoLines << QString("%1: %2").arg(fieldName, resourcePath);
+        }
 
         const auto &project = context_.projectModule();
         if (!project.hasOpenProject() || !project.resourceRootAvailable()) {
@@ -325,7 +459,7 @@ void MainWindow::updateInspectorPanel()
             return container;
         }
 
-        const QString absolutePath = QDir(project.resourceRootPath()).filePath(resourcePath);
+        const QString absolutePath = QDir(project.resourceRootPath()).filePath(previewResourcePath);
         const QFileInfo fileInfo(absolutePath);
         if (!fileInfo.exists()) {
             infoLines << tr("missing: %1").arg(absolutePath);
@@ -372,6 +506,7 @@ void MainWindow::updateInspectorPanel()
                    selectedNode,
                    addInspectorRow,
                    makeImageResourceEdit,
+                   addAtlasFrameRows,
                    [&](const QString &fieldName) {
                        return makeColorEditor(selectedNode->rawObject, fieldName);
                    },
@@ -385,6 +520,7 @@ void MainWindow::updateInspectorPanel()
                    selectedNode,
                    addInspectorRow,
                    makeImageResourceEdit,
+                   addAtlasFrameRows,
                    [&](const QString &fieldName, const QString &failureTitle) {
                        return makeInsetsEditor(selectedNode->rawObject, fieldName, failureTitle);
                    },
@@ -397,6 +533,8 @@ void MainWindow::updateInspectorPanel()
     } else if (appendInspectorLayoutRows(
                    selectedNode,
                    addInspectorRow,
+                   makeImageResourceEdit,
+                   addAtlasFrameRows,
                    [&](const QString &fieldName, const QString &failureTitle) {
                        return makeInsetsEditor(selectedNode->rawObject, fieldName, failureTitle);
                    },
@@ -406,6 +544,8 @@ void MainWindow::updateInspectorPanel()
     } else if (appendInspectorScrollViewRows(
                    selectedNode,
                    addInspectorRow,
+                   makeImageResourceEdit,
+                   addAtlasFrameRows,
                    [&](const QString &fieldName, const QString &failureTitle) {
                        return makeSizeObjectEditor(selectedNode->rawObject, fieldName, failureTitle);
                    },
@@ -417,6 +557,8 @@ void MainWindow::updateInspectorPanel()
     } else if (appendInspectorLoadingBarRows(
                    selectedNode,
                    addInspectorRow,
+                   makeImageResourceEdit,
+                   addAtlasFrameRows,
                    [&](const QString &fieldName, const QString &failureTitle) {
                        return makeInsetsEditor(selectedNode->rawObject, fieldName, failureTitle);
                    },
@@ -429,6 +571,8 @@ void MainWindow::updateInspectorPanel()
     } else if (appendInspectorSliderRows(
                    selectedNode,
                    addInspectorRow,
+                   makeImageResourceEdit,
+                   addAtlasFrameRows,
                    [&](const QString &fieldName, const QString &failureTitle) {
                        return makeInsetsEditor(selectedNode->rawObject, fieldName, failureTitle);
                    },
@@ -438,6 +582,8 @@ void MainWindow::updateInspectorPanel()
     } else if (appendInspectorCheckBoxRows(
                    selectedNode,
                    addInspectorRow,
+                   makeImageResourceEdit,
+                   addAtlasFrameRows,
                    [&](const QStringList &fieldNames) {
                        return makeInspectorResourcePreview(fieldNames);
                    })) {

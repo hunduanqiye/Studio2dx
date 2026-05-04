@@ -14,6 +14,18 @@ void MainWindow::applySelectedResourceToSelectedNode()
         return;
     }
 
+    QString atlasPath;
+    QString frameName;
+    if (selectedAtlasFrame(&atlasPath, &frameName)) {
+        const DocumentOperationResult atlasResult =
+            applyAtlasFrameToNodeWithDefaultField(selectedNode->nodeId, atlasPath, frameName);
+        if (atlasResult.success) {
+            addRecentResourcePath(atlasPath);
+        }
+        handleDocumentResult(atlasResult, tr("Apply Atlas Frame Failed"));
+        return;
+    }
+
     const QString absolutePath = selectedProjectFilePath();
     if (absolutePath.isEmpty()) {
         QMessageBox::warning(this, tr("Apply Resource Failed"), tr("Select an image or plist resource first."));

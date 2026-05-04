@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QAbstractListModel>
 #include <QAbstractItemView>
 #include <QApplication>
 #include <QByteArray>
@@ -21,6 +22,7 @@
 #include <QMouseEvent>
 #include <QObject>
 #include <QPixmap>
+#include <QRegularExpression>
 #include <QSize>
 #include <QSortFilterProxyModel>
 #include <QString>
@@ -28,12 +30,14 @@
 #include <QTreeView>
 #include <QUrl>
 #include <QVariant>
+#include <QVector>
 #include <QWidget>
 
 #include <functional>
 #include <utility>
 
 #include "ui/dnd_constants.h"
+#include "ui/atlas_frame_dnd.h"
 
 namespace resource_panel_helpers
 {
@@ -181,8 +185,161 @@ protected:
             return true;
         }
 
-        return fileSystemModel->fileName(sourceIndex).contains(pattern, filterCaseSensitivity());
+        const QRegularExpression expression = filterRegularExpression();
+        if (!expression.isValid() || expression.pattern().isEmpty()) {
+            return true;
+        }
+
+        return expression.match(fileSystemModel->fileName(sourceIndex)).hasMatch();
     }
+};
+
+struct AtlasFrameListItem
+{
+    bool isBackEntry = false;
+    bool isMessageEntry = false;
+    QString displayName;
+    QString atlasResourcePath;
+    QString frameName;
+    QString tooltip;
+    QIcon icon;
+};
+
+class AtlasFrameListModel : public QAbstractListModel
+{
+public:
+    enum AtlasRoles
+    {
+        RowKindRole = Qt::UserRole + 501,
+        AtlasPathRole,
+        FrameNameRole
+    };
+
+    enum class RowKind
+    {
+        Back,
+        Frame,
+        Message
+    };
+
+    using QAbstractListModel::QAbstractListModel;
+
+    int rowCount(const QModelIndex &parent = QModelIndex()) const override
+    {
+        if (parent.isValid()) {
+            return 0;
+        }
+        return items_.size();
+    }
+
+    QVariant data(const QModelIndex &index, int role = Qt::DisplayRole) const override
+    {
+        if (!index.isValid() || index.row() < 0 || index.row() >= items_.size()) {
+            return QVariant();
+        }
+
+        const AtlasFrameListItem &item = items_.at(index.row());
+        if (role == Qt::DisplayRole) {
+            return item.displayName;
+        }
+        if (role == Qt::DecorationRole) {
+            return item.icon;
+        }
+        if (role == Qt::ToolTipRole) {
+            return item.tooltip.isEmpty() ? item.displayName : item.tooltip;
+        }
+        if (role == RowKindRole) {
+            if (item.isBackEntry) {
+                return static_cast<int>(RowKind::Back);
+            }
+            if (item.isMessageEntry) {
+                return static_cast<int>(RowKind::Message);
+            }
+            return static_cast<int>(RowKind::Frame);
+        }
+        if (role == AtlasPathRole) {
+            return item.atlasResourcePath;
+        }
+        if (role == FrameNameRole) {
+            return item.frameName;
+        }
+        return QVariant();
+    }
+
+    Qt::ItemFlags flags(const QModelIndex &index) const override
+    {
+        if (!index.isValid() || index.row() < 0 || index.row() >= items_.size()) {
+            return Qt::NoItemFlags;
+        }
+
+        const AtlasFrameListItem &item = items_.at(index.row());
+        Qt::ItemFlags flags = Qt::ItemIsSelectable | Qt::ItemIsEnabled;
+        if (!item.isBackEntry && !item.isMessageEntry) {
+            flags |= Qt::ItemIsDragEnabled;
+        }
+        return flags;
+    }
+
+    QStringList mimeTypes() const override
+    {
+        return {QString::fromUtf8(kAtlasFrameMimeType)};
+    }
+
+    QMimeData *mimeData(const QModelIndexList &indexes) const override
+    {
+        if (indexes.isEmpty()) {
+            return nullptr;
+        }
+
+        const QModelIndex index = indexes.first();
+        if (!isFrameIndex(index)) {
+            return nullptr;
+        }
+
+        AtlasFrameMimePayload payload;
+        payload.atlasPath = index.data(AtlasPathRole).toString();
+        payload.frameName = index.data(FrameNameRole).toString();
+        if (payload.atlasPath.trimmed().isEmpty() || payload.frameName.trimmed().isEmpty()) {
+            return nullptr;
+        }
+
+        auto *mimeData = new QMimeData();
+        mimeData->setData(kAtlasFrameMimeType, encodeAtlasFrameMimeData(payload));
+        mimeData->setText(QString("%1#%2").arg(payload.atlasPath, payload.frameName));
+        return mimeData;
+    }
+
+    Qt::DropActions supportedDragActions() const override
+    {
+        return Qt::CopyAction;
+    }
+
+    void setItems(QVector<AtlasFrameListItem> items)
+    {
+        beginResetModel();
+        items_ = std::move(items);
+        endResetModel();
+    }
+
+    bool isBackIndex(const QModelIndex &index) const
+    {
+        if (!index.isValid() || index.row() < 0 || index.row() >= items_.size()) {
+            return false;
+        }
+        return items_.at(index.row()).isBackEntry;
+    }
+
+    bool isFrameIndex(const QModelIndex &index) const
+    {
+        if (!index.isValid() || index.row() < 0 || index.row() >= items_.size()) {
+            return false;
+        }
+        const AtlasFrameListItem &item = items_.at(index.row());
+        return !item.isBackEntry && !item.isMessageEntry;
+    }
+
+private:
+    QVector<AtlasFrameListItem> items_;
 };
 
 class ResourceListView : public QListView
@@ -307,6 +464,34 @@ private:
 
     void startDragFromIndexes(const QModelIndexList &indexes, Qt::DropActions supportedActions)
     {
+        if (!indexes.isEmpty()) {
+            const QModelIndex firstIndex = indexes.first();
+            const QString atlasPath = firstIndex.data(AtlasFrameListModel::AtlasPathRole).toString().trimmed();
+            const QString frameName = firstIndex.data(AtlasFrameListModel::FrameNameRole).toString().trimmed();
+            if (!atlasPath.isEmpty() && !frameName.isEmpty()) {
+                AtlasFrameMimePayload payload;
+                payload.atlasPath = atlasPath;
+                payload.frameName = frameName;
+                auto *mimeData = new QMimeData();
+                mimeData->setData(kAtlasFrameMimeType, encodeAtlasFrameMimeData(payload));
+                mimeData->setText(QString("%1#%2").arg(payload.atlasPath, payload.frameName));
+
+                auto *drag = new QDrag(this);
+                drag->setMimeData(mimeData);
+                const QVariant iconData = firstIndex.data(Qt::DecorationRole);
+                if (iconData.canConvert<QIcon>()) {
+                    const QIcon icon = qvariant_cast<QIcon>(iconData);
+                    const QPixmap pixmap = icon.pixmap(QSize(48, 48));
+                    if (!pixmap.isNull()) {
+                        drag->setPixmap(pixmap);
+                        drag->setHotSpot(QPoint(pixmap.width() / 2, pixmap.height() / 2));
+                    }
+                }
+                drag->exec(Qt::CopyAction);
+                return;
+            }
+        }
+
         QList<QUrl> urls;
         QStringList textLines;
         QStringList prefabAbsolutePaths;
@@ -495,6 +680,11 @@ public:
         drop_error_handler_ = std::move(handler);
     }
 
+    void setAtlasFrameDropHandler(std::function<void(const QString &atlasPath, const QString &frameName)> handler)
+    {
+        atlas_frame_drop_handler_ = std::move(handler);
+    }
+
 protected:
     void dragEnterEvent(QDragEnterEvent *event) override
     {
@@ -518,6 +708,18 @@ protected:
 
     void dropEvent(QDropEvent *event) override
     {
+        if (event != nullptr &&
+            event->mimeData() != nullptr &&
+            event->mimeData()->hasFormat(kAtlasFrameMimeType) &&
+            atlas_frame_drop_handler_) {
+            AtlasFrameMimePayload payload;
+            if (decodeAtlasFrameMimeData(event->mimeData()->data(kAtlasFrameMimeType), &payload)) {
+                atlas_frame_drop_handler_(payload.atlasPath, payload.frameName);
+                event->acceptProposedAction();
+                return;
+            }
+        }
+
         QString errorMessage;
         const QString resourcePath = resourcePathFromMimeData(event->mimeData(), &errorMessage);
         if (resourcePath.isEmpty()) {
@@ -543,7 +745,10 @@ private:
         if (mimeData == nullptr) {
             return false;
         }
-        return mimeData->hasUrls() || mimeData->hasText() || mimeData->hasFormat("application/x-qabstractitemmodeldatalist");
+        return mimeData->hasUrls() ||
+               mimeData->hasText() ||
+               mimeData->hasFormat("application/x-qabstractitemmodeldatalist") ||
+               (atlas_frame_drop_handler_ && mimeData->hasFormat(kAtlasFrameMimeType));
     }
 
     QString resourcePathFromMimeData(const QMimeData *mimeData, QString *errorMessage) const
@@ -656,6 +861,7 @@ private:
     QString supported_resource_description_;
     std::function<void(const QString &resourcePath)> drop_handler_;
     std::function<void(const QString &message)> drop_error_handler_;
+    std::function<void(const QString &atlasPath, const QString &frameName)> atlas_frame_drop_handler_;
 
     bool isResourcePathAccepted(const QString &resourcePath) const
     {
@@ -669,6 +875,8 @@ private:
 } // namespace resource_panel_helpers
 
 using resource_panel_helpers::DirectoryOnlyProxyModel;
+using resource_panel_helpers::AtlasFrameListItem;
+using resource_panel_helpers::AtlasFrameListModel;
 using resource_panel_helpers::ResourceDirectoryTreeView;
 using resource_panel_helpers::ResourceDropLineEdit;
 using resource_panel_helpers::ResourceFileSystemModel;

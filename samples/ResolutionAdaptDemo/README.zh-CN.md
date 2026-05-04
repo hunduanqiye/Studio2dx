@@ -19,6 +19,21 @@
 
 - `res/ui/control_samples/README.zh-CN.md`
 
+## 图集示例
+
+项目内提供图集 frame 浏览与拖拽赋值样例，目录如下：
+
+- `res/ui/atlas_samples/`
+
+索引说明文件：
+
+- `res/ui/atlas_samples/README.zh-CN.md`
+
+示例图集：
+
+- `res/ui/atlas_samples/crystals.plist`
+- `res/ui/atlas_samples/crystals.png`
+
 ## 组件化样例
 
 项目内提供模板插入与实例同步样例，目录如下：
