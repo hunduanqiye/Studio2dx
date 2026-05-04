@@ -16,6 +16,8 @@ Use this file first to locate implementation context. Read the relevant headers 
 - `src/ui/resource_panel.*`: resource browser widget surface, preview area, and user-facing resource controls.
 - `src/ui/editor_widget_helpers.h`: small reusable Qt widget helpers for editor UI construction.
 - `src/ui/resource_panel_helpers.h`: resource panel path, icon, preview, and metadata helpers.
+- `src/ui/dnd_constants.h`: shared drag-and-drop MIME keys/constants.
+- `src/ui/atlas_frame_dnd.h`: atlas frame drag payload parse/build helpers.
 
 ### UI Refactor Status
 
@@ -28,6 +30,73 @@ Use this file first to locate implementation context. Read the relevant headers 
 - Resource UI and helpers: `src/ui/resource_panel.*`, `src/ui/resource_panel_helpers.h`
 - Inspector UI and property builders: `src/ui/inspector_panel.*`, `src/ui/inspector_property_builders.*`, `src/ui/main_window_inspector_*.cpp`
 - Runtime preview flow: `src/ui/runtime_preview_controller.*`
+
+### MainWindow File Index
+
+- Project/workspace lifecycle:
+- `src/ui/main_window_lifecycle.cpp`
+- `src/ui/main_window_workspace.cpp`
+- `src/ui/main_window_project_open.cpp`
+- `src/ui/main_window_project_recent.cpp`
+- `src/ui/main_window_project_settings.cpp`
+- `src/ui/main_window_project_extensions.cpp`
+- `src/ui/main_window_preferences.cpp`
+- Document I/O and export:
+- `src/ui/main_window_document_io.cpp`
+- `src/ui/main_window_document_export.cpp`
+- Node/selection/view operations:
+- `src/ui/main_window_node_ops.cpp`
+- `src/ui/main_window_selection.cpp`
+- `src/ui/main_window_view_ops.cpp`
+- `src/ui/main_window_arrange.cpp`
+- Canvas/hierarchy/output/history shell wiring:
+- `src/ui/main_window_canvas_setup.cpp`
+- `src/ui/main_window_hierarchy_dock.cpp`
+- `src/ui/main_window_hierarchy_tree.cpp`
+- `src/ui/main_window_output_history.cpp`
+- `src/ui/main_window_output_summary.cpp`
+- `src/ui/main_window_history.cpp`
+- Resource flow:
+- `src/ui/main_window_resource_core.cpp`
+- `src/ui/main_window_resource_view.cpp`
+- `src/ui/main_window_resource_dock.cpp`
+- `src/ui/main_window_resource_recent.cpp`
+- `src/ui/main_window_resource_apply.cpp`
+- `src/ui/main_window_resource_tools.cpp`
+- Animation flow:
+- `src/ui/main_window_animation.cpp`
+- `src/ui/main_window_animation_edits.cpp`
+- `src/ui/main_window_animation_playback.cpp`
+- `src/ui/main_window_animation_panel_state.cpp`
+- Inspector flow:
+- `src/ui/main_window_inspector.cpp`
+- `src/ui/main_window_inspector_dock.cpp`
+- `src/ui/main_window_inspector_core_rows.cpp`
+- `src/ui/main_window_inspector_custom_data.cpp`
+- `src/ui/main_window_inspector_favorites.cpp`
+- `src/ui/main_window_inspector_multi_select.cpp`
+- `src/ui/main_window_inspector_abnormal.cpp`
+- `src/ui/main_window_inspector_sprite_image_view.cpp`
+- `src/ui/main_window_inspector_button.cpp`
+- `src/ui/main_window_inspector_label.cpp`
+- `src/ui/main_window_inspector_layout.cpp`
+- `src/ui/main_window_inspector_scroll_view.cpp`
+- `src/ui/main_window_inspector_list_view.cpp`
+- `src/ui/main_window_inspector_page_view.cpp`
+- `src/ui/main_window_inspector_loading_bar.cpp`
+- `src/ui/main_window_inspector_slider.cpp`
+- `src/ui/main_window_inspector_checkbox.cpp`
+- `src/ui/main_window_inspector_text_field.cpp`
+- `src/ui/main_window_inspector_rich_text.cpp`
+- `src/ui/main_window_inspector_particle_system.cpp`
+- Runtime/diagnostics/menu/chrome:
+- `src/ui/main_window_runtime_preview.cpp`
+- `src/ui/main_window_diagnostics.cpp`
+- `src/ui/main_window_menu.cpp`
+- `src/ui/main_window_tools_ops.cpp`
+- `src/ui/main_window_feedback.cpp`
+- `src/ui/main_window_ui_state.cpp`
+- `src/ui/main_window_chrome.cpp`
 
 ## Project Module
 
