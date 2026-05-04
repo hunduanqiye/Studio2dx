@@ -10,6 +10,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonValue>
+#include <QRegularExpression>
 #include <QScrollArea>
 #include <QSet>
 #include <QSettings>
@@ -312,6 +313,32 @@ QJsonObject createDefaultAnimationClip()
     return clip;
 }
 
+QString normalizedAnimationCurve(const QString &curve)
+{
+    static const QSet<QString> kSupportedCurves = {
+        QStringLiteral("Linear"),
+        QStringLiteral("InSine"),
+        QStringLiteral("OutSine"),
+        QStringLiteral("InOutSine"),
+        QStringLiteral("InQuad"),
+        QStringLiteral("OutQuad"),
+        QStringLiteral("InOutQuad"),
+        QStringLiteral("InCubic"),
+        QStringLiteral("OutCubic"),
+        QStringLiteral("InOutCubic"),
+        QStringLiteral("InQuart"),
+        QStringLiteral("OutQuart"),
+        QStringLiteral("InOutQuart"),
+        QStringLiteral("InQuint"),
+        QStringLiteral("OutQuint"),
+        QStringLiteral("InOutQuint")};
+    const QString trimmedCurve = curve.trimmed();
+    if (kSupportedCurves.contains(trimmedCurve)) {
+        return trimmedCurve;
+    }
+    return QStringLiteral("Linear");
+}
+
 QJsonObject normalizedAnimationClip(const QJsonObject &source, int index)
 {
     QJsonObject clip = source;
@@ -368,7 +395,7 @@ QString timelineItemLabel(const QJsonObject &item, const QString &kind)
     return QString("Frame %1: keyframe %2 (%3)")
         .arg(frame)
         .arg(item.value("nodeName").toString(item.value("nodeId").toString()))
-        .arg(item.value("curve").toString("Linear")) +
+        .arg(normalizedAnimationCurve(item.value("curve").toString("Linear"))) +
         QString(" x:%1 y:%2 r:%3")
             .arg(properties.value("x").toDouble(0.0), 0, 'f', 1)
             .arg(properties.value("y").toDouble(0.0), 0, 'f', 1)
@@ -446,7 +473,7 @@ QJsonObject createNodeKeyframe(const NodeModel &node, int frame, const QString &
     keyframe.insert("frame", frame);
     keyframe.insert("nodeId", node.nodeId);
     keyframe.insert("nodeName", node.name);
-    keyframe.insert("curve", curve);
+    keyframe.insert("curve", normalizedAnimationCurve(curve));
     keyframe.insert("properties", properties);
     return keyframe;
 }
@@ -501,14 +528,52 @@ QJsonArray upsertKeyframe(QJsonArray keyframes, const QJsonObject &keyframe)
 double curvedProgress(const QString &curve, double t)
 {
     t = std::clamp(t, 0.0, 1.0);
-    if (curve == "Ease In") {
+    const QString normalizedCurve = normalizedAnimationCurve(curve);
+    constexpr double kPi = 3.14159265358979323846;
+    if (normalizedCurve == "InSine") {
+        return 1.0 - std::cos((t * kPi) / 2.0);
+    }
+    if (normalizedCurve == "OutSine") {
+        return std::sin((t * kPi) / 2.0);
+    }
+    if (normalizedCurve == "InOutSine") {
+        return -(std::cos(kPi * t) - 1.0) / 2.0;
+    }
+    if (normalizedCurve == "InQuad") {
         return t * t;
     }
-    if (curve == "Ease Out") {
+    if (normalizedCurve == "OutQuad") {
         return 1.0 - (1.0 - t) * (1.0 - t);
     }
-    if (curve == "Ease In Out") {
+    if (normalizedCurve == "InOutQuad") {
         return t < 0.5 ? 2.0 * t * t : 1.0 - std::pow(-2.0 * t + 2.0, 2.0) / 2.0;
+    }
+    if (normalizedCurve == "InCubic") {
+        return t * t * t;
+    }
+    if (normalizedCurve == "OutCubic") {
+        return 1.0 - std::pow(1.0 - t, 3.0);
+    }
+    if (normalizedCurve == "InOutCubic") {
+        return t < 0.5 ? 4.0 * t * t * t : 1.0 - std::pow(-2.0 * t + 2.0, 3.0) / 2.0;
+    }
+    if (normalizedCurve == "InQuart") {
+        return t * t * t * t;
+    }
+    if (normalizedCurve == "OutQuart") {
+        return 1.0 - std::pow(1.0 - t, 4.0);
+    }
+    if (normalizedCurve == "InOutQuart") {
+        return t < 0.5 ? 8.0 * t * t * t * t : 1.0 - std::pow(-2.0 * t + 2.0, 4.0) / 2.0;
+    }
+    if (normalizedCurve == "InQuint") {
+        return t * t * t * t * t;
+    }
+    if (normalizedCurve == "OutQuint") {
+        return 1.0 - std::pow(1.0 - t, 5.0);
+    }
+    if (normalizedCurve == "InOutQuint") {
+        return t < 0.5 ? 16.0 * t * t * t * t * t : 1.0 - std::pow(-2.0 * t + 2.0, 5.0) / 2.0;
     }
     return t;
 }
@@ -619,6 +684,146 @@ QString normalizeResourcePath(const QString &resourcePath)
     return normalizedPath;
 }
 
+bool isPathOutsideResourceRoot(const QString &resourcePath);
+
+bool isPlistResourcePath(const QString &resourcePath)
+{
+    return normalizeResourcePath(resourcePath).endsWith(".plist", Qt::CaseInsensitive);
+}
+
+bool supportsAtlasForResourceField(const QString &resourceFieldName)
+{
+    return resourceFieldName == "resource" ||
+           resourceFieldName == "normalResource" ||
+           resourceFieldName == "pressedResource" ||
+           resourceFieldName == "disabledResource" ||
+           resourceFieldName == "backgroundResource" ||
+           resourceFieldName == "backgroundSelectedResource" ||
+           resourceFieldName == "crossResource" ||
+           resourceFieldName == "backgroundDisabledResource" ||
+           resourceFieldName == "crossDisabledResource" ||
+           resourceFieldName == "barResource" ||
+           resourceFieldName == "progressResource" ||
+           resourceFieldName == "thumbResource";
+}
+
+QString atlasFieldNameForResourceField(const QString &resourceFieldName)
+{
+    if (!supportsAtlasForResourceField(resourceFieldName)) {
+        return QString();
+    }
+    return resourceFieldName + "Atlas";
+}
+
+QString frameFieldNameForResourceField(const QString &resourceFieldName)
+{
+    if (!supportsAtlasForResourceField(resourceFieldName)) {
+        return QString();
+    }
+    return resourceFieldName + "Frame";
+}
+
+QString atlasFieldNameForPathField(const QString &pathFieldName)
+{
+    if (supportsAtlasForResourceField(pathFieldName)) {
+        return atlasFieldNameForResourceField(pathFieldName);
+    }
+    if (pathFieldName.endsWith("Atlas")) {
+        return pathFieldName;
+    }
+    return QString();
+}
+
+QString frameFieldNameForPathField(const QString &pathFieldName)
+{
+    if (supportsAtlasForResourceField(pathFieldName)) {
+        return frameFieldNameForResourceField(pathFieldName);
+    }
+    if (pathFieldName.endsWith("Atlas")) {
+        return pathFieldName.left(pathFieldName.size() - QStringLiteral("Atlas").size()) + "Frame";
+    }
+    return QString();
+}
+
+QString textureFileNameFromPlist(const QString &plistAbsolutePath)
+{
+    QFile file(plistAbsolutePath);
+    if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        return QString();
+    }
+    const QString content = QString::fromUtf8(file.readAll());
+    file.close();
+
+    const QRegularExpression texturePattern(
+        "<key>\\s*textureFileName\\s*</key>\\s*<string>\\s*([^<]+?)\\s*</string>",
+        QRegularExpression::CaseInsensitiveOption);
+    const QRegularExpressionMatch match = texturePattern.match(content);
+    if (!match.hasMatch()) {
+        return QString();
+    }
+    return QDir::cleanPath(match.captured(1).trimmed());
+}
+
+QString atlasTextureResourcePath(const QString &resourceRootPath, const QString &atlasResourcePath)
+{
+    const QString normalizedAtlasPath = normalizeResourcePath(atlasResourcePath);
+    if (normalizedAtlasPath.isEmpty() || !isPlistResourcePath(normalizedAtlasPath)) {
+        return QString();
+    }
+
+    const QString absoluteAtlasPath = QFileInfo(QDir(resourceRootPath).filePath(normalizedAtlasPath)).absoluteFilePath();
+    const QString textureFileName = textureFileNameFromPlist(absoluteAtlasPath);
+    if (textureFileName.isEmpty()) {
+        return QString();
+    }
+
+    const QString absoluteTexturePath =
+        QFileInfo(QDir(QFileInfo(absoluteAtlasPath).absolutePath()).filePath(textureFileName)).absoluteFilePath();
+    QString textureRelativePath = QDir(resourceRootPath).relativeFilePath(absoluteTexturePath);
+    textureRelativePath = normalizeResourcePath(textureRelativePath);
+    if (textureRelativePath.isEmpty() ||
+        QDir::isAbsolutePath(textureRelativePath) ||
+        isPathOutsideResourceRoot(textureRelativePath)) {
+        return QString();
+    }
+    return textureRelativePath;
+}
+
+void appendAtlasTexturePathIfNeeded(
+    const QString &resourceRootPath,
+    const QString &normalizedPath,
+    QSet<QString> *resourcePaths)
+{
+    if (resourcePaths == nullptr || resourceRootPath.trimmed().isEmpty()) {
+        return;
+    }
+
+    if (!isPlistResourcePath(normalizedPath)) {
+        return;
+    }
+
+    const QString texturePath = atlasTextureResourcePath(resourceRootPath, normalizedPath);
+    if (!texturePath.isEmpty()) {
+        resourcePaths->insert(texturePath);
+    }
+}
+
+void appendResourceFieldWithAtlas(
+    QVector<ResourceField> *fields,
+    const QJsonObject &rawObject,
+    const QString &resourceFieldName)
+{
+    if (fields == nullptr) {
+        return;
+    }
+
+    fields->push_back({resourceFieldName, rawObject.value(resourceFieldName).toString()});
+    const QString atlasFieldName = atlasFieldNameForResourceField(resourceFieldName);
+    if (!atlasFieldName.isEmpty()) {
+        fields->push_back({atlasFieldName, rawObject.value(atlasFieldName).toString()});
+    }
+}
+
 bool isPathOutsideResourceRoot(const QString &resourcePath)
 {
     const QString normalizedPath = normalizeResourcePath(resourcePath);
@@ -670,26 +875,26 @@ QVector<ResourceField> resourceFieldsForNode(const NodeModel &node)
 {
     QVector<ResourceField> fields;
     if (node.type == "Sprite" || node.type == "ImageView") {
-        fields.push_back({"resource", node.rawObject.value("resource").toString()});
+        appendResourceFieldWithAtlas(&fields, node.rawObject, "resource");
     } else if (node.type == "Button") {
-        fields.push_back({"normalResource", node.rawObject.value("normalResource").toString()});
-        fields.push_back({"pressedResource", node.rawObject.value("pressedResource").toString()});
-        fields.push_back({"disabledResource", node.rawObject.value("disabledResource").toString()});
+        appendResourceFieldWithAtlas(&fields, node.rawObject, "normalResource");
+        appendResourceFieldWithAtlas(&fields, node.rawObject, "pressedResource");
+        appendResourceFieldWithAtlas(&fields, node.rawObject, "disabledResource");
         fields.push_back({"titleFontName", node.rawObject.value("titleFontName").toString()});
     } else if (node.type == "Layout" || node.type == "ScrollView" || node.type == "CheckBox") {
-        fields.push_back({"backgroundResource", node.rawObject.value("backgroundResource").toString()});
+        appendResourceFieldWithAtlas(&fields, node.rawObject, "backgroundResource");
         if (node.type == "CheckBox") {
-            fields.push_back({"backgroundSelectedResource", node.rawObject.value("backgroundSelectedResource").toString()});
-            fields.push_back({"crossResource", node.rawObject.value("crossResource").toString()});
-            fields.push_back({"backgroundDisabledResource", node.rawObject.value("backgroundDisabledResource").toString()});
-            fields.push_back({"crossDisabledResource", node.rawObject.value("crossDisabledResource").toString()});
+            appendResourceFieldWithAtlas(&fields, node.rawObject, "backgroundSelectedResource");
+            appendResourceFieldWithAtlas(&fields, node.rawObject, "crossResource");
+            appendResourceFieldWithAtlas(&fields, node.rawObject, "backgroundDisabledResource");
+            appendResourceFieldWithAtlas(&fields, node.rawObject, "crossDisabledResource");
         }
     } else if (node.type == "LoadingBar") {
-        fields.push_back({"resource", node.rawObject.value("resource").toString()});
+        appendResourceFieldWithAtlas(&fields, node.rawObject, "resource");
     } else if (node.type == "Slider") {
-        fields.push_back({"barResource", node.rawObject.value("barResource").toString()});
-        fields.push_back({"progressResource", node.rawObject.value("progressResource").toString()});
-        fields.push_back({"thumbResource", node.rawObject.value("thumbResource").toString()});
+        appendResourceFieldWithAtlas(&fields, node.rawObject, "barResource");
+        appendResourceFieldWithAtlas(&fields, node.rawObject, "progressResource");
+        appendResourceFieldWithAtlas(&fields, node.rawObject, "thumbResource");
     } else if (node.type == "ParticleSystem") {
         fields.push_back({"plistResource", node.rawObject.value("plistResource").toString()});
         fields.push_back({"textureResource", node.rawObject.value("textureResource").toString()});
@@ -717,6 +922,16 @@ void collectMissingResourceRefs(
         const QFileInfo resourceInfo(resourceRoot.filePath(normalizedPath));
         if (!resourceInfo.exists() || !resourceInfo.isFile()) {
             missingResources->push_back({node.nodeId, field.fieldName, normalizedPath});
+        }
+
+        if (isPlistResourcePath(normalizedPath)) {
+            const QString texturePath = atlasTextureResourcePath(resourceRoot.absolutePath(), normalizedPath);
+            if (!texturePath.isEmpty()) {
+                const QFileInfo textureInfo(resourceRoot.filePath(texturePath));
+                if (!textureInfo.exists() || !textureInfo.isFile()) {
+                    missingResources->push_back({node.nodeId, field.fieldName + ".textureFileName", texturePath});
+                }
+            }
         }
     }
 
@@ -779,6 +994,20 @@ void collectReferencedResourcePaths(const NodeModel &node, QSet<QString> *resour
     }
 }
 
+void appendAtlasTexturePathsForReferencedResources(
+    const QString &resourceRootPath,
+    QSet<QString> *resourcePaths)
+{
+    if (resourcePaths == nullptr || resourceRootPath.trimmed().isEmpty()) {
+        return;
+    }
+
+    const QSet<QString> snapshot = *resourcePaths;
+    for (const QString &relativePath : snapshot) {
+        appendAtlasTexturePathIfNeeded(resourceRootPath, normalizeResourcePath(relativePath), resourcePaths);
+    }
+}
+
 bool copyFileReplacingExisting(
     const QString &sourceFilePath,
     const QString &targetFilePath,
@@ -829,8 +1058,10 @@ PublishBundleResult copyReferencedResourcesToDirectory(
     const QString &publishRootPath)
 {
     PublishBundleResult result;
+    QSet<QString> expandedReferencedPaths = referencedPaths;
+    appendAtlasTexturePathsForReferencedResources(resourceRootPath, &expandedReferencedPaths);
 
-    for (QString relativePath : referencedPaths) {
+    for (QString relativePath : expandedReferencedPaths) {
         relativePath = normalizeResourcePath(relativePath);
         if (relativePath.isEmpty() || QDir::isAbsolutePath(relativePath) || isPathOutsideResourceRoot(relativePath)) {
             continue;

@@ -68,7 +68,6 @@ void MainWindow::onHierarchySelectionChanged()
         }
         hierarchy_panel_->deleteButton()->setEnabled(primaryNodeId != "root");
         delete_action_->setEnabled(primaryNodeId != "root");
-        updateInspectorPanel();
-        updateModuleSummary();
+        refreshUiState();
     }
 }

@@ -41,7 +41,23 @@ AnimationPanel::AnimationPanel(QWidget *parent)
     frame_spin_ = new QSpinBox(this);
     frame_spin_->setRange(0, 99999);
     curve_combo_ = new QComboBox(this);
-    curve_combo_->addItems({tr("Linear"), tr("Ease In"), tr("Ease Out"), tr("Ease In Out")});
+    curve_combo_->addItems({
+        tr("Linear"),
+        tr("InSine"),
+        tr("OutSine"),
+        tr("InOutSine"),
+        tr("InQuad"),
+        tr("OutQuad"),
+        tr("InOutQuad"),
+        tr("InCubic"),
+        tr("OutCubic"),
+        tr("InOutCubic"),
+        tr("InQuart"),
+        tr("OutQuart"),
+        tr("InOutQuart"),
+        tr("InQuint"),
+        tr("OutQuint"),
+        tr("InOutQuint")});
     timelineRow->addWidget(new QLabel(tr("Frame"), this));
     timelineRow->addWidget(frame_spin_);
     timelineRow->addWidget(curve_combo_);

@@ -181,21 +181,92 @@ KeyframeProperties propertiesFromObject(const rapidjson::Value &propertiesObject
     return result;
 }
 
+std::string normalizedAnimationCurve(const std::string &curve)
+{
+    if (curve == "Linear" ||
+        curve == "InSine" ||
+        curve == "OutSine" ||
+        curve == "InOutSine" ||
+        curve == "InQuad" ||
+        curve == "OutQuad" ||
+        curve == "InOutQuad" ||
+        curve == "InCubic" ||
+        curve == "OutCubic" ||
+        curve == "InOutCubic" ||
+        curve == "InQuart" ||
+        curve == "OutQuart" ||
+        curve == "InOutQuart" ||
+        curve == "InQuint" ||
+        curve == "OutQuint" ||
+        curve == "InOutQuint") {
+        return curve;
+    }
+    return "Linear";
+}
+
 double curvedProgress(const std::string &curve, double t)
 {
     t = clampValue(t, 0.0, 1.0);
-    if (curve == "Ease In") {
+    const std::string normalizedCurve = normalizedAnimationCurve(curve);
+
+    constexpr double kPi = 3.14159265358979323846;
+    if (normalizedCurve == "InSine") {
+        return 1.0 - std::cos((t * kPi) / 2.0);
+    }
+    if (normalizedCurve == "OutSine") {
+        return std::sin((t * kPi) / 2.0);
+    }
+    if (normalizedCurve == "InOutSine") {
+        return -(std::cos(kPi * t) - 1.0) / 2.0;
+    }
+    if (normalizedCurve == "InQuad") {
         return t * t;
     }
-    if (curve == "Ease Out") {
+    if (normalizedCurve == "OutQuad") {
         const double inv = 1.0 - t;
         return 1.0 - inv * inv;
     }
-    if (curve == "Ease In Out") {
+    if (normalizedCurve == "InOutQuad") {
         if (t < 0.5) {
             return 2.0 * t * t;
         }
         return 1.0 - std::pow(-2.0 * t + 2.0, 2.0) / 2.0;
+    }
+    if (normalizedCurve == "InCubic") {
+        return t * t * t;
+    }
+    if (normalizedCurve == "OutCubic") {
+        return 1.0 - std::pow(1.0 - t, 3.0);
+    }
+    if (normalizedCurve == "InOutCubic") {
+        if (t < 0.5) {
+            return 4.0 * t * t * t;
+        }
+        return 1.0 - std::pow(-2.0 * t + 2.0, 3.0) / 2.0;
+    }
+    if (normalizedCurve == "InQuart") {
+        return t * t * t * t;
+    }
+    if (normalizedCurve == "OutQuart") {
+        return 1.0 - std::pow(1.0 - t, 4.0);
+    }
+    if (normalizedCurve == "InOutQuart") {
+        if (t < 0.5) {
+            return 8.0 * t * t * t * t;
+        }
+        return 1.0 - std::pow(-2.0 * t + 2.0, 4.0) / 2.0;
+    }
+    if (normalizedCurve == "InQuint") {
+        return t * t * t * t * t;
+    }
+    if (normalizedCurve == "OutQuint") {
+        return 1.0 - std::pow(1.0 - t, 5.0);
+    }
+    if (normalizedCurve == "InOutQuint") {
+        if (t < 0.5) {
+            return 16.0 * t * t * t * t * t;
+        }
+        return 1.0 - std::pow(-2.0 * t + 2.0, 5.0) / 2.0;
     }
     return t;
 }
@@ -306,7 +377,7 @@ bool parseAnimationClipsFromDocument(const rapidjson::Document &document, std::v
                 if (keyframe.nodeId.empty()) {
                     continue;
                 }
-                keyframe.curve = stringValue(value, "curve", "Linear");
+                keyframe.curve = normalizedAnimationCurve(stringValue(value, "curve", "Linear"));
                 if (const rapidjson::Value *properties = objectValue(value, "properties")) {
                     keyframe.properties = propertiesFromObject(*properties);
                 } else if (const rapidjson::Value *transform = objectValue(value, "transform")) {

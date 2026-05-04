@@ -96,6 +96,8 @@ cocoseditor::UIAnimationPlayer* createAnimationPlayer(
 播放器行为：
 
 - 不自动播放；由宿主显式调用 `play(...)`
+- `play(...)` 后默认自动推进帧（播放器内部 update 驱动）
+- 可通过 `setAutoAdvanceEnabled(false)` 切换为手动推进模式，再由宿主调用 `advance(dt)`
 - 支持 `play/pause/resume/stop/seek`
 - 支持按 `clipIndex` 或 `clipName` 播放
 - 支持 `setEventCallback` 接收 `events` 轨道事件
@@ -182,6 +184,13 @@ cocoseditor::UIAnimationPlayer* createAnimationPlayer(
 - 不支持锚点设置的节点可忽略，不作为失败条件
 
 ## 控件专有属性第一版
+
+### 图集帧加载规则
+
+- 为兼容 `formatVersion = 1`，图片字段继续保留直接路径字段 `xxx`，并允许并行字段 `xxxAtlas/xxxFrame`。
+- 当 `xxxAtlas` 与 `xxxFrame` 同时非空时，运行时优先按图集帧加载（`TextureResType::PLIST`）。
+- 当图集帧不可用（plist 缺失、frame 不存在）时，回退尝试直接字段 `xxx`。
+- 图集帧支持范围与图片字段一致：`resource`、`normalResource`、`pressedResource`、`disabledResource`、`backgroundResource`、`backgroundSelectedResource`、`crossResource`、`backgroundDisabledResource`、`crossDisabledResource`、`barResource`、`progressResource`、`thumbResource`。
 
 ### `Sprite`
 
@@ -479,6 +488,13 @@ cocoseditor::UIAnimationPlayer* createAnimationPlayer(
 - `Label.fontName`
 - `Button.titleFontName`
 
+对支持图集帧的图片字段，还允许并行字段：
+
+- `*.xxxAtlas`（plist 路径）
+- `*.xxxFrame`（frame 名称）
+
+其中 `xxxFrame` 不是文件路径，不参与文件存在性校验；`xxxAtlas` 仍按资源路径规则校验。
+
 对于字体字段，若路径不存在，按字体加载失败处理，而不是作为页面整体失败。
 
 ## 错误处理第一版
@@ -598,5 +614,7 @@ cocoseditor::UIAnimationPlayer* createAnimationPlayer(
 - The preview host sets `FileUtils` search paths (at least resource root and snapshot directory) before calling `loadFromJson(path)`.
 - Runtime preview may set a frame/window size (`frameWidth`/`frameHeight`) that differs from JSON `designResolution` to simulate different device resolutions. This frame size is preview-host configuration only and is not persisted into editor JSON.
 - Runtime preview host may sample and play editor `animations` data after `loadFromJson(path)` returns, for preview-only validation. This playback behavior belongs to the preview host, not the runtime loader contract.
+- Runtime preview host curve sampling supports the editor baseline DoTween set: `Linear`、`InSine`、`OutSine`、`InOutSine`、`InQuad`、`OutQuad`、`InOutQuad`、`InCubic`、`OutCubic`、`InOutCubic`、`InQuart`、`OutQuart`、`InOutQuart`、`InQuint`、`OutQuint`、`InOutQuint`.
+- When runtime preview reads legacy or unknown curve strings (for example `Ease In` / `Ease Out` / `Ease In Out`), it must fall back to `Linear` instead of failing playback.
 - `loadFromJson(path)` remains the runtime loading entry point and keeps the single-argument API contract in preview mode.
 - Runtime preview host may create and drive `UIAnimationPlayer` after `loadFromJson(path)` returns. Loader contract remains static and single-argument.

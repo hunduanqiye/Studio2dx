@@ -7,6 +7,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonParseError>
+#include <QSet>
 #include <utility>
 
 #include "modules/document/document_state.h"
@@ -45,10 +46,50 @@ QJsonObject createPaddingObject()
 
 QJsonArray normalizedAnimations(const QJsonArray &source)
 {
+    static const QSet<QString> kSupportedCurves = {
+        QStringLiteral("Linear"),
+        QStringLiteral("InSine"),
+        QStringLiteral("OutSine"),
+        QStringLiteral("InOutSine"),
+        QStringLiteral("InQuad"),
+        QStringLiteral("OutQuad"),
+        QStringLiteral("InOutQuad"),
+        QStringLiteral("InCubic"),
+        QStringLiteral("OutCubic"),
+        QStringLiteral("InOutCubic"),
+        QStringLiteral("InQuart"),
+        QStringLiteral("OutQuart"),
+        QStringLiteral("InOutQuart"),
+        QStringLiteral("InQuint"),
+        QStringLiteral("OutQuint"),
+        QStringLiteral("InOutQuint")};
+    const auto normalizeCurve = [](const QString &curve) {
+        const QString trimmed = curve.trimmed();
+        return kSupportedCurves.contains(trimmed) ? trimmed : QStringLiteral("Linear");
+    };
+
+    const auto normalizeKeyframes = [&normalizeCurve](const QJsonArray &sourceKeyframes) {
+        QJsonArray keyframes;
+        for (const QJsonValue &keyframeValue : sourceKeyframes) {
+            if (!keyframeValue.isObject()) {
+                continue;
+            }
+
+            QJsonObject keyframe = keyframeValue.toObject();
+            keyframe.insert("curve", normalizeCurve(keyframe.value("curve").toString("Linear")));
+            keyframes.push_back(keyframe);
+        }
+        return keyframes;
+    };
+
     QJsonArray animations;
     for (const QJsonValue &value : source) {
         if (value.isObject()) {
-            animations.push_back(value.toObject());
+            QJsonObject animation = value.toObject();
+            if (animation.value("keyframes").isArray()) {
+                animation.insert("keyframes", normalizeKeyframes(animation.value("keyframes").toArray()));
+            }
+            animations.push_back(animation);
         }
     }
     return animations;
@@ -89,17 +130,29 @@ QStringList resourceFieldNames()
 {
     return {
         "resource",
+        "resourceAtlas",
         "normalResource",
+        "normalResourceAtlas",
         "pressedResource",
+        "pressedResourceAtlas",
         "disabledResource",
+        "disabledResourceAtlas",
         "backgroundResource",
+        "backgroundResourceAtlas",
         "backgroundSelectedResource",
+        "backgroundSelectedResourceAtlas",
         "crossResource",
+        "crossResourceAtlas",
         "backgroundDisabledResource",
+        "backgroundDisabledResourceAtlas",
         "crossDisabledResource",
+        "crossDisabledResourceAtlas",
         "barResource",
+        "barResourceAtlas",
         "progressResource",
+        "progressResourceAtlas",
         "thumbResource",
+        "thumbResourceAtlas",
         "plistResource",
         "textureResource"};
 }
@@ -310,17 +363,19 @@ DocumentOperationResult DocumentStorage::save(const QString &filePath, const Doc
     designResolution.insert("width", state.designWidth);
     designResolution.insert("height", state.designHeight);
 
+    const QJsonArray normalizedOutputAnimations = normalizedAnimations(state.animations);
+
     QJsonObject object;
     object.insert("formatVersion", state.formatVersion);
     object.insert("rootNode", state.rootNode);
     if (state.assetKind == DocumentAssetKind::Prefab) {
         object.insert("type", "Prefab");
         object.insert("name", state.assetName.isEmpty() ? QFileInfo(fileInfo.absoluteFilePath()).completeBaseName() : state.assetName);
-        object.insert("animations", state.animations);
+        object.insert("animations", normalizedOutputAnimations);
         object.insert("designResolution", designResolution);
     } else {
         object.insert("designResolution", designResolution);
-        object.insert("animations", state.animations);
+        object.insert("animations", normalizedOutputAnimations);
     }
 
     QFile file(fileInfo.absoluteFilePath());

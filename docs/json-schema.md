@@ -93,7 +93,9 @@ Prefab 的 `animations` 含义与文档级 `animations` 完全一致，但归属
 | `frame` | `number` | 是 | `0` | 关键帧所在帧 |
 | `nodeId` | `string` | 是 | 无 | 绑定节点 ID |
 | `nodeName` | `string` | 否 | `nodeId` | 记录时的节点名，便于面板显示 |
-| `curve` | `string` | 否 | `"Linear"` | 到下一关键帧的插值曲线，允许 `"Linear"`、`"Ease In"`、`"Ease Out"`、`"Ease In Out"` |
+| `curve` | `string` | 否 | `"Linear"` | 到下一关键帧的插值曲线，允许 `"Linear"`、`"InSine"`、`"OutSine"`、`"InOutSine"`、`"InQuad"`、`"OutQuad"`、`"InOutQuad"`、`"InCubic"`、`"OutCubic"`、`"InOutCubic"`、`"InQuart"`、`"OutQuart"`、`"InOutQuart"`、`"InQuint"`、`"OutQuint"`、`"InOutQuint"` |
+
+`curve` 存储值统一使用 DoTween 风格英文枚举名（不带 `Ease.` 前缀）。读取到旧值（如 `"Ease In"`、`"Ease Out"`、`"Ease In Out"`）或未知字符串时，按 `"Linear"` 回退处理。
 | `properties` | `object` | 是 | 无 | 关键帧属性快照 |
 
 `properties` 当前支持：
@@ -506,6 +508,34 @@ Prefab 插入文档后，编辑器可在节点 `customData` 中写入实例绑�
 | `plistResource` | `string` | 否 | `""` | 粒子配置资源（建议 `.plist`） |
 | `textureResource` | `string` | 否 | `""` | 粒子贴图资源（图片资源） |
 | `autoRemoveOnFinish` | `boolean` | 否 | `false` | 播放结束后是否自动移除 |
+
+## 图集帧并行字段
+
+为保持 `formatVersion = 1` 与旧文件兼容，图集引用使用并行字段，不替换原有资源字符串字段。
+
+- 对任一图片资源字段 `xxx`，可选新增：
+- `xxxAtlas`：图集 plist 路径（相对 `resourceRoot`）
+- `xxxFrame`：图集内 frame 名称（非路径）
+
+当前支持并行图集字段的资源键：
+
+- `resource`
+- `normalResource`
+- `pressedResource`
+- `disabledResource`
+- `backgroundResource`
+- `backgroundSelectedResource`
+- `crossResource`
+- `backgroundDisabledResource`
+- `crossDisabledResource`
+- `barResource`
+- `progressResource`
+- `thumbResource`
+
+运行时选择规则：
+
+- 当 `xxxAtlas` 与 `xxxFrame` 都非空时，优先按图集帧加载。
+- 否则回退到 `xxx` 直接资源路径。
 
 ## 默认值与回退规则
 

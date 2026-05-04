@@ -167,7 +167,7 @@ void AnimationEditorController::wirePanelSignals()
             }
             QJsonObject keyframe = value.toObject();
             if (keyframe.value("nodeId").toString() == nodeId && keyframe.value("frame").toInt(0) == frame) {
-                keyframe.insert("curve", curve);
+                keyframe.insert("curve", normalizedAnimationCurve(curve));
             }
             keyframes.push_back(keyframe);
         }
