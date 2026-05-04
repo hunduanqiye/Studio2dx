@@ -9,6 +9,14 @@ This repository includes or references third-party code and assets.
 - Integration mode: Git submodule
 - License files: see `third_party/cocos2d-x/licenses/` and related files in that submodule.
 
+## Qt
+
+- Dependency: Qt 6 (framework/toolchain dependency)
+- Project license compatibility: this repository is MIT-licensed, while Qt remains under its own license terms.
+- Common open-source distribution mode: Qt under LGPL (for eligible modules) with dynamic linking.
+- Distributor obligations: include Qt license notices/texts, keep user replacement/relink rights for LGPL components, and avoid shipping GPL-only Qt modules unless your distribution is GPL-compatible.
+- If LGPL/GPL obligations cannot be met, use a Qt commercial license.
+
 ## Sample Assets
 
 - Path: `samples/ResolutionAdaptDemo/res/ui/`
