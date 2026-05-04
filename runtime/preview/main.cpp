@@ -385,6 +385,7 @@ private:
         animation_player_ = cocoseditor::createAnimationPlayer(loaded_root_, jsonPath);
         if (animation_player_ != nullptr) {
             loaded_root_->addChild(animation_player_);
+            animation_player_->setAutoAdvanceEnabled(false);
             animation_player_->setEventCallback([](const cocoseditor::UIAnimationEvent &event) {
                 CCLOG(
                     "[RuntimePreview][Info] Animation event clip=%s frame=%d name=%s payload=%s",

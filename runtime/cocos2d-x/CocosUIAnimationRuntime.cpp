@@ -122,6 +122,7 @@ struct AnimationRuntimeState
     int lastFrameApplied = -1;
     double playbackAccumulatedMs = 0.0;
     double frameDurationMs = 1000.0 / 60.0;
+    bool autoAdvanceEnabled = true;
     UIAnimationPlayer::EventCallback eventCallback;
 };
 
@@ -581,6 +582,11 @@ bool UIAnimationPlayer::play(int clipIndex, bool loop)
     state->lastFrameApplied = 0;
     state->playbackAccumulatedMs = 0.0;
     state->frameDurationMs = 1000.0 / static_cast<double>(state->clips.at(bounded).fps);
+    if (state->autoAdvanceEnabled) {
+        scheduleUpdate();
+    } else {
+        unscheduleUpdate();
+    }
     applyAnimationFrame(state, state->playbackFrame, false);
     return true;
 }
@@ -601,20 +607,28 @@ bool UIAnimationPlayer::play(const std::string &clipName, bool loop)
 
 void UIAnimationPlayer::pause()
 {
+    cocos2d::Node::pause();
+
     AnimationRuntimeState *state = stateFor(this);
     if (state == nullptr || !state->playing) {
         return;
     }
     state->paused = true;
+    unscheduleUpdate();
 }
 
 void UIAnimationPlayer::resume()
 {
+    cocos2d::Node::resume();
+
     AnimationRuntimeState *state = stateFor(this);
     if (state == nullptr || !state->playing) {
         return;
     }
     state->paused = false;
+    if (state->autoAdvanceEnabled) {
+        scheduleUpdate();
+    }
 }
 
 void UIAnimationPlayer::stop(bool resetToBaseState)
@@ -629,6 +643,7 @@ void UIAnimationPlayer::stop(bool resetToBaseState)
     state->playbackFrame = 0;
     state->lastFrameApplied = -1;
     state->playbackAccumulatedMs = 0.0;
+    unscheduleUpdate();
     if (resetToBaseState) {
         resetNodesToBaseState(*state);
     }
@@ -690,6 +705,38 @@ void UIAnimationPlayer::setEventCallback(EventCallback callback)
         return;
     }
     state->eventCallback = std::move(callback);
+}
+
+void UIAnimationPlayer::setAutoAdvanceEnabled(bool enabled)
+{
+    AnimationRuntimeState *state = stateFor(this);
+    if (state == nullptr) {
+        return;
+    }
+
+    state->autoAdvanceEnabled = enabled;
+    if (!enabled) {
+        unscheduleUpdate();
+        return;
+    }
+
+    if (state->playing && !state->paused) {
+        scheduleUpdate();
+    }
+}
+
+bool UIAnimationPlayer::isAutoAdvanceEnabled() const
+{
+    const AnimationRuntimeState *state = stateFor(this);
+    if (state == nullptr) {
+        return false;
+    }
+    return state->autoAdvanceEnabled;
+}
+
+void UIAnimationPlayer::update(float dt)
+{
+    advance(dt);
 }
 
 void UIAnimationPlayer::advance(float dt)

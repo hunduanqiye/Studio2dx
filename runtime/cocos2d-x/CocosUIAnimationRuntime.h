@@ -34,6 +34,8 @@ public:
     void stop(bool resetToBaseState = true);
     bool seek(int frame);
     void advance(float dt);
+    void setAutoAdvanceEnabled(bool enabled);
+    bool isAutoAdvanceEnabled() const;
 
     bool isPlaying() const;
     bool isPaused() const;
@@ -46,5 +48,6 @@ public:
 private:
     UIAnimationPlayer() = default;
     bool initWithConfig(cocos2d::Node *rootNode, const std::string &jsonPath);
+    void update(float dt) override;
 };
 }
