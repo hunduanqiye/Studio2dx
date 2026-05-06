@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(CocosEditor VERSION 0.1.0 LANGUAGES CXX)
+project(Studio2dx VERSION 0.1.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -14,7 +14,7 @@ find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets)
 
 qt_standard_project_setup()
 
-qt_add_executable(CocosEditor
+qt_add_executable(Studio2dx
     WIN32
     src/main.cpp
     src/app/application_context.h
@@ -127,39 +127,39 @@ qt_add_executable(CocosEditor
 )
 
 option(
-    COCOSEDITOR_ENABLE_RUNTIME_PREVIEW
+    Studio2dx_ENABLE_RUNTIME_PREVIEW
     "Build standalone cocos2d-x runtime preview executable when cocos2d-x source is available."
     ON
 )
 set(
-    COCOSEDITOR_COCOS2DX_DIR
+    Studio2dx_COCOS2DX_DIR
     "${CMAKE_CURRENT_SOURCE_DIR}/third_party/cocos2d-x"
     CACHE PATH
     "Path to cocos2d-x source tree used by runtime preview."
 )
 
-target_link_libraries(CocosEditor
+target_link_libraries(Studio2dx
     PRIVATE
         Qt6::Core
         Qt6::Gui
         Qt6::Widgets
 )
 
-target_include_directories(CocosEditor
+target_include_directories(Studio2dx
     PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/src
 )
 
-set_target_properties(CocosEditor PROPERTIES
-    OUTPUT_NAME "CocosEditor"
+set_target_properties(Studio2dx PROPERTIES
+    OUTPUT_NAME "Studio2dx"
 )
 
-if (COCOSEDITOR_ENABLE_RUNTIME_PREVIEW)
+if (Studio2dx_ENABLE_RUNTIME_PREVIEW)
     if (WIN32 AND NOT MSVC)
         message(STATUS "Runtime preview disabled: selected cocos2d-x source requires MSVC on Windows, current compiler is not MSVC.")
-    elseif (EXISTS "${COCOSEDITOR_COCOS2DX_DIR}/CMakeLists.txt")
+    elseif (EXISTS "${Studio2dx_COCOS2DX_DIR}/CMakeLists.txt")
         add_subdirectory(
-            "${COCOSEDITOR_COCOS2DX_DIR}"
+            "${Studio2dx_COCOS2DX_DIR}"
             "${CMAKE_BINARY_DIR}/third_party/cocos2d-x"
             EXCLUDE_FROM_ALL
         )
@@ -173,7 +173,7 @@ if (COCOSEDITOR_ENABLE_RUNTIME_PREVIEW)
         endforeach ()
 
         if (_cocos_target STREQUAL "")
-            message(FATAL_ERROR "Unable to find a cocos2d-x library target after adding ${COCOSEDITOR_COCOS2DX_DIR}.")
+            message(FATAL_ERROR "Unable to find a cocos2d-x library target after adding ${Studio2dx_COCOS2DX_DIR}.")
         endif ()
 
         add_executable(CocosRuntimePreview
@@ -187,8 +187,8 @@ if (COCOSEDITOR_ENABLE_RUNTIME_PREVIEW)
         target_include_directories(CocosRuntimePreview
             PRIVATE
                 ${CMAKE_CURRENT_SOURCE_DIR}
-                ${COCOSEDITOR_COCOS2DX_DIR}/external
-                ${COCOSEDITOR_COCOS2DX_DIR}/external/rapidjson/include
+                ${Studio2dx_COCOS2DX_DIR}/external
+                ${Studio2dx_COCOS2DX_DIR}/external/rapidjson/include
         )
 
         target_link_libraries(CocosRuntimePreview
@@ -200,7 +200,7 @@ if (COCOSEDITOR_ENABLE_RUNTIME_PREVIEW)
             OUTPUT_NAME "CocosRuntimePreview"
         )
     else ()
-        message(STATUS "Runtime preview disabled: cocos2d-x source tree not found at ${COCOSEDITOR_COCOS2DX_DIR}.")
+        message(STATUS "Runtime preview disabled: cocos2d-x source tree not found at ${Studio2dx_COCOS2DX_DIR}.")
     endif ()
 endif ()
 
@@ -215,8 +215,8 @@ if (WIN32)
         get_filename_component(_qt_bin_dir "${_qt_core_location}" DIRECTORY)
         set(_windeployqt "${_qt_bin_dir}/windeployqt.exe")
         if (EXISTS "${_windeployqt}")
-            add_custom_command(TARGET CocosEditor POST_BUILD
-                COMMAND "${_windeployqt}" --no-translations --no-opengl-sw --$<IF:$<CONFIG:Debug>,debug,release> "$<TARGET_FILE:CocosEditor>"
+            add_custom_command(TARGET Studio2dx POST_BUILD
+                COMMAND "${_windeployqt}" --no-translations --no-opengl-sw --$<IF:$<CONFIG:Debug>,debug,release> "$<TARGET_FILE:Studio2dx>"
                 COMMENT "Deploying Qt runtime with windeployqt"
                 VERBATIM
             )

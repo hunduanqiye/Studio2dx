@@ -27,20 +27,20 @@ function Add-PathIfExists {
 function Resolve-QtRoot {
     param([string]$ConfiguredQtRoot)
 
-    if ($env:COCOSEDITOR_QT_ROOT) {
-        return $env:COCOSEDITOR_QT_ROOT
+    if ($env:Studio2dx_QT_ROOT) {
+        return $env:Studio2dx_QT_ROOT
     }
 
     if (-not [string]::IsNullOrWhiteSpace($ConfiguredQtRoot)) {
         return $ConfiguredQtRoot
     }
 
-    throw "Qt root is not configured. Pass -QtRoot or set COCOSEDITOR_QT_ROOT."
+    throw "Qt root is not configured. Pass -QtRoot or set Studio2dx_QT_ROOT."
 }
 
 function Resolve-VsDevCmd {
-    if ($env:COCOSEDITOR_VSDEVCMD) {
-        return $env:COCOSEDITOR_VSDEVCMD
+    if ($env:Studio2dx_VSDEVCMD) {
+        return $env:Studio2dx_VSDEVCMD
     }
 
     # Prefer vswhere for portable detection on public/open-source environments.
@@ -78,8 +78,8 @@ function Resolve-QtBaseDir {
 function Resolve-MingwBin {
     param([string]$QtBaseDir)
 
-    if ($env:COCOSEDITOR_MINGW_BIN) {
-        return $env:COCOSEDITOR_MINGW_BIN
+    if ($env:Studio2dx_MINGW_BIN) {
+        return $env:Studio2dx_MINGW_BIN
     }
 
     $candidate = Get-ChildItem (Join-Path $QtBaseDir "Tools") -Directory -Filter "mingw*_64" -ErrorAction SilentlyContinue |
@@ -96,8 +96,8 @@ function Resolve-MingwBin {
 function Resolve-NinjaBin {
     param([string]$QtBaseDir)
 
-    if ($env:COCOSEDITOR_NINJA_BIN) {
-        return $env:COCOSEDITOR_NINJA_BIN
+    if ($env:Studio2dx_NINJA_BIN) {
+        return $env:Studio2dx_NINJA_BIN
     }
 
     $candidate = Join-Path $QtBaseDir "Tools/Ninja"
@@ -111,8 +111,8 @@ function Resolve-NinjaBin {
 function Resolve-CMakeBin {
     param([string]$QtBaseDir)
 
-    if ($env:COCOSEDITOR_CMAKE_BIN) {
-        return $env:COCOSEDITOR_CMAKE_BIN
+    if ($env:Studio2dx_CMAKE_BIN) {
+        return $env:Studio2dx_CMAKE_BIN
     }
 
     $candidate = Join-Path $QtBaseDir "Tools/CMake_64/bin"
@@ -157,7 +157,7 @@ if ($Mode -eq "Auto") {
 if ($resolvedMode -eq "Msvc") {
     $vsDevCmd = Resolve-VsDevCmd
     if (-not $vsDevCmd) {
-        throw "VS Dev Command script not found. Set COCOSEDITOR_VSDEVCMD or install Visual Studio Build Tools."
+        throw "VS Dev Command script not found. Set Studio2dx_VSDEVCMD or install Visual Studio Build Tools."
     }
 
     if ($resolvedQtRoot -notmatch "msvc") {

@@ -13,9 +13,9 @@ Thanks for contributing.
 1. Initialize submodules:
    `git submodule update --init --recursive`
 2. Set Qt path:
-   `set COCOSEDITOR_QT_ROOT=<QT_ROOT>` (Windows `cmd`)
+   `set Studio2dx_QT_ROOT=<QT_ROOT>` (Windows `cmd`)
    or
-   `$env:COCOSEDITOR_QT_ROOT = '<QT_ROOT>'` (PowerShell)
+   `$env:Studio2dx_QT_ROOT = '<QT_ROOT>'` (PowerShell)
 3. Build:
    `.\build.ps1`
 

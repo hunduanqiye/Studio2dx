@@ -13,7 +13,7 @@ void MainWindow::updateWindowTitle()
     const auto &project = context_.projectModule();
     const auto &document = context_.documentModule();
     QStringList segments;
-    segments << "CocosEditor";
+    segments << "Studio2dx";
 
     if (project.hasOpenProject()) {
         segments << project.projectName();

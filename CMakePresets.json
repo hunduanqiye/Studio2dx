@@ -9,13 +9,13 @@
     {
       "name": "x64-debug",
       "displayName": "x64 Debug (Qt6 msvc2022_64)",
-      "description": "Configure with Qt6 from COCOSEDITOR_QT_ROOT for Visual Studio debugging.",
+      "description": "Configure with Qt6 from Studio2dx_QT_ROOT for Visual Studio debugging.",
       "generator": "Ninja",
       "binaryDir": "${sourceDir}/out/build/${presetName}",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
-        "CMAKE_PREFIX_PATH": "$env{COCOSEDITOR_QT_ROOT}",
-        "Qt6_DIR": "$env{COCOSEDITOR_QT_ROOT}/lib/cmake/Qt6"
+        "CMAKE_PREFIX_PATH": "$env{Studio2dx_QT_ROOT}",
+        "Qt6_DIR": "$env{Studio2dx_QT_ROOT}/lib/cmake/Qt6"
       }
     }
   ],

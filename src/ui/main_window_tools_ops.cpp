@@ -33,7 +33,7 @@ void MainWindow::createPackageEntry()
     if (!QFileInfo::exists(packageScriptPath)) {
         QFile file(packageScriptPath);
         if (file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
-            file.write("param([string]$BuildDir = \"build\", [string]$OutputDir = \"dist\")\nWrite-Host \"Package CocosEditor using $BuildDir into $OutputDir.\"\n");
+            file.write("param([string]$BuildDir = \"build\", [string]$OutputDir = \"dist\")\nWrite-Host \"Package Studio2dx using $BuildDir into $OutputDir.\"\n");
             file.close();
         }
     }
@@ -52,7 +52,7 @@ void MainWindow::runReleaseCheck()
     checks << tr("build.ps1: %1").arg(QFileInfo::exists(workspaceScriptPath("build.ps1")) ? tr("pass") : tr("missing"));
     checks << tr("package.ps1: %1").arg(QFileInfo::exists(workspaceScriptPath("package.ps1")) ? tr("pass") : tr("missing"));
     checks << tr("Built executable: %1")
-                  .arg(QFileInfo::exists(QDir(QCoreApplication::applicationDirPath()).filePath("CocosEditor.exe"))
+                  .arg(QFileInfo::exists(QDir(QCoreApplication::applicationDirPath()).filePath("Studio2dx.exe"))
                            ? tr("pass")
                            : tr("missing"));
 

@@ -13,7 +13,7 @@ git submodule update --init --recursive
 2. 设置 Qt 路径（必需）：
 
 ```powershell
-$env:COCOSEDITOR_QT_ROOT = '<QT_ROOT>'
+$env:Studio2dx_QT_ROOT = '<QT_ROOT>'
 ```
 
 3. 构建与运行：
@@ -45,11 +45,11 @@ $env:COCOSEDITOR_QT_ROOT = '<QT_ROOT>'
 
 可选环境变量：
 
-- `COCOSEDITOR_QT_ROOT`
-- `COCOSEDITOR_VSDEVCMD`
-- `COCOSEDITOR_CMAKE_BIN`
-- `COCOSEDITOR_NINJA_BIN`
-- `COCOSEDITOR_MINGW_BIN`
+- `Studio2dx_QT_ROOT`
+- `Studio2dx_VSDEVCMD`
+- `Studio2dx_CMAKE_BIN`
+- `Studio2dx_NINJA_BIN`
+- `Studio2dx_MINGW_BIN`
 
 ## 当前范围
 

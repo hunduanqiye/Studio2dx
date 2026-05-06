@@ -271,15 +271,15 @@ void MainWindow::setupMenus()
     window_menu_->addSeparator();
 
     help_menu_->addAction(tr("About"), [this]() {
-        showPlaceholderMessage("CocosEditor skeleton is running. Core editor features come next.");
+        showPlaceholderMessage("Studio2dx skeleton is running. Core editor features come next.");
     });
 
     connect(toggle_favorite_project_action_, &QAction::triggered, this, &MainWindow::toggleCurrentProjectFavorite);
     refreshRecentProjectsMenu();
     refreshFavoriteProjectsMenu();
 
-    describeAction(new_project_action_, tr("Create a new CocosEditor project."));
-    describeAction(open_project_action_, tr("Open an existing CocosEditor project."));
+    describeAction(new_project_action_, tr("Create a new Studio2dx project."));
+    describeAction(open_project_action_, tr("Open an existing Studio2dx project."));
     describeAction(new_ui_action_, tr("Create a new Scene/UI document in the open project."));
     describeAction(open_ui_action_, tr("Open a Scene/UI document from the open project."));
     describeAction(save_action_, tr("Save the current Scene/UI document."));

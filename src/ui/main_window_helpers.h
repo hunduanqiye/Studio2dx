@@ -1,4 +1,4 @@
-﻿#pragma once
+#pragma once
 
 #include <QByteArray>
 #include <QCoreApplication>
@@ -48,7 +48,7 @@ namespace
 {
 bool safeModeEnabled()
 {
-    const QString value = qEnvironmentVariable("COCOSEDITOR_SAFE_MODE").trimmed().toLower();
+    const QString value = qEnvironmentVariable("Studio2dx_SAFE_MODE").trimmed().toLower();
     return value == "1" || value == "true" || value == "yes" || value == "on";
 }
 
@@ -84,9 +84,9 @@ bool isProtectedProjectPath(
     }
 
     const QString relativePath = QDir(normalizedProjectRoot).relativeFilePath(normalizedPath);
-    if (relativePath == ".cocoseditor" ||
-        relativePath.startsWith(".cocoseditor/") ||
-        relativePath.startsWith(".cocoseditor\\")) {
+    if (relativePath == ".Studio2dx" ||
+        relativePath.startsWith(".Studio2dx/") ||
+        relativePath.startsWith(".Studio2dx\\")) {
         return true;
     }
 

@@ -88,7 +88,7 @@ ProjectOperationResult ProjectModule::createProject(const QString &projectRootPa
     const QString absoluteRootPath = rootInfo.absoluteFilePath();
     const QString configPath = ProjectConfigStore::configFilePath(absoluteRootPath);
     if (QFileInfo::exists(configPath)) {
-        return makeFailureResult("This directory is already a CocosEditor project. Use Open Project instead.");
+        return makeFailureResult("This directory is already a Studio2dx project. Use Open Project instead.");
     }
 
     const QStringList requiredDirectories = {

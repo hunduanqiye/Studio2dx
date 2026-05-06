@@ -26,15 +26,15 @@ function Add-PathIfExists {
 function Resolve-QtRoot {
     param([string]$ConfiguredQtRoot)
 
-    if ($env:COCOSEDITOR_QT_ROOT) {
-        return $env:COCOSEDITOR_QT_ROOT
+    if ($env:Studio2dx_QT_ROOT) {
+        return $env:Studio2dx_QT_ROOT
     }
 
     if (-not [string]::IsNullOrWhiteSpace($ConfiguredQtRoot)) {
         return $ConfiguredQtRoot
     }
 
-    throw "Qt root is not configured. Pass -QtRoot or set COCOSEDITOR_QT_ROOT."
+    throw "Qt root is not configured. Pass -QtRoot or set Studio2dx_QT_ROOT."
 }
 
 function Resolve-QtBaseDir {
@@ -46,8 +46,8 @@ function Resolve-QtBaseDir {
 function Resolve-MingwBin {
     param([string]$QtBaseDir)
 
-    if ($env:COCOSEDITOR_MINGW_BIN) {
-        return $env:COCOSEDITOR_MINGW_BIN
+    if ($env:Studio2dx_MINGW_BIN) {
+        return $env:Studio2dx_MINGW_BIN
     }
 
     $candidate = Get-ChildItem (Join-Path $QtBaseDir "Tools") -Directory -Filter "mingw*_64" -ErrorAction SilentlyContinue |
@@ -62,8 +62,8 @@ function Resolve-MingwBin {
 }
 
 function Resolve-VsDevCmd {
-    if ($env:COCOSEDITOR_VSDEVCMD) {
-        return $env:COCOSEDITOR_VSDEVCMD
+    if ($env:Studio2dx_VSDEVCMD) {
+        return $env:Studio2dx_VSDEVCMD
     }
 
     $vsWhere = "${env:ProgramFiles(x86)}/Microsoft Visual Studio/Installer/vswhere.exe"
@@ -98,11 +98,11 @@ function Resolve-MsvcExePath {
     )
 
     $candidates = @(
-        (Join-Path $RepoRoot "out/build/$PresetName/CocosEditor.exe")
+        (Join-Path $RepoRoot "out/build/$PresetName/Studio2dx.exe")
     )
 
     if ($PresetName -match "-debug$") {
-        $candidates += (Join-Path $RepoRoot ("out/build/{0}/CocosEditor.exe" -f ($PresetName -replace "-debug$", "-Debug")))
+        $candidates += (Join-Path $RepoRoot ("out/build/{0}/Studio2dx.exe" -f ($PresetName -replace "-debug$", "-Debug")))
     }
 
     foreach ($candidate in $candidates) {
@@ -135,13 +135,13 @@ if ($resolvedMode -eq "Msvc") {
         $exePath = Resolve-MsvcExePath -RepoRoot $repoRoot -PresetName $Preset
     }
     if (-not (Test-Path $exePath)) {
-        throw "CocosEditor executable not found after MSVC build: $exePath"
+        throw "Studio2dx executable not found after MSVC build: $exePath"
     }
     & $exePath
     exit $LASTEXITCODE
 }
 
-$exePath = Join-Path $repoRoot "$BuildDir/CocosEditor.exe"
+$exePath = Join-Path $repoRoot "$BuildDir/Studio2dx.exe"
 if ($resolvedQtRoot -match 'mingw') {
     Add-PathIfExists -PathEntry (Resolve-MingwBin -QtBaseDir $qtBaseDir)
 }
